@@ -2814,7 +2814,7 @@ function compactProductWorkingRow(rowInput){
   // Always preserve the identity/evidence fields used by ranking, queue staging
   // and administrator review even if a provider returned a very large object.
   ["id","productIdentity","productName","title","sourceTitle","productUrl","url","sourcePageUrl","verifiedDetailPageUrl","sourceCandidateUrl","categoryPageUrl","catalogPageUrl","productListUrl","imageUrl","imageOriginalUrl","videoUrl","videoContentUrl","videoEmbedUrl","price","priceCurrency","availability","supplierId","supplierName","supplierSiteUrl","supplierOfficialUrl","supplierType","manualSupplierId","researchStatus","inspectedAt","updatedAt","lastVerifiedAt","researchCycleJobId","researchResultIndex"].forEach((key)=>{if(row[key]!=null)out[key]=typeof row[key]==="string"?storageSafeText(row[key]):row[key];});
-  ["inspectionComplete","productPageLive","sameSupplierSite","jsonLdProduct","offerPresent","supplierEvidenceReady","supplierApprovalReady","supplierAdminPinned","supplierManualRegistered","provisionalName","inspectionDeferred"].forEach((key)=>{if(row[key]!=null)out[key]=row[key];});
+  ["inspectionComplete","productPageLive","sameSupplierSite","jsonLdProduct","offerPresent","supplierEvidenceReady","supplierApprovalReady","supplierAdminPinned","supplierManualRegistered","provisionalName","inspectionDeferred","singleProductEvidenceVersion","productDetailProof","productEvidenceReviewRequired","productMediaReviewReasons","productDetailEvidenceSource","imageSource"].forEach((key)=>{if(row[key]!=null)out[key]=row[key];});
   return out;
 }
 function policySearchTerms(values){
@@ -3466,14 +3466,9 @@ function fallbackLikelyProductUrl(value, supplierSiteUrl) {
     const u=new URL(url),path=lower(u.pathname),query=lower(u.search),joined=path+query;
     if(/\.(?:pdf|hwp|hwpx|docx?|xlsx?|pptx?|zip|rar|7z|css|js|json|xml)(?:$|[?#])/i.test(joined))return false;
     if(/(?:\/news|\/press|\/board|\/notice|\/blog|\/research|\/report|\/download|\/file|\/support|\/faq|\/login|\/member|\/cart|\/order)(?:\/|\?|$)/i.test(joined))return false;
-    if(ProductRanking.isSpecificProductUrl(url))return true;
-    const productPath=/(?:goods|product|products|item|items|prd|shop|mall|detail|view)/i.test(path);
-    const productId=Array.from(u.searchParams.entries()).some(([k,v])=>{
-      const key=lower(k),val=text(v);if(!val)return false;
-      return /^(?:goods(?:no|_no|id|_id|cd|_cd)?|product(?:no|_no|id|_id|seq|_seq|code|_code)?|prd(?:no|_no)?|item(?:no|_no|id|_id|code|_code)?|branduid|uid|pid|sku|idx|code|no)$/.test(key) && /^[A-Za-z0-9._~-]{1,120}$/.test(val);
-    });
-    const legacyDetail=/(?:goods[_-]?(?:view|detail)|product[_-]?(?:view|detail)|item[_-]?(?:view|detail)|prd[_-]?(?:view|detail)|shopdetail|goodsdetail|productdetail|view\.php|detail\.php)/i.test(path);
-    return legacyDetail || (productPath&&productId);
+    // Keep catalog URLs as discovery sources, not candidate items. The same
+    // product identity gate applies to primary and fallback discovery.
+    return ProductRanking.isSpecificProductUrl(url);
   }catch(_error){return false;}
 }
 function fallbackDecodeHtml(value){return text(value).replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/&lt;/gi,'<').replace(/&gt;/gi,'>');}
@@ -5708,7 +5703,14 @@ async function productCandidatePsomRankedReplace(actorId,input){
         // appears, leave the prior card untouched and report partial safety.
         const freshVictim=plain(array(await frontSyncSelectCandidates([verdict.replacementId]))[0]);
         const live=await frontSyncSelectByCandidate('gslot_slot_assignments','id,candidate_id,publication_status,state,manual_pinned',[verdict.replacementId]);
-        if(!heldCandidateMatchesScope(freshVictim,scope)||PSOMRankCompare.sectionKey(freshVictim)!==section||PSOMRankCompare.isProtected(freshVictim,live)){
+        // Phase 13: supplier pin authority can change after the initial rank preview.
+        // Re-read the actual registry before demotion; a failed read is not permission.
+        let pinnedNow=true;
+        try{
+          const currentRegistry=await manualSupplierRegistry(scope),vp=plain(freshVictim.source_payload),supplier=plain(vp.supplier);
+          pinnedNow=!!activePinnedManualSupplier(currentRegistry,{officialUrl:first(supplier.officialUrl,vp.supplierSiteUrl,vp.supplierOfficialUrl,freshVictim.official_url),manualSupplierId:first(supplier.manualSupplierId,vp.manualSupplierId)});
+        }catch(_registryError){pinnedNow=true;}
+        if(pinnedNow||!heldCandidateMatchesScope(freshVictim,scope)||PSOMRankCompare.sectionKey(freshVictim)!==section||PSOMRankCompare.isProtected(freshVictim,live)||PSOMRankCompare.rank(confirmed)<PSOMRankCompare.rank(freshVictim)+15){
           const rolledBack=await rollbackNewPromotion();
           results.push(Object.assign({assigned:!rolledBack,partial:true,error:rolledBack?'replacement_changed_promotion_rolled_back':'old_candidate_changed_no_demotion'},response));if(!rolledBack)processed++;else failed++;continue;
         }

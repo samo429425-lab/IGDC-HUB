@@ -26,6 +26,7 @@ function evaluate(row){
   } catch (_error) { /* invalid links are rejected by the existing URL gate */ }
   if(x.productPageLive===false&&!x.inspectionDeferred)reasons.push('product_page_unavailable');
   if(x.inspectionComplete!==true)reasons.push('product_inspection_not_complete');
+  if(x.productDetailProof===false||low(x.researchStatus)==='source_catalog_not_individual_product'||low(x.researchStatus)==='product_identity_review_required')reasons.push('individual_product_identity_not_proven');
   if(!text(x.imageUrl||x.imageOriginalUrl||x.image))reasons.push('authentic_product_image_missing');
   if(Ranking.isGenericProductName(title))reasons.push('specific_product_name_missing');
   // Strong generic site-introduction signals only. Product names containing

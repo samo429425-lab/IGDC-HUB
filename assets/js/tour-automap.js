@@ -227,6 +227,7 @@
       if (!/^https?:$/i.test(url.protocol) || !url.hostname) return false;
       const path = decodeURIComponent(url.pathname || "/").replace(/\/{2,}/g, "/").replace(/\/+$/, "") || "/";
       const lowPath = path.toLowerCase();
+      if(url.origin===window.location.origin&&lowPath==="/distribution-center/product.html"&&url.searchParams.get("country")==="KR"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(url.searchParams.get("id")||""))return true;
       const queryHasProductId = Array.from(url.searchParams.entries()).some(function(pair){
         return PRODUCT_ID_QUERY_KEYS.has(String(pair[0] || "").toLowerCase()) && String(pair[1] || "").trim();
       });

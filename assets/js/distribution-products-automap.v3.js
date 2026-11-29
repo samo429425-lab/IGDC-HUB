@@ -153,6 +153,7 @@
     });
   }
   function revenue(item,kind){
+    if(item&&(item.centerSource===true||/^center:/.test(item.id||"")))return;
     try{
       if(window.MaruRevenueTracker&&typeof window.MaruRevenueTracker[kind]==='function'){
         const affiliateReady=!!(item&&item.affiliateOutboundUrl)||!!(item&&item.affiliate&&item.affiliate.eligible===true);
@@ -190,6 +191,7 @@
     item=item&&typeof item==='object'?item:{};
     return {
       id:pick(item,['id','uid','productId','contentId','candidateId','candidate_id']),
+      centerSource:item.centerSource===true,
       // A public card ID can differ from the administrator's candidate ID.
       // Both identities and the approved slot survive the small initial view.
       candidateId:pick(item,['candidateId','candidate_id'])||(item.canonicalPublication&&item.canonicalPublication.candidateId)||'',
@@ -216,6 +218,7 @@
       revenueLine:pick(item,['revenueLine','revenue_line']),
       price:pick(item,['price','salePrice','amount']),
       currency:pick(item,['currency','ccy']),
+      shipping:item.shipping,checkoutEnabled:item.checkoutEnabled,
       section:pick(item,['section','psom_key'])
     };
   }
@@ -228,11 +231,12 @@
       item.id,item.candidateId,item.slotId,item.title,item.name,item.meta,
       item.summary,item.description,item.thumb,item.image,item.url,item.href,
       item.link,item.section,item.trackId,item.affiliateOutboundUrl,
-      item.externalOutboundUrl,item.sample,item.__igdcSeed
+      item.externalOutboundUrl,item.sample,item.__igdcSeed,item.centerSource,item.price,item.currency,item.shipping,item.checkoutEnabled
     ]);
   }
   function snapshotScopeMatches(before,after){
     const a=before&&before.meta||{},b=after&&after.meta||{};
+    if(String(a.centerSourceReleaseRevision||'')!==String(b.centerSourceReleaseRevision||''))return false;
     for(const key of ['targetMarket','targetRegion','canonicalReleaseId']){
       if(a[key]&&b[key]&&String(a[key])!==String(b[key]))return false;
     }
@@ -260,6 +264,8 @@
       compact:true,
       geoResolutionRequired:rawMeta.geoResolutionRequired===true,
       geoMatched:rawMeta.geoMatched===true,
+      centerSourceReleaseRevision:rawMeta.centerSourceReleaseRevision||0,
+      centerSourceSections:Array.isArray(rawMeta.centerSourceSections)?rawMeta.centerSourceSections.filter(function(k){return SECTION_MAP.some(function(cfg){return k==="distribution|"+cfg.key;});}):[],
       canonicalReleaseId:rawMeta.canonicalReleaseId||''
     }};
   }
@@ -324,14 +330,21 @@
     const meta=document.createElement('div'); meta.className='thumb-meta'; meta.textContent=text(pick(item,['meta','subtitle','summary','description']));
     root.appendChild(img); root.appendChild(title); root.appendChild(meta);
     const href=pick(item,['url','href','link']);
-    if(hasUsableDestination(href)){
+    if(hasUsableDestination(href)&&!isSample(item)){
       // Real product routes retain the renderer's original navigation path.
       root.dataset.igtcHooked='1';
       root.style.cursor='pointer'; root.setAttribute('role','link'); root.tabIndex=0;
       const open=function(){
+        if(root.dataset.igdcRouteBusy==='1')return;
+        if(/^https?:\/\//i.test(href)&&item.id)root.dataset.igdcRouteBusy='1';
         revenue(item,'trackClick');
         if(/^https?:\/\//i.test(href)){
-          openCommerceContained(href,pick(item,['title','name','text']));
+          const fallback=()=>openCommerceContained(href,pick(item,['title','name','text']));
+          if(!item.id)return fallback();
+          const q=new URLSearchParams({id:String(item.id),source:href,lang:(document.documentElement.lang||'en').toLowerCase()});
+          fetch('/.netlify/functions/igdc-product-route?'+q,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(2200)})
+            .then(r=>r.ok?r.json():null).then(d=>{if(d&&typeof d.path==='string'&&/^\/product\/[^/?#]+\/[A-Z]{2}\?lang=[a-z-]+$/i.test(d.path))window.location.assign(d.path);else fallback();})
+            .catch(fallback).finally(()=>{delete root.dataset.igdcRouteBusy;});
           return;
         }
         window.location.assign(href);
@@ -366,6 +379,8 @@
       hash=addHash(hash,meta.generatedAt||'');
       hash=addHash(hash,meta.targetMarket||'');
       hash=addHash(hash,meta.targetRegion||'');
+      hash=addHash(hash,meta.centerSourceReleaseRevision||0);
+      hash=addHash(hash,(meta.centerSourceSections||[]).join(','));
       SECTION_MAP.forEach(function(cfg){
         const list=normalizeList(sections[cfg.key]||sections[ALIAS[cfg.key]]);
         hash=addHash(hash,cfg.key+':'+list.length+'|');
@@ -391,6 +406,7 @@
     if(!target||!incoming) return base;
 
     SECTION_MAP.forEach(function(cfg){
+      if((base.meta?.centerSourceSections||[]).includes("distribution|"+cfg.key))return;
       const regionalList=normalizeList(incoming[cfg.key]||incoming[ALIAS[cfg.key]]).slice(0,cfg.limit);
       // Regional supply may be intentionally partial. Only a non-empty verified
       // regional section replaces its matching public section; every other
@@ -399,6 +415,8 @@
     });
     merged.meta=Object.assign({},base.meta||{},regional.meta||{}, {
       regionalBrokerage:true,
+      centerSourceReleaseRevision:base.meta?.centerSourceReleaseRevision||0,
+      centerSourceSections:base.meta?.centerSourceSections||[],
       mergedRegionalOverlay:true
     });
     return merged;

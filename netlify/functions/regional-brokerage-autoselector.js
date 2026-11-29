@@ -1129,7 +1129,7 @@ function nearbyProductName(fragment,inner){
 function detailProductEvidence(html,pageUrl,canonical){
   const source=String(html||""),pageProductUrl=ProductRanking.canonicalProductUrl(canonical||pageUrl);
   const nodes=jsonLdNodesDeep(source).filter(node=>/\bProduct\b/i.test(nodeType(node)));
-  let structuredName="",structuredImage="";
+  let structuredName="",structuredImage="",structuredOffer=null;
   for(const node of nodes){
     const rawUrl=first(node.url,node["@id"],plain(node.mainEntityOfPage)["@id"]),nodeUrl=ProductRanking.canonicalProductUrl(absoluteHttpUrl(pageUrl,rawUrl));
     if(nodeUrl&&nodeUrl!==pageProductUrl)continue;
@@ -1139,8 +1139,8 @@ function detailProductEvidence(html,pageUrl,canonical){
     const name=meaningfulProductName(first(node.name,node.headline));
     if(!name||ProductRanking.isGenericProductName(name))continue;
     const img=imageFromValue(node.image,pageUrl);
-    if(name&&!structuredName)structuredName=name;
-    if(img&&isProductImageUrl(img)){structuredImage=img;break;}
+    // Name, image and offer must be from the SAME Product node.
+    if(img&&isProductImageUrl(img)){structuredName=name;structuredImage=img;structuredOffer=productOffer(node);break;}
   }
   const metaName=meaningfulProductName(metaContent(source,["og:title","twitter:title"]));
   const namedHeading=source.match(/<(?:h1|h2|strong|span)\b[^>]*(?:itemprop\s*=\s*["']name["']|(?:class|id)\s*=\s*["'][^"']*(?:product|goods|item|detail)[-_ ]?(?:title|name)|(?:product|goods)[-_ ]?name)[^>]*>([\s\S]{1,420}?)<\/(?:h1|h2|strong|span)>/i);
@@ -1174,7 +1174,7 @@ function detailProductEvidence(html,pageUrl,canonical){
     domImage=img;break;
   }
   const image=structuredImage||detailGalleryImage||microdataImage||selectedMetaImage||domImage;
-  return {name:confirmedName,image:image||"",imageEvidence:structuredImage?"json_ld_detail":detailGalleryImage?"detail_dom":microdataImage?"itemprop_detail":selectedMetaImage?"open_graph_detail":domImage?"detail_dom":"",titleEvidence:structuredName?"json_ld_detail":metaName?"open_graph_detail":domName?"detail_dom":""};
+  return {name:confirmedName,image:image||"",offer:structuredOffer,imageEvidence:structuredImage?"json_ld_detail":detailGalleryImage?"detail_dom":microdataImage?"itemprop_detail":selectedMetaImage?"open_graph_detail":domImage?"detail_dom":"",titleEvidence:structuredName?"json_ld_detail":metaName?"open_graph_detail":domName?"detail_dom":""};
 }
 
 function productBlockContext(source,start,end){
@@ -1395,6 +1395,7 @@ function isCatalogTraversalUrl(url,label){
       (/(?:list|search|category|catalog|collection|destinations?|things-to-do|hotels?|activities|attractions|experiences|tours?|tickets?|packages)(?:[._/\-]|$)/i.test(path) || /(?:전체|목록|검색|지역|도시|국가|추천|인기|상품|예약)/i.test(text(label)));
     if(travelListing)return true;
     if(isProductDetailUrl(url))return false;
+    if(/(?:^|\/)(?:brands?|makers?|manufacturers?|vendors?|sellers?)(?:[./_-]|$)/i.test(path))return true;
     if(/(?:goods|product|item|prd)[_-]?(?:list|category|catalog)(?:[._/\-]|$)|(?:category|categories|catalog|collection|collections|shop|store)(?:[._/\-]|$)/i.test(path))return true;
     for(const [rawKey,rawValue] of u.searchParams.entries()){
       const key=lower(rawKey),value=text(rawValue);if(!value)continue;
@@ -1617,7 +1618,7 @@ function productRecoveryRotation(value,length){
 }
 function recoveredProductUsable(row){
   row=plain(row);const url=ProductRanking.canonicalProductUrl(row.productUrl||row.url),image=first(row.imageUrl,row.imageOriginalUrl),title=first(row.productName,row.title);
-  return !!(row.productPageLive===true&&row.inspectionComplete===true&&row.sameSupplierSite!==false&&ProductRanking.isSpecificProductUrl(url)&&isProductImageUrl(image)&&title&&!ProductRanking.isGenericProductName(title));
+  return !!(row.productPageLive===true&&row.inspectionComplete===true&&row.productDetailProof===true&&row.sameSupplierSite!==false&&ProductRanking.isSpecificProductUrl(url)&&isProductImageUrl(image)&&title&&!ProductRanking.isGenericProductName(title));
 }
 async function recoverInvalidProductReference(rowInput,invalidUrl,supplierSiteUrl,invalidState,params){
   const row=plain(rowInput);if(!supplierSiteUrl||plain(params).allowSupplierRecovery===false)return null;
@@ -1658,6 +1659,7 @@ async function inspectProductCandidate(item,params){
   // identity and original data until an administrator restores a proven URL.
   if(isAccessChallengeUrl(originalUrl))return Object.assign({},row,{researchStatus:"inspection_deferred",productPageLive:false,inspectionComplete:false,inspectionDeferred:true,inspectedAt:new Date().toISOString(),inspectionError:{code:"ACCESS_CHALLENGE_NOT_PRODUCT",message:"Recorded URL is an access challenge; restore known original detail URL"}});
   if(!productUrl)return Object.assign({},row,{researchStatus:"invalid_product_url",productPageLive:false,inspectionComplete:true});
+  if(!ProductRanking.isSpecificProductUrl(productUrl))return Object.assign({},row,{researchStatus:"source_catalog_not_individual_product",singleProductEvidenceVersion:1,productPageLive:false,inspectionComplete:true,productDetailProof:false,productEvidenceReviewRequired:true,productMediaReviewReasons:["source_catalog_not_individual_product"],publicPublication:false,automaticImport:false});
   const timeoutMs=boundedResearchTimeout(params&&params.timeoutMs,6000,3500,8000),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);try{
     const page=await fetchProductHtml(productUrl,controller);if(!page.ok){const retryable=retryableProviderStatus(page.status);return Object.assign({},row,{researchStatus:retryable?"inspection_deferred":page.status,productPageLive:false,inspectionComplete:!retryable,inspectionDeferred:retryable,inspectedAt:new Date().toISOString(),inspectionError:retryable?{code:text(page.status)||"TRANSIENT_FETCH",message:page.detail||"temporary product-page fetch failure"}:row.inspectionError});}
     if(isNonCommercialReferencePage(page.html,page.url))return Object.assign({},row,{
@@ -1665,6 +1667,10 @@ async function inspectProductCandidate(item,params){
       productEvidenceReviewRequired:true,productMediaReviewReasons:['non_commercial_reference_not_retail_product'],
       inspectedAt:new Date().toISOString(),publicPublication:false,automaticImport:false
     });
+    // A redirect to a catalog, brand landing or a different item must not
+    // masquerade as the requested product. Keep original identity for review.
+    const finalCanonical=ProductRanking.canonicalProductUrl(page.url);
+    if(!ProductRanking.isSpecificProductUrl(finalCanonical))return Object.assign({},row,{researchStatus:"source_catalog_not_individual_product",singleProductEvidenceVersion:1,productPageLive:false,inspectionComplete:true,productDetailProof:false,productEvidenceReviewRequired:true,productMediaReviewReasons:["redirect_to_non_product_page"],publicPublication:false,automaticImport:false});
     const invalidPage=productPageInvalidState(page.html,productUrl,page.url,supplierSiteUrl);
     if(invalidPage.invalid){
       const recovered=await recoverInvalidProductReference(row,productUrl,supplierSiteUrl,invalidPage,params);
@@ -1673,23 +1679,34 @@ async function inspectProductCandidate(item,params){
     }
     const supplierMeta={supplierId:row.supplierId,supplierName:row.supplierName,supplierSiteUrl:supplierSiteUrl||row.supplierSiteUrl,supplierType:row.supplierType,trustScore:row.supplierTrustScore,supplierDecision:row.supplierDecision,approvalReady:row.supplierApprovalReady,evidenceReady:row.supplierEvidenceReady,supplyLane:row.supplyLane,discoverySource:row.discoverySource,officialDirectoryUrl:row.officialDirectoryUrl};
     const parsed=productRowsFromHtml(page.html,page.url,supplierMeta,20),pageCanonical=ProductRanking.canonicalProductUrl(canonicalPageUrl(page.html,page.url)),canonical=isAccessChallengeUrl(pageCanonical)?productUrl:(pageCanonical||productUrl),exact=parsed.find(x=>ProductRanking.canonicalProductUrl(x.productUrl)===canonical)||{},pageVideo=videoInfoFromHtml(page.html,page.url);
+    const requestedId=ProductRanking.productIdFromUrl(productUrl),resolvedId=ProductRanking.productIdFromUrl(canonical);
+    if(!ProductRanking.isSpecificProductUrl(canonical)||!sameSite(productUrl,canonical)||!sameSite(productUrl,finalCanonical)||
+      (requestedId&&resolvedId&&requestedId!==resolvedId)||canonical!==finalCanonical&&canonical!==productUrl){return Object.assign({},row,{researchStatus:"product_identity_review_required",singleProductEvidenceVersion:1,productPageLive:false,inspectionComplete:true,productDetailProof:false,productEvidenceReviewRequired:true,productMediaReviewReasons:["canonical_product_identity_mismatch"],publicPublication:false,automaticImport:false});}
     const evidence=detailProductEvidence(page.html,page.url,canonical);
     const pageTitleRaw=meaningfulProductName(metaContent(page.html,["og:title","twitter:title"])||stripHtml((String(page.html).match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]));
     const pageTitle=providerEquivalentTitle(pageTitleRaw,row.supplierName)?"":pageTitleRaw;
-    const candidateNames=[evidence.name,pageTitle,exact.productName,row.productName]
+    const candidateNames=[evidence.name,pageTitle]
       .map(meaningfulProductName).filter(name=>name&&!ProductRanking.isGenericProductName(name)&&!providerEquivalentTitle(name,row.supplierName));
     const resolvedName=candidateNames[0]||"",name=resolvedName||"상품명 확인 중";
     // Listing-card images may be useful discovery clues but are never proof
     // of the image on the actual seller detail page.
     const image=evidence.image||"",same=supplierSiteUrl?sameSite(supplierSiteUrl,page.url):true;
-    const pagePrice=priceInfoFromHtml(page.html),pageAvailability=availabilityFromHtml(page.html),price=first(exact.price,pagePrice.price,row.price),priceCurrency=first(exact.priceCurrency,pagePrice.priceCurrency,row.priceCurrency),availability=first(exact.availability,pageAvailability,row.availability);
+    // Whole-page price/stock regexes pick up recommendations, bundles and
+    // unrelated offers. Use the matched Product node or explicit product OG
+    // metadata only. Unknown prices remain unknown, never guessed.
+    const pageProductMeta=/^product(?:[.:_-]|$)/i.test(metaContent(page.html,["og:type"]));
+    const metaPrice=pageProductMeta?normalizedPrice(metaContent(page.html,["product:price:amount","og:price:amount"])):"";
+    const pagePrice={price:metaPrice,priceCurrency:pageProductMeta?text(metaContent(page.html,["product:price:currency","og:price:currency"])).toUpperCase():""};
+    const offer=plain(evidence.offer),price=first(offer.price,pagePrice.price),priceCurrency=first(offer.priceCurrency,pagePrice.priceCurrency),availability=first(offer.availability,pageProductMeta?metaContent(page.html,["product:availability","og:availability"]):"");
     const travelLike=travelInventoryUrl(canonical)||ProductRanking.tourRightProfile({productName:name,title:name,productUrl:canonical,url:canonical}).service===true;
     const travelEvidence=travelLike?travelDetailEvidence(page.html,canonical,exact):{verified:true,source:"not_travel"};
     // OG-only brand screenshots can resemble merchandise on a URL-shaped
     // landing page. Require independent product/offer evidence before the
     // private product-staging bridge may accept such a page.
-    const independentDetailProof=evidence.titleEvidence==='json_ld_detail'||evidence.titleEvidence==='detail_dom'||
-      evidence.imageEvidence==='json_ld_detail'||exact.offerPresent===true||!!pagePrice.price||!!pageAvailability;
+    const independentDetailProof=evidence.titleEvidence==='json_ld_detail'&&evidence.imageEvidence==='json_ld_detail'||
+      (evidence.titleEvidence==='detail_dom'&&evidence.imageEvidence==='detail_dom')||
+      (pageProductMeta&&!!pageTitle&&!!evidence.image&&!!pagePrice.price)||
+      (travelLike&&travelEvidence.verified===true&&!!evidence.name&&!!evidence.image);
     const promotionalPreviewOnly=!independentDetailProof&&evidence.imageEvidence==='open_graph_detail';
     // A digital reading page is not necessarily a saleable ebook/webtoon. A
     // paid edition, chapter or license must have price/offer or a local buy/rent
@@ -1697,13 +1714,14 @@ async function inspectProductCandidate(item,params){
     const digitalContentDetail=/\/(?:ebooks?|webtoons?|webcomics?|comics?|digital-books?|episodes?)\//i.test(new URL(canonical).pathname);
     const digitalCommerceProof=!!(exact.offerPresent===true||pagePrice.price)||
       /(?:buy\s+(?:book|ebook|chapter|episode|now)|purchase\s+(?:book|ebook|chapter|episode)|rent\s+(?:book|ebook|chapter)|add\s+to\s+cart|구매하기|유료\s*(?:회차|웹툰|전자책)|소장하기|대여하기|장바구니에\s*담기|購入する|カートに入れる)/i.test(productPageVisibleText(page.html).slice(0,100000));
-    const ready=!!resolvedName&&!!(evidence.name||pageTitle)&&!!image&&same&&ProductRanking.isSpecificProductUrl(canonical)&&travelEvidence.verified===true&&!promotionalPreviewOnly&&(!digitalContentDetail||digitalCommerceProof);
+    const ready=!!resolvedName&&!!(evidence.name||pageTitle)&&!!image&&same&&ProductRanking.isSpecificProductUrl(canonical)&&travelEvidence.verified===true&&independentDetailProof&&!promotionalPreviewOnly&&(!digitalContentDetail||digitalCommerceProof);
     const mediaReviewReasons=[];
+    if(!independentDetailProof)mediaReviewReasons.push('individual_product_identity_not_proven');
     if(promotionalPreviewOnly)mediaReviewReasons.push('site_preview_not_individual_item_evidence');
     if(digitalContentDetail&&!digitalCommerceProof)mediaReviewReasons.push('digital_purchase_evidence_missing');
     if(!evidence.image)mediaReviewReasons.push("product_image_not_verified_on_detail_page");
     if(!evidence.name&&!pageTitle)mediaReviewReasons.push("product_title_not_verified_on_detail_page");
-    return Object.assign({},row,exact,{id:row.id||exact.id||productIdSeed(canonical,name),productName:name,title:name,provisionalName:!resolvedName,productUrl:canonical,url:canonical,imageUrl:isProductImageUrl(image)?image:"",imageOriginalUrl:isProductImageUrl(image)?image:"",imageSource:evidence.imageEvidence||"unverified_detail",productDetailProof:independentDetailProof,productDetailEvidenceSource:evidence.titleEvidence||"",productEvidenceReviewRequired:mediaReviewReasons.length>0,productMediaReviewReasons:mediaReviewReasons,price,priceCurrency,availability,offerPresent:exact.offerPresent===true||!!price,travelInventoryVerified:travelLike?travelEvidence.verified:undefined,travelInventoryEvidenceSource:travelLike?travelEvidence.source:undefined,videoUrl:first(exact.videoUrl,pageVideo.videoUrl,row.videoUrl),videoContentUrl:first(exact.videoContentUrl,pageVideo.videoContentUrl,row.videoContentUrl),videoEmbedUrl:first(exact.videoEmbedUrl,pageVideo.videoEmbedUrl,row.videoEmbedUrl),videoThumbnailUrl:first(exact.videoThumbnailUrl,pageVideo.videoThumbnailUrl,row.videoThumbnailUrl),videoSource:first(exact.videoSource,pageVideo.videoSource,row.videoSource),supplierSiteUrl:supplierSiteUrl||exact.supplierSiteUrl,supplierId:first(row.supplierId,exact.supplierId),supplierType:first(row.supplierType,exact.supplierType),supplierTrustScore:Math.max(Number(row.supplierTrustScore)||0,Number(exact.supplierTrustScore)||0),supplierEvidenceReady:row.supplierEvidenceReady===true||exact.supplierEvidenceReady===true,supplierApprovalReady:row.supplierApprovalReady===true||exact.supplierApprovalReady===true,sourcePageUrl:first(row.sourcePageUrl,exact.sourcePageUrl,page.url),verifiedDetailPageUrl:page.url,productPageLive:true,sameSupplierSite:same,inspectionComplete:true,inspectedAt:new Date().toISOString(),researchStatus:ready?"ready_for_admin_review":"needs_manual_review",slotDecision:text(row.slotDecision)||"undecided",publicPublication:false,automaticImport:false});
+    return Object.assign({},row,exact,{singleProductEvidenceVersion:1,id:row.id||exact.id||productIdSeed(canonical,name),productName:name,title:name,provisionalName:!resolvedName,productUrl:canonical,url:canonical,imageUrl:isProductImageUrl(image)?image:"",imageOriginalUrl:isProductImageUrl(image)?image:"",imageSource:evidence.imageEvidence||"unverified_detail",productDetailProof:independentDetailProof,productDetailEvidenceSource:evidence.titleEvidence||"",productEvidenceReviewRequired:mediaReviewReasons.length>0,productMediaReviewReasons:mediaReviewReasons,price,priceCurrency,availability,offerPresent:!!price,travelInventoryVerified:travelLike?travelEvidence.verified:undefined,travelInventoryEvidenceSource:travelLike?travelEvidence.source:undefined,videoUrl:evidence.titleEvidence==="json_ld_detail"?first(exact.videoUrl):"",videoContentUrl:evidence.titleEvidence==="json_ld_detail"?first(exact.videoContentUrl):"",videoEmbedUrl:evidence.titleEvidence==="json_ld_detail"?first(exact.videoEmbedUrl):"",videoThumbnailUrl:evidence.titleEvidence==="json_ld_detail"?first(exact.videoThumbnailUrl):"",videoSource:evidence.titleEvidence==="json_ld_detail"?first(exact.videoSource):"",supplierSiteUrl:supplierSiteUrl||exact.supplierSiteUrl,supplierId:first(row.supplierId,exact.supplierId),supplierType:first(row.supplierType,exact.supplierType),supplierTrustScore:Math.max(Number(row.supplierTrustScore)||0,Number(exact.supplierTrustScore)||0),supplierEvidenceReady:row.supplierEvidenceReady===true||exact.supplierEvidenceReady===true,supplierApprovalReady:row.supplierApprovalReady===true||exact.supplierApprovalReady===true,sourcePageUrl:first(row.sourcePageUrl,exact.sourcePageUrl,page.url),verifiedDetailPageUrl:page.url,productPageLive:true,sameSupplierSite:same,inspectionComplete:true,inspectedAt:new Date().toISOString(),researchStatus:ready?"ready_for_admin_review":"needs_manual_review",slotDecision:text(row.slotDecision)||"undecided",publicPublication:false,automaticImport:false});
   }finally{clearTimeout(timer);}
 }
 

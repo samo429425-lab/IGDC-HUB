@@ -290,7 +290,15 @@
       a.addEventListener('click', function(ev){
         if(ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
         ev.preventDefault();
-        openCommerceContained(href,item && item.title);
+        // Only a server-confirmed same-market product may replace the existing destination.
+        const fallback=()=>openCommerceContained(href,item && item.title);
+        if (!item || !item.id || item.__igdcFallbackSlot || item.__igdcExplicitId === false) return fallback();
+        if (a.dataset.igdcRouteBusy === '1') return;
+        a.dataset.igdcRouteBusy='1';
+        const q=new URLSearchParams({id:String(item.id),source:href,lang:getLangCode()});
+        fetch('/.netlify/functions/igdc-product-route?'+q,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(2200)})
+          .then(r=>r.ok?r.json():null).then(d=>{if(d&&typeof d.path==='string'&&/^\/product\/[^/?#]+\/[A-Z]{2}\?lang=[a-z-]+$/i.test(d.path)) window.location.assign(d.path);else fallback();})
+          .catch(fallback).finally(()=>{delete a.dataset.igdcRouteBusy;});
       }, { passive:false });
     }
   }

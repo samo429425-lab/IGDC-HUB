@@ -32,3 +32,12 @@
 
 /assets/js/igdc-network-external-viewer.js
   Cache-Control: no-cache, must-revalidate
+
+/distribution-center/product.js
+  Cache-Control: no-cache, must-revalidate
+/distribution-center/image-ai-ui.js
+  Cache-Control: no-cache, must-revalidate
+/distribution-center/index.html
+  Cache-Control: no-cache, must-revalidate
+/distribution-center/product.html
+  Cache-Control: no-cache, must-revalidate

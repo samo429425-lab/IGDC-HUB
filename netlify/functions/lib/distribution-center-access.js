@@ -1,17 +1,18 @@
 'use strict';
 const auth=require('./distribution-center-auth');
 const c=require('./distribution-center-core');
-async function ownerScope(event,member,requested){
-  await auth.requireOwner(event,member);
-  const country=requested===undefined||requested===null||requested===''?'KR':requested;
-  if(typeof country!=='string'||!c.countries.has(country))throw c.error(403,'지원하지 않는 관리 국가입니다.');
-  return {member_id:member.memberId,role:'director',owner:true,country,countries:[...c.countries]};
+const activation=require('./igdc-center-activation.v1');
+function headquartersScope(member,requested,headquartersRole){
+ const country=requested===undefined||requested===null||requested===''?'KR':requested;
+ if(typeof country!=='string'||!c.countries.has(country))throw c.error(403,'지원하지 않는 관리 국가입니다.');
+ return {member_id:member.memberId,role:'director',owner:headquartersRole==='owner',headquarters:true,country,countries:[...c.countries]};
 }
-async function scope(event,member,grant,requested){
-  if(member.roles.includes('owner'))return ownerScope(event,member,requested);
-  return {...c.scope(member,grant,requested),owner:false};
-}
-function requireSellerRecord(scope,grant){
-  if(scope.owner&&!c.sellerActive(grant,scope.country))throw c.error(409,'오너의 전역 관리 권한과 판매자 등록은 별개입니다. 이 작업은 승인된 판매자 계정이 필요합니다.');
-}
-module.exports={scope,ownerScope,requireSellerRecord};
+async function ownerScope(event,member,requested){await auth.requireOwner(event);return headquartersScope(member,requested,'owner');}
+function makeScope({headquarters=auth.requireHeadquarters,db=activation.store}={}){return async function scope(event,member,grant,requested){
+ if(auth.headquartersClaim(member)){const m=await headquarters(event,member);if(!m||m.memberId!==member.memberId||!['owner','admin'].includes(m.headquartersRole))throw c.error(403,'본사 권한 확인 필요');return headquartersScope(member,requested,m.headquartersRole);}
+ const g=c.scope(member,grant,requested);
+ return {...await activation.filterScope(g,requested,db),owner:false,headquarters:false};
+};}
+const scope=makeScope();
+function requireSellerRecord(scope,grant){if((scope.owner||scope.headquarters)&&!c.sellerActive(grant,scope.country))throw c.error(409,'본사 관리 권한과 판매자 등록은 별개입니다. 승인된 판매자 계정이 필요합니다.');}
+module.exports={scope,makeScope,ownerScope,requireSellerRecord};

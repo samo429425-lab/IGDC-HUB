@@ -10,8 +10,9 @@ const SlotStore = require("./lib/global-slot-console-supabase");
 const ProductPipeline = require("./lib/commerce-product-pipeline-state.v1");
 const CommerceAutomation = require("./lib/commerce-country-automation.v1");
 const crypto = require("node:crypto");
+const MarketSaleScope = require("./lib/market-sale-scope.v1");
 
-const VERSION = "commerce-candidate-queue-control-v1.14.0-safe-hold-delete-preflight";
+const VERSION = "commerce-candidate-queue-control-v1.15.0-scoped-hold-replay";
 const WRITE_ROLES = new Set(["owner","admin","super_admin","site_manager","site_manager_director","director"]);
 const ACTIONS = new Set(["dismiss","purge","remove_from_list","hold","reject","restore","hard_delete","inspect"]);
 const MANAGEABLE_PRODUCT_SOURCES = new Set([ProductPipeline.SOURCE_REF,"commerce-candidate-review-api"]);
@@ -85,12 +86,14 @@ function candidateManagementBucket(row){
   const payload=plain(row&&row.source_payload),status=lower(row&&row.status),decision=lower(payload.slotDecision),review=lower(plain(payload.review).state),queueAction=lower(plain(payload.queueControl).action);
   // The administrator's latest slotDecision is authoritative. The SQL status
   // is an independent, restricted column and may legitimately remain unchanged.
-  if(["removed","remove_from_list","dismiss"].includes(decision))return "removed";
+  if(["removed","removed_from_list","remove_from_list","dismiss","deleted_from_management"].includes(decision))return "removed";
   if(decision==="hold")return "hold";
-  if(decision==="reject"||decision==="purge")return "reject";
+  if(decision==="purge"||decision==="permanent_excluded")return "purge";
+  if(decision==="reject"||decision==="rejected")return "reject";
   if(decision==="undecided"||decision==="slot_candidate")return "active";
   if(["remove_from_list","dismiss"].includes(queueAction)||["removed_from_list","deleted_from_management"].includes(review))return "removed";
-  if(["reject","purge"].includes(queueAction)||["rejected","permanent_excluded"].includes(review))return "reject";
+  if(queueAction==="purge"||review==="permanent_excluded")return "purge";
+  if(queueAction==="reject"||review==="rejected")return "reject";
   if(queueAction==="hold"||review==="hold")return "hold";
   if(status==="removed")return "removed";
   if(["rejected","suppressed"].includes(status))return "reject";
@@ -111,7 +114,9 @@ function requireExpectedBucket(row,expectedBucket,action){
   if(!["hold","reject"].includes(expected)){const error=new Error("invalid_expected_bucket");error.code="invalid_expected_bucket";throw error;}
   if(actual!==expected){
     if(action==="restore" && actual==="active" && candidateAlreadyRestored(row))return actual;
+    if(action==="hard_delete"&&expected==="reject"&&actual==="purge")return expected;
     if(actual==="removed" && ["dismiss","remove_from_list"].includes(action))return actual;
+    if(actual===action&&["hold","reject","purge"].includes(action))return actual;
     const error=new Error("candidate_state_mismatch: expected "+expected+", actual "+actual);error.code="candidate_state_mismatch";throw error;
   }
   if(expected==="hold" && !["restore","dismiss","remove_from_list","reject","purge","hard_delete"].includes(action)){const error=new Error("action_not_allowed_for_hold");error.code="action_not_allowed_for_hold";throw error;}
@@ -124,8 +129,8 @@ function candidateWriteScopes(payload){
   // Never infer a write scope from a thumbnail, browser IP, or user-supplied ID.
   const p=plain(payload),found=new Map();
   function add(country,region){
-    country=text(country).toUpperCase();region=text(region||"NATIONWIDE").toUpperCase();
-    if(!/^[A-Z]{2}$/.test(country)||!region)return;
+    country=MarketSaleScope.normalizeCountry(country);region=MarketSaleScope.normalizeRegion(region||"NATIONWIDE",country);
+    if(!country||!region)return;
     found.set(country+"|"+region,{country,region});
   }
   for(const raw of array(p.marketKeys)){
@@ -146,8 +151,8 @@ function requireMatchingMarketScope(row,body){
   // Mutating/deleting a candidate impacts its entire master record. Only a
   // single explicit national/region scope may be edited in this queue. A
   // multi-market record must be separated through the regular management flow.
-  const wanted=text(body&&(body.countryCode||body.country)).toUpperCase(),
-    wantedRegion=text(body&&(body.subdivisionCode||body.regionCode||body.region)).toUpperCase();
+  const wanted=MarketSaleScope.normalizeCountry(body&&(body.countryCode||body.country)),
+    wantedRegion=MarketSaleScope.normalizeRegion(body&&(body.subdivisionCode||body.regionCode||body.region),wanted);
   if(!/^[A-Z]{2}$/.test(wanted)||!wantedRegion){
     const error=new Error('explicit_country_and_region_required');error.statusCode=400;throw error;
   }
@@ -162,11 +167,11 @@ function requireMatchingMarketScope(row,body){
 }
 
 function requireNoForeignCandidateAssignments(assignments,body){
-  const wanted=text(body&&(body.countryCode||body.country)).toUpperCase(),
-    region=text(body&&(body.subdivisionCode||body.regionCode||body.region)).toUpperCase();
+  const wanted=MarketSaleScope.normalizeCountry(body&&(body.countryCode||body.country)),
+    region=MarketSaleScope.normalizeRegion(body&&(body.subdivisionCode||body.regionCode||body.region),wanted);
   for(const assignment of array(assignments)){
-    if(text(assignment.country_code).toUpperCase()!==wanted||
-       text(assignment.region_code||'NATIONWIDE').toUpperCase()!==region){
+    if(MarketSaleScope.normalizeCountry(assignment.country_code)!==wanted||
+       MarketSaleScope.normalizeRegion(assignment.region_code||'NATIONWIDE',wanted)!==region){
       const error=new Error('candidate_has_other_market_assignment_no_cross_scope_mutation');
       error.statusCode=409;throw error;
     }
@@ -176,6 +181,10 @@ function requireNoForeignCandidateAssignments(assignments,body){
 async function applyAction(actorId,row,action){
   const id=text(row&&row.id),payload=Object.assign({},plain(row&&row.source_payload)),now=new Date().toISOString();
   const oldAssignments=await readAssignments(id);let priorFront=previousFrontPlacement(payload,oldAssignments);
+  // A legacy record may identify its market only by its old placement. Store
+  // that already-verified scope BEFORE clearing placement fields.
+  const scopes=candidateWriteScopes(payload);
+  if(scopes.length===1){payload.marketScope=Object.assign({},plain(payload.marketScope),{marketCountry:scopes[0].country,marketRegion:scopes[0].region});}
   // Excluded-queue deletion is never a back door for removing assigned or
   // already-public items. Those require the ordinary section/front workflow.
   // Historical inactive slot rows can remain after a HOLD/REJECT decision.
@@ -189,6 +198,7 @@ async function applyAction(actorId,row,action){
   // Explicit administrator removal of an unPUBLISHED section candidate is
   // permitted: a PSOM placement is not a front publication. The relation is
   // removed and read back before the archived candidate state is committed.
+  if(payload.publicPublication===true||plain(payload.publication).public===true)throw Object.assign(new Error("assigned_or_published_candidate_protected:"+id),{statusCode:409});
   if(livePublication){
     // HOLD/REJECT tombstones from older releases can retain a pending-unpublish
     // marker after the canonical public snapshot has demonstrably withdrawn
@@ -243,7 +253,7 @@ async function applyAction(actorId,row,action){
       schema:"igdc-private-product-queue-control.v1",action:"dismiss",previousStatus,hiddenFromCountryQueue:true,permanentExcluded:false,researchExcluded:false,permanentExclusionUrl:null,rediscoveryAllowed:true,decidedAt:now,decidedBy:text(actorId)||"administrator"
     });
     payload.queueControl=queueControl;payload.slotDecision="removed";
-    delete payload.approvedPlacement;delete payload.selectedPlacement;delete payload.placement;delete payload.page;delete payload.channel;delete payload.section;delete payload.psom_key;delete payload.slot;
+    delete payload.approvedPlacement;delete payload.selectedPlacement;delete payload.placement;delete payload.primaryPlacement;delete payload.page;delete payload.channel;delete payload.section;delete payload.psom_key;delete payload.slot;
     payload.review=Object.assign({},plain(payload.review),{state:"deleted_from_management",decidedAt:now,decidedBy:text(actorId)||"administrator"});
     stageFrontWithdrawal(payload,id,priorFront,actorId,now,"administrator_management_dismiss");
     const confirmedUpdate=await SlotStore.update("gslot_candidates","id=eq."+encodeURIComponent(id),{status:queuePersistedStatus(row),source_payload:payload,owner_note:"관리자가 보류·제외 관리 목록에서 삭제했습니다. 공유 후보 원장은 보존하며 재수집을 허용합니다.",updated_at:now});
@@ -266,7 +276,7 @@ async function applyAction(actorId,row,action){
   payload.queueControl=queueControl;
   payload.slotDecision=action==="purge"?"purge":action==="reject"?"reject":action==="remove_from_list"?"removed":"hold";
   if(action==="hold"||action==="reject"||action==="purge"||action==="remove_from_list"){
-    delete payload.approvedPlacement; delete payload.selectedPlacement; delete payload.placement;
+    delete payload.approvedPlacement; delete payload.selectedPlacement; delete payload.placement; delete payload.primaryPlacement;
     delete payload.page; delete payload.channel; delete payload.section; delete payload.psom_key; delete payload.slot;
   }
   payload.review=Object.assign({},plain(payload.review),{
@@ -389,7 +399,7 @@ function hardDeleteGuard(row,assignments,expectedBucket,body,canonicalReleaseEvi
   // rather than slotDecision; these must remain manageable by exact candidate ID.
   const recordedExclusion=current?["reject","purge"].includes(current):
     (["reject","purge"].includes(queueAction)||["rejected","suppressed"].includes(statusValue));
-  if(!["reject","hold"].includes(expectedBucket)||bucket!==expectedBucket||!(expectedBucket==="hold"?current==="hold"||queueAction==="hold"||statusValue==="hold":recordedExclusion)){
+  if(!["reject","hold"].includes(expectedBucket)||(bucket!==expectedBucket&&!(expectedBucket==="reject"&&bucket==="purge"))||!(expectedBucket==="hold"?current==="hold"||queueAction==="hold"||statusValue==="hold":recordedExclusion)){
     const e=new Error("hard_delete_requires_confirmed_private_hold_or_excluded_candidate:"+id);e.statusCode=409;throw e;
   }
   if(body.hardDeleteConfirmed!==true||text(body.confirmation)!=="PERMANENT_DELETE_EXCLUDED_CANDIDATES"){
@@ -518,6 +528,7 @@ async function inspectPrivateCleanup(row,body,expectedBucket,decision){
     const live=assignments.length>0
       ?assignments.some(entry=>frontStateActive(entry&&entry.publication_status))
       :(frontStateActive(status)||!!(prior&&prior.frontActive));
+    if(payload.publicPublication===true||plain(payload.publication).public===true)throw Object.assign(new Error("assigned_or_published_candidate_protected:"+id),{statusCode:409});
     if(live||["unpublish_requested","unpublish_failed"].includes(status)){
       const activeAssignment=assignments.some(entry=>frontStateActive(entry&&entry.publication_status));
       const neverQueued=status==="unpublish_requested"&&assignments.length===0&&front.queued===false
@@ -580,7 +591,8 @@ exports.handler=async function(event){
         const existingAssignments=await readAssignments(id);
         if(existingAssignments.length>=100)throw Object.assign(new Error('candidate_assignment_scan_limit'),{statusCode:409});
         requireNoForeignCandidateAssignments(existingAssignments,body);
-        requireExpectedBucket(row,expectedBucket,action);
+        const actualBucket=requireExpectedBucket(row,expectedBucket,action);
+        if(expectedBucket&&actualBucket!==expectedBucket&&existingAssignments.length)throw Object.assign(new Error("candidate_changed_after_previous_action"),{statusCode:409});
         if(action==="hard_delete")return await hardDeleteCandidate(actorId,row,body,expectedBucket,existingAssignments);
         const applied=await applyAction(actorId,row,action);
         // Persisted candidate state is the authority, not PATCH return or UI state.

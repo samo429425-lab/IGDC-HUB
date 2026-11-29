@@ -1,4 +1,4 @@
-/* IGDC administrator read-only issue lists: Distribution 20 and Social 3 sections. */
+/* IGDC administrator read-only issue lists: Distribution 22 and Social 3 sections. */
 (function(){
  "use strict";
  var root=document.getElementById("distributionMaintenanceIssues")||document.getElementById("socialContentIssues");
@@ -57,5 +57,5 @@
   finally{btn.disabled=false;loading=false;}
  }
  btn.addEventListener("click",run);
- dl.addEventListener("click",function(){if(!report)return;var blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json;charset=utf-8"});var url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=(dist?"IGDC_Distribution_20Section_Issues_":"IGDC_Social_3Section_Issues_")+new Date().toISOString().replace(/[:.]/g,"-")+".json";a.style.display="none";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},2500);});
+ dl.addEventListener("click",function(){if(!report)return;var blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json;charset=utf-8"});var url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=(dist?"IGDC_Distribution_22Section_Issues_":"IGDC_Social_3Section_Issues_")+new Date().toISOString().replace(/[:.]/g,"-")+".json";a.style.display="none";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},2500);});
 })();

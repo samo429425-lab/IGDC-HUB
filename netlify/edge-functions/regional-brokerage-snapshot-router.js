@@ -144,6 +144,7 @@ function cachedPublished(entry) {
   };
 }
 
+import { loadDelivery, mergeDelivery, coversPage } from "./lib/igdc-center-front-projection.v1.mjs";
 import { fromContext } from "./lib/request-geo.v1.mjs";
 function normalizedCountry(value) {
   const code = String(value || "").trim().toUpperCase();
@@ -363,7 +364,7 @@ function initialDistributionCard(card) {
     "checkoutUrl","purchaseUrl","orderUrl","productLink","displayUrl",
     "sourceUrl","source_url","targetUrl","target_url","outboundUrl","outbound_url","url","href","link",
     "affiliate","trackId","track_id","revenueLine","revenue_line","price","salePrice","amount","currency","ccy",
-    "section","psom_key","type","sample","placeholder","isSample","realProduct","monetization"
+    "section","psom_key","centerSource","checkoutEnabled","shipping","type","sample","placeholder","isSample","realProduct","monetization"
   ];
   const out = {};
   for (const key of keep) if (card[key] !== undefined) out[key] = card[key];
@@ -423,7 +424,7 @@ function projectedFrontCard(card) {
     "productUrl","product_url","productPageUrl","detailUrl","productLink","displayUrl",
     "sourceUrl","source_url","targetUrl","target_url", "contentUrl","pageUrl","internalUrl","path","url","href","link",
     "priority","order","rank","weight","enabled","lang","page","section","psom_key",
-    "type","sample","placeholder","isSample","realProduct","monetization",
+    "type","sample","placeholder","isSample","realProduct","monetization","centerSource","checkoutEnabled","shipping","price","currency",
     "productCard","researchReadiness","directCommerceListing","brokerageContract"
   ];
   const out = {};
@@ -463,8 +464,9 @@ function frontPageView(bytes, page, verifiedDoc = null) {
       }
       out = { pages:{home:{sections:nextSections}}, meta:Object.assign({},doc.meta||{},{deliveryView:"front",deliveryProjection:"home-front-minimal-v1"}) };
     } else if (page === "network" || page === "tour") {
-      const items = Array.isArray(doc && doc.items) ? doc.items.slice(0,140).map(projectedFrontCard) : [];
-      const slots = Array.isArray(doc && doc.slots) ? doc.slots.slice(0,140).map(projectedFrontCard) : [];
+      const limit = page === "tour" && doc?.meta?.centerSourceSections?.includes("tour|tour") ? 200 : 140;
+      const items = Array.isArray(doc && doc.items) ? doc.items.slice(0,limit).map(projectedFrontCard) : [];
+      const slots = Array.isArray(doc && doc.slots) ? doc.slots.slice(0,limit).map(projectedFrontCard) : [];
       if (!items.length && !slots.length) return null;
       out = {items,slots,meta:Object.assign({},doc.meta||{},{deliveryView:"front",deliveryProjection:page+"-front-minimal-v1"})};
     }
@@ -486,7 +488,8 @@ function socialRightPanelView(bytes, verifiedDoc = null) {
       "latestContentUrl","latest_content_url","sourceContentUrl","source_content_url","viewerUrl","permalink",
       "sourceUrl","source_url","affiliateOutboundUrl","affiliate_outbound_url","externalOutboundUrl","external_outbound_url",
       "checkoutUrl","paymentUrl","productUrl","productLink","redirectUrl","url","href","link",
-      "type","sample","placeholder","isSample","realProduct","monetization"
+      "type","sample","placeholder","isSample","realProduct","monetization",
+      "centerSource","checkoutEnabled","shipping","price","currency","section","slot","order"
     ];
     const project = (card) => {
       if (!card || typeof card !== "object") return card;
@@ -532,10 +535,17 @@ export default async function canonicalIpSlotSnapshotRouter(request, context) {
   const geo = fromContext(context);
   const country = geo.country;
   if (!country) return context.next(); // root document is a deliberate empty geo gate
+  const page = FILE_TO_PAGE[file];
+  let center = null;
+  if (country === "KR") {
+    try { center = await loadDelivery(page, {get: key => typeof Netlify !== "undefined" ? Netlify.env.get(key) : undefined}); }
+    catch (_error) { return new Response(JSON.stringify({error:"center source unavailable"}), {status:503,headers:{"Content-Type":"application/json","Cache-Control":"private,no-store","Netlify-CDN-Cache-Control":"no-store"}}); }
+  }
+  const centerOnly = () => !coversPage(page,center) ? new Response(request.method === "HEAD" ? null : JSON.stringify({error:"verified HQ base unavailable"}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"private,no-store","Netlify-CDN-Cache-Control":"no-store"}}) : new Response(request.method === "HEAD" ? null : JSON.stringify(mergeDelivery(null,page,center,geo.region)),{headers:{"Content-Type":"application/json","Cache-Control":"private,no-store","Netlify-CDN-Cache-Control":"no-store","X-IGDC-Center-Source-Revision":String(center.revision)}});
   const manifest = await loadManifest(url);
-  if (!manifest) return context.next();
+  if (!manifest) return center ? centerOnly() : context.next();
   const selected = matchingSnapshot(manifest, file, country, geo.region);
-  if (!selected) return context.next(); // never cross country or use a global fallback
+  if (!selected) return center ? centerOnly() : context.next(); // never cross country or use a global fallback
 
   const cacheKey = verifiedCacheKey(url, selected, manifest);
   const cached = getVerifiedCacheEntry(cacheKey);
@@ -560,14 +570,20 @@ export default async function canonicalIpSlotSnapshotRouter(request, context) {
     try { published = await inFlight; }
     catch (_error) { published = null; }
     finally { if (snapshotVerificationsInFlight.get(cacheKey) === inFlight) snapshotVerificationsInFlight.delete(cacheKey); }
-    if (!published) return context.next();
+    if (!published) return center ? centerOnly() : context.next();
     if (verificationCacheState === "miss") verificationCacheState = "fill";
   }
 
   const headers = new Headers(published.response.headers);
-  let responseBytes = published.bytes;
+  // The verified cache intentionally stores bytes, not a mutable parsed object.
+  // On a warm hit published.doc is absent; rehydrate the *same verified bytes*
+  // before a center overlay, otherwise HQ sections silently disappear.
+  const verifiedDoc = center && !published.doc ? JSON.parse(new TextDecoder().decode(published.bytes)) : published.doc;
+  const responseDoc = center ? mergeDelivery(verifiedDoc,page,center,geo.region) : verifiedDoc;
+  const sourceBytes = center ? new TextEncoder().encode(JSON.stringify(responseDoc)) : published.bytes;
+  let responseBytes = sourceBytes;
+  if(center){for(const name of ["Content-Length","ETag","Content-Encoding","Content-MD5","Digest"])headers.delete(name);headers.set("X-IGDC-Center-Source-Revision",String(center.revision));}
   const requestedView = url.searchParams.get("view") || "";
-  const page = FILE_TO_PAGE[file];
   const wantsInitialDistribution = page === "distribution" && requestedView === "initial";
   const wantsDistributionCards = page === "distribution" && requestedView === "cards";
   const wantsSocialRightPanel = page === "social" && requestedView === "right-panel";
@@ -578,14 +594,14 @@ export default async function canonicalIpSlotSnapshotRouter(request, context) {
     : wantsFrontProjection ? "front-"+page+"-v1" : "";
   if (projectionType) {
     const projectionKey = cacheKey + "|" + projectionType;
-    const existing = getProjection(projectionKey);
+    const existing = center ? null : getProjection(projectionKey);
     let compact = existing;
     if (!compact) {
-      if (wantsInitialDistribution) compact = initialDistributionView(published.bytes, 20, "initial", published.doc);
-      else if (wantsDistributionCards) compact = initialDistributionView(published.bytes, 100, "cards", published.doc);
-      else if (wantsSocialRightPanel) compact = socialRightPanelView(published.bytes, published.doc);
-      else compact = frontPageView(published.bytes, page, published.doc);
-      if (compact) putProjection(projectionKey, compact);
+      if (wantsInitialDistribution) compact = initialDistributionView(sourceBytes, 20, "initial", responseDoc);
+      else if (wantsDistributionCards) compact = initialDistributionView(sourceBytes, 100, "cards", responseDoc);
+      else if (wantsSocialRightPanel) compact = socialRightPanelView(sourceBytes, responseDoc);
+      else compact = frontPageView(sourceBytes, page, responseDoc);
+      if (compact && !center) putProjection(projectionKey, compact);
     }
     if (compact) responseBytes = compact;
     // Projections have different bytes from the verified full static artifact.
@@ -603,7 +619,7 @@ export default async function canonicalIpSlotSnapshotRouter(request, context) {
   headers.set("Netlify-CDN-Cache-Control", "no-store");
   headers.set("CDN-Cache-Control", "no-store");
   headers.set("Vary", "x-nf-geo, cf-ipcountry, x-country, x-region");
-  headers.set("X-IGDC-Canonical-Release", String(manifest.canonicalReleaseId || ""));
+  headers.set(center ? "X-IGDC-Canonical-Base-Release" : "X-IGDC-Canonical-Release", String(manifest.canonicalReleaseId || ""));
   headers.set("X-IGDC-IP-Slot-Scope", selected.scope);
   headers.set("X-IGDC-IP-Slot-Page", FILE_TO_PAGE[file]);
   headers.set("X-IGDC-IP-Slot-Policy", String(manifest.ipSlotPolicyDigest || ""));

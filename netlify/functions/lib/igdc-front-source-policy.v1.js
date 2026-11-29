@@ -1,0 +1,19 @@
+'use strict';
+// Phase 7 draft-only policy. No publication, no scheduler changes.
+const registry=require('../../../data/country-region-registry.v1.json');
+const sections=require('../../../distribution-center/sections.json');
+const markets=new Set(registry.countries.map(x=>x.code));
+const keys=Object.freeze(sections.map(x=>x.id));
+const keySet=new Set(keys);
+const fail=(message,statusCode=400)=>Object.assign(new Error(message),{statusCode});
+function country(value){if(typeof value!=='string'||!markets.has(value)||value==='KP')throw fail('유효한 관리 대상 국가를 선택하세요.');return value;}
+function policy(input){
+ if(!input||!['hq','center','section'].includes(input.mode)||!Array.isArray(input.centerSections))throw fail('운영 범위 설정 오류');
+ const arr=input.centerSections;
+ if(arr.length>keys.length||new Set(arr).size!==arr.length||arr.some(k=>typeof k!=='string'||!keySet.has(k)))throw fail('섹션 설정 오류');
+ if(input.mode!=='section'&&arr.length)throw fail('일괄 설정에 개별 섹션을 포함할 수 없습니다.');
+ if(input.mode==='section'&&(arr.length===0||arr.length===keys.length))throw fail('일부 섹션 설정은 1~21개를 선택하세요.');
+ return {mode:input.mode,centerSections:keys.filter(k=>arr.includes(k)),publicationAllowed:false};
+}
+function plan(input){const p=policy(input);return keys.map(section=>({section,requestedSource:p.mode==='center'||p.centerSections.includes(section)?'center':'hq',effectiveSource:null,publicationAllowed:false}));}
+module.exports={country,policy,plan,keys};

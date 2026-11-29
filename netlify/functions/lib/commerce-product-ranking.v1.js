@@ -358,6 +358,12 @@ function isListOrCampaignUrl(value) {
     const genericProviderCollection = /^(?:\/(?:[a-z]{2}(?:-[a-z]{2})?))?\/(?:tour|travel|trips?|vacations?|agency|services?|discover|magazine|blog)\/(?:books?|guides?|articles?|posts?|news|info|information|destinations?|catalog|categories?|search|lists?|index|packages?|offers?|promotions?|hotels?|tickets?|activities)(?:\/)?$/i.test(path) ||
       /^\/(?:news|press|blog|journal|editorial|articles?)(?:\/|$)/i.test(path) || /^\/media\/(?:news|press|articles?|blog|stories|events)(?:\/|$)/i.test(path);
     if (genericProviderCollection) return true;
+    // Brand directories have IDs too (brand code, uid, etc.). These identify
+    // a collection, not a SKU, even on view.php/detail routes.
+    if (/(?:^|\/)(?:brands?|makers?|manufacturers?|vendors?|sellers?|stores?)\/(?:view|detail|list|index|products?|catalog)(?:[./_-]|$)/i.test(decodedPath)) return true;
+    if (/(?:^|\/)(?:brand|maker|manufacturer|vendor|seller|store)[_-](?:view|detail|list|index)(?:[./_-]|$)/i.test(decodedPath)) return true;
+    if (/(?:^|\/)(?:goods|products?|items?|prd)\/(?:list|search|catalog|category|categories|brand|brands|index|all|featured)(?:[./_-]|$)/i.test(decodedPath)) return true;
+    if (/(?:^|\/)(?:brands?|makers?|manufacturers?|vendors?|sellers?)\/[^/]+\/?$/i.test(decodedPath)) return true;
     // Kayak/HotelsCombined-style KSP destination search is a collection of
     // offers, not a verified car or hotel inventory item. The numeric suffix
     // is a location code, not a purchasable product ID.
@@ -368,7 +374,7 @@ function isListOrCampaignUrl(value) {
       return !!text(rawValue) && (PRODUCT_ID_QUERY_KEYS.has(key) || (detailContext && CONTEXTUAL_PRODUCT_ID_QUERY_KEYS.has(key)));
     });
     const obviousListPath = /(?:goods_list|product_list|products_list|item_list|goods_brand_list|brand_list|goods_best_list|goods_search|goods_today|first_time|event_sale|planshop|exhibition|category|categories|catalog|collection|collections|search|best|event)(?:[._/\-]|$)/i.test(path);
-    if (obviousListPath && !queryProductId) return true;
+    if (obviousListPath && (!queryProductId || !detailContext)) return true;
     if (/(?:^|[?&])(?:category|cate|search|keyword|exhibitionno|sno)=/i.test(query) && !queryProductId) return true;
     return false;
   } catch (_error) { return true; }
@@ -1540,6 +1546,16 @@ function mergePair(leftInput, rightInput, reason) {
   merged.slotDecision = [left.slotDecision, right.slotDecision].find((value) => text(value) && text(value) !== "undecided") || "undecided";
   merged.decisionAt = first(left.decisionAt, right.decisionAt) || null;
   merged.decisionBy = first(left.decisionBy, right.decisionBy) || null;
+  // New single-item inspections are an atomic evidence bundle. Do not fill
+  // their missing fields from an older catalog card or another page preview.
+  const inspected=[left,right].filter(row=>row.singleProductEvidenceVersion===1&&row.inspectionComplete===true)
+    .sort((a,b)=>(Date.parse(b.inspectedAt)||0)-(Date.parse(a.inspectedAt)||0));
+  if(inspected.length){
+    const latest=inspected[0];
+    for(const key of ["productName","title","productUrl","url","imageUrl","imageOriginalUrl","imageSource","price","priceCurrency","availability","offerPresent","jsonLdProduct","videoUrl","videoContentUrl","videoEmbedUrl","videoThumbnailUrl","videoSource","verifiedDetailPageUrl","inspectionComplete","productPageLive","sameSupplierSite","productDetailProof","productEvidenceReviewRequired","productMediaReviewReasons","productDetailEvidenceSource","researchStatus","inspectedAt","singleProductEvidenceVersion"]){
+      if(Object.prototype.hasOwnProperty.call(latest,key))merged[key]=latest[key];else delete merged[key];
+    }
+  }
   merged.duplicateCount = Math.max(1, Number(left.duplicateCount) || 1) + Math.max(1, Number(right.duplicateCount) || 1);
   merged.duplicateReason = reason || "exact_product_identity";
   merged.duplicateUrls = Array.from(new Set(array(left.duplicateUrls).concat(array(right.duplicateUrls), [first(left.productUrl, left.url), first(right.productUrl, right.url)].filter(Boolean)).map(canonicalProductUrl).filter(Boolean))).slice(0, 20);

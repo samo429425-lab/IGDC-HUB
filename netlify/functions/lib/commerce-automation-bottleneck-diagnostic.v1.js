@@ -4,7 +4,7 @@
  * No product import, PSOM placement, publication, or settings mutation.
  * All storage access stays behind commerce-country-control's admin auth.
  */
-const VERSION='igdc-auto-bottleneck-diagnostic.v1.1.0-all-registry-kr-safe';
+const VERSION='igdc-auto-bottleneck-diagnostic.v1.2.0-distinct-storage-and-provider-timeouts';
 const SUPPLIER_HUB='country-supplier-staged-auto';
 const PRODUCT_HUB='country-product-ai-private-pipeline';
 const STAGED_PAGE_SIZE=750;
@@ -30,6 +30,10 @@ function scrub(value){
 }
 function reasonKo(raw){
  const x=txt(raw).toLowerCase();
+ // Separate database statement/lock timeouts from upstream HTTP/provider delays.
+ if(/(?:canceling statement due to statement timeout|statement_timeout|statement timeout|sqlstate[ :]*(?:57014|55p03)|canceling statement due to lock timeout|lock timeout)/i.test(x))return {code:'db_statement_or_lock_timeout',message:'DB 문장 실행 또는 잠금 시간 초과',next:'Supabase PostgreSQL 로그에서 동일 실행 시각의 쿼리·잠금·인덱스 상태 확인; 검색 API 재시도와 구분'};
+ if(/(?:활성 공급업체가 없습니다|no active supplier|supplier.threshold|insufficient.qualified.suppliers)/i.test(x))return {code:'supplier_prerequisite_missing',message:'상품 조사 시작에 필요한 활성 공급업체 부족',next:'해당 국가 공급업체 검사·원장 저장·활성 조건부터 확인; 상품 조사만 반복 재실행하지 않음'};
+ if(/(?:provider_timeout|provider timeout|upstream timeout|fetch timeout)/i.test(x))return {code:'provider_response_timeout',message:'외부 검색 공급자 응답 시간 초과',next:'검색 공급자별 실제 응답 시간·재시도 기록 및 함수 잔여 실행시간 확인'};
  if(/(?:403|access.+custom search|custom search json api|permission_denied|forbidden|api.*disabled|access_denied)/i.test(x))return {code:'search_permission_or_access',message:'검색 서비스 접근 권한 확인 필요',next:'Google 검색 API 권한·결제·사용 설정 및 대체 검색 경로 확인'};
  if(/(?:429|quota|rate.?limit|too many requests)/i.test(x))return {code:'search_quota_or_rate',message:'검색 호출 한도 또는 속도 제한',next:'검색 서비스 호출량·할당량과 재시도 간격 확인'};
  if(/(?:timeout|timed.?out|abort|execution limit|504|gateway timeout)/i.test(x))return {code:'execution_timeout',message:'외부 응답 또는 실행시간 초과',next:'해당 국가의 마지막 진행 위치와 서버 실행시간 확인'};

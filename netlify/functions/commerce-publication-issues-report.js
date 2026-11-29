@@ -1,8 +1,8 @@
 "use strict";
-/** Read-only administrator report: global 20-section published-product health. */
+/** Read-only administrator report: global 22-section published-product health. */
 const Auth = require("./lib/global-slot-console-auth");
 const Store = require("./lib/global-slot-console-supabase");
-const VERSION = "commerce-publication-issues-report-v1.0.0";
+const VERSION = "commerce-publication-issues-report-v1.1.0-keyed-22-sections";
 const STATE_ID = "igdc_global_product_maintenance_state_v2";
 const QUEUE_HUB = "global-product-maintenance-replacement";
 const SECTION_KEYS = [
@@ -12,8 +12,17 @@ const SECTION_KEYS = [
  "distribution|distribution-sponsor","distribution|distribution-special","distribution|distribution-footwear","distribution|distribution-new", "distribution|distribution-others","distribution|distribution-extra","distribution|distribution-right",
  "network|network-right","social|rightPanel","tour|tour"
 ];
-const SECTION_NAMES = ["홈 1","홈 2","홈 3","홈 4","홈 5","홈 6","홈 우측 상단","홈 우측 중단","홈 우측 하단",
-"유통 오늘의 추천","유통 실시간 인기","유통 뷰티","유통 소형가전","유통 의류·패션","유통 생필품·생활","유통 기타·아웃도어·식품","유통 브랜드 추천","네트워크 우측","소셜 우측","투어 우측"];
+// Stable IDs, never positional labels from the old 20-section contract.
+const SECTION_NAMES = Object.freeze({
+ "home|home_1":"홈 1", "home|home_2":"홈 2", "home|home_7":"홈 3 · 신발·아웃도어",
+ "home|home_3":"홈 4", "home|home_4":"홈 5", "home|home_5":"홈 6", "home|home_6":"홈 · Home 6 (웹툰·서적·전자책)",
+ "home|home_right_top":"홈 우측 상단", "home|home_right_middle":"홈 우측 중단", "home|home_right_bottom":"홈 우측 하단",
+ "distribution|distribution-recommend":"유통 오늘의 추천", "distribution|distribution-trending":"유통 실시간 인기",
+ "distribution|distribution-sponsor":"유통 뷰티", "distribution|distribution-special":"유통 의류·패션",
+ "distribution|distribution-footwear":"유통 신발·아웃도어", "distribution|distribution-new":"유통 소형가전",
+ "distribution|distribution-others":"유통 생필품·생활", "distribution|distribution-extra":"유통 기타·식품", "distribution|distribution-right":"유통 브랜드 추천",
+ "network|network-right":"네트워크 우측", "social|rightPanel":"소셜 우측", "tour|tour":"투어 우측"
+});
 const ROLES = new Set(["owner","admin","super_admin","site_manager","site_manager_director","director","commerce_manager"]);
 const text = (v) => String(v == null ? "" : v).trim();
 const obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
@@ -21,7 +30,7 @@ const arr = (v) => Array.isArray(v) ? v : [];
 function reply(code,data) { return {statusCode:code,headers:{"content-type":"application/json; charset=utf-8","cache-control":"private, no-store, max-age=0","x-content-type-options":"nosniff","access-control-allow-headers":"Content-Type, Authorization","access-control-allow-methods":"GET,OPTIONS"},body:code===204?"":JSON.stringify(data)}; }
 function section(page,sectionKey){
  const key=text(page)+"|"+text(sectionKey),index=SECTION_KEYS.indexOf(key);
- return {key,sectionNumber:index<0?null:index+1,sectionName:index<0?"확인 필요":SECTION_NAMES[index],knownSection:index>=0};
+ return {key,sectionNumber:index<0?null:index+1,sectionName:index<0?"확인 필요":SECTION_NAMES[key],knownSection:index>=0};
 }
 function item(input,issueType){
  const row=obj(input),place=section(row.page||row.hubKey||row.hub_key||"distribution",row.sectionKey||row.slot_key);
@@ -38,22 +47,22 @@ async function report(){
  const queueRows=await Store.select("gslot_policies","select=id,rule,updated_at&scope_hub=eq."+encodeURIComponent(QUEUE_HUB)+"&enabled=eq.true&order=updated_at.asc,id.asc&limit=1000");
  if(!Array.isArray(queueRows))throw new Error("maintenance_queue_read_incomplete");
  const byKey=new Map();
- for(const row of queueRows){const rule=obj(row.rule);if(!text(rule.candidateId))continue;const issue=item(Object.assign({},rule,{updatedAt:row.updated_at}),"replacement_pending");byKey.set("queue:"+issue.candidateId+":"+issue.sectionKey,issue);}
+ for(const row of queueRows){const rule=obj(row.rule);if(!text(rule.candidateId))continue;const issue=item(Object.assign({},rule,{updatedAt:row.updated_at}),"replacement_pending");byKey.set("queue:"+issue.candidateId+":"+issue.key,issue);}
  for(const row of arr(state.lastUnresolvedSample)){
-  const issue=item(row,"unresolved");if(issue.candidateId)byKey.set("unresolved:"+issue.candidateId+":"+issue.sectionKey,issue);
+  const issue=item(row,"unresolved");if(issue.candidateId)byKey.set("unresolved:"+issue.candidateId+":"+issue.key,issue);
  }
  for(const row of arr(state.lastInconclusiveSample)){
-  const issue=item(row,"inconclusive");if(issue.candidateId)byKey.set("inconclusive:"+issue.candidateId+":"+issue.sectionKey,issue);
+  const issue=item(row,"inconclusive");if(issue.candidateId)byKey.set("inconclusive:"+issue.candidateId+":"+issue.key,issue);
  }
  const issues=Array.from(byKey.values()).sort((a,b)=>(a.sectionNumber||999)-(b.sectionNumber||999)||(a.country||"").localeCompare(b.country||"")||a.candidateId.localeCompare(b.candidateId));
- const sections=SECTION_KEYS.map((key,index)=>({sectionNumber:index+1,sectionKey:key,sectionName:SECTION_NAMES[index],issueCount:issues.filter(i=>i.key===key).length}));
+ const sections=SECTION_KEYS.map((key,index)=>({sectionNumber:index+1,sectionKey:key,sectionName:SECTION_NAMES[key],issueCount:issues.filter(i=>i.key===key).length}));
  return {ok:true,reportType:"igdc-distribution-publication-issues",version:VERSION,generatedAt:new Date().toISOString(),
-  scope:"249_country_configured_global_research;_20_administrator_sections",readOnly:true,automaticDeployment:false,administratorFrontMatchRequired:true,
+  scope:"249_country_configured_global_research;_22_administrator_sections",readOnly:true,automaticDeployment:false,administratorFrontMatchRequired:true,
   source:{policyTable:"gslot_policies",stateId:STATE_ID,queueHub:QUEUE_HUB,storageStateFound:!!stateRow,
    lastScanAt:text(state.lastLivenessPassAt)||null,lastFullCycleAt:text(state.lastScanCompletedAt)||null,scanCursor:text(state.scanCursor)||null,
    lastScanStats:obj(state.lastLivenessPass),queueReadLimit:1000,queueReadTruncated:queueRows.length===1000,
    sampleLimitPerCategory:100,inspectionCoverage:"순차 점검 · 최근 기록/대기열만 표시 · 전체 상품 실시간 전수검사 아님"},
-  summary:{issues:issues.length,replacementsPending:issues.filter(i=>i.issueType==="replacement_pending").length,
+  summary:{issues:issues.length,unknownSectionIssues:issues.filter(i=>!i.knownSection).length,replacementsPending:issues.filter(i=>i.issueType==="replacement_pending").length,
    unresolved:issues.filter(i=>i.issueType==="unresolved").length,inconclusive:issues.filter(i=>i.issueType==="inconclusive").length},
   sections,issues};
 }
