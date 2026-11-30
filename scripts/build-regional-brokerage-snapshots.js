@@ -397,6 +397,31 @@ function validateExplicitCommerceSelection(upstream, intent) {
   };
 }
 
+// Explain identity loss without leaking credentials, raw payloads or URLs.
+// Keep the existing fail-closed release contract; this is diagnostic only.
+function diagnoseMissingReleaseIds(missingIds, entries, intake) {
+  const decisions = new Map((Array.isArray(intake && intake.stage && intake.stage.candidates) ? intake.stage.candidates : []).map(row => [String(row.candidateId || "").trim(), row]));
+  const requested = new Map((Array.isArray(entries) ? entries : []).map(entry => [queueCandidateId(entry), entry]));
+  const byReason = {}, byScope = {};
+  const rows = missingIds.map(candidateId => {
+    const decision = decisions.get(candidateId), entry = requested.get(candidateId) || {};
+    const request = entry.publicationRequest || {}, assignment = entry.assignment || {};
+    const scope = [request.country || assignment.country || "UNKNOWN", request.region || assignment.region || "NATIONWIDE", request.page || assignment.page || "UNKNOWN", request.section || assignment.section || "UNKNOWN"].join("|");
+    const reasons = decision ? (Array.isArray(decision.reasons) && decision.reasons.length ? decision.reasons : [decision.releaseEligible ? "RELEASE_SCOPE_OR_AUTHORIZATION_NOT_MATERIALIZED" : "INTAKE_HELD_WITHOUT_REASON"]) : ["CANDIDATE_NOT_IN_INTAKE_STAGE"];
+    byScope[scope] = (byScope[scope] || 0) + 1;
+    for (const reason of new Set(reasons)) byReason[reason] = (byReason[reason] || 0) + 1;
+    return {candidateId, scope, reasons, releaseEligible: decision ? decision.releaseEligible === true : null, marketKeys: decision && Array.isArray(decision.marketKeys) ? decision.marketKeys : []};
+  });
+  return {count: rows.length, byReason, byScope, rows};
+}
+
+function logMissingReleaseIds(report) {
+  if (!report) return;
+  console.error("IGDC_FRONT_MATCH_MISSING_SUMMARY " + JSON.stringify({count:report.count,byReason:report.byReason,byScope:report.byScope}));
+  // One product per log line avoids truncation of a large JSON line.
+  for (const row of report.rows) console.error("IGDC_FRONT_MATCH_MISSING_ROW " + JSON.stringify(row));
+}
+
 function sha256File(file) {
   return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 }
@@ -1221,6 +1246,11 @@ async function main() {
       heldSample: held,
       administratorStructuralHold: administratorStructuralHold.slice(0, 100)
     };
+    if (queueAuthoritative) {
+      const entries = upstream.doc.items;
+      error.details.missingReport = diagnoseMissingReleaseIds(entries.map(queueCandidateId).filter(Boolean), entries, intake);
+      logMissingReleaseIds(error.details.missingReport);
+    }
     throw error;
   }
   if (releaseItems.length === 0 && !queueAuthoritative) {
@@ -1261,9 +1291,11 @@ async function main() {
       error.details = {
         requested: requestedIds.size,
         released: releasedIds.size,
-        missingCandidateIds: missingReleaseIds.slice(0, 200),
-        intakeSummary: intake.summary || {}
+        missingCandidateIds: missingReleaseIds,
+        intakeSummary: intake.summary || {},
+        missingReport: diagnoseMissingReleaseIds(missingReleaseIds, upstream.doc.items, intake)
       };
+      logMissingReleaseIds(error.details.missingReport);
       throw error;
     }
 
@@ -1507,6 +1539,7 @@ async function main() {
       status: "failed",
       isolated: true,
       reason: "commerce_release_execution_failed",
+      code: error && error.code || null,
       error: String(error && error.message || error),
       rollback: rollbackError ? "failed" : "restored",
       restored,

@@ -22,7 +22,7 @@ const ProfitabilityGate = require("./commerce-profitability-gate.v1");
 const ProductRanking = require("./commerce-product-ranking.v1");
 const CommerceHardRisk = require("./commerce-hard-risk.v1");
 
-const VERSION = "commerce-candidate-intake-v1.10.0-authoritative-board-transport";
+const VERSION = "commerce-candidate-intake-v1.10.1-scoped-release-evidence";
 const POLICY_FILE = "commerce-candidate-policy.v1.json";
 const REVIEW_QUEUE_FILE = "commerce-candidate-review-queue.v1.json";
 const STAGING_FILE = "commerce-candidate-staging.snapshot.v1.json";
@@ -562,9 +562,24 @@ function candidateDecision(item, index, tier, origin, policy, affiliateRegistry)
     newSafety.schema==="igdc-foreign-new-product-safety.v1" && newSafety.required===true &&
     normalizeCountry(newSafety.country)===requestedCountry &&
     authority.existingPublished!==true && authority.foreignEvidenceVerified!==true;
+  // Scope materialization must agree with the exact requested market. An
+  // independently verified new foreign seller cannot borrow another scope's
+  // evidence, or pass on a boolean marker alone.
+  const exactRequestedMarket=effectivePublishMarkets.validRecords.some(record=>{
+    if(normalizeCountry(record&&record.country)!==requestedCountry)return false;
+    const requestedRegion=effectiveAdminAuthority.region||"NATIONWIDE";
+    return requestedRegion==="NATIONWIDE"?record.nationwide===true:array(record.regions).map(value=>normalizeRegion(value,requestedCountry)).includes(requestedRegion);
+  });
+  const strictNewForeign=explicitAdministratorFrontMatch && requestedCountry!=="KR" &&
+    newSafety.schema==="igdc-foreign-new-product-safety.v1" && newSafety.required===true &&
+    normalizeCountry(newSafety.country)===requestedCountry && authority.existingPublished!==true;
+  const verifiedExactMarket=market.validRecords.some(record=>normalizeCountry(record.country)===requestedCountry&&
+    (effectiveAdminAuthority.region==="NATIONWIDE"?record.nationwide===true:array(record.regions).map(value=>normalizeRegion(value,requestedCountry)).includes(effectiveAdminAuthority.region)));
+  const scopeReasons=explicitAdministratorFrontMatch&&!exactRequestedMarket?["ADMIN_REQUESTED_MARKET_SCOPE_UNAVAILABLE"]:[];
+  if(strictNewForeign&&!verifiedExactMarket)scopeReasons.push("FOREIGN_NEW_SELLER_EXACT_MARKET_EVIDENCE_MISSING");
   const effectiveReasons=explicitAdministratorFrontMatch
     ? unique((bridgeAuthority.ok===true?[]:reasons.filter(reason=>adminStructuralReasons.has(reason)))
-      .concat(adminSafety.reasons,overseasUnverified?["FOREIGN_NEW_SELLER_INDEPENDENT_VERIFICATION_REQUIRED"]:[]))
+      .concat(adminSafety.reasons,overseasUnverified?["FOREIGN_NEW_SELLER_INDEPENDENT_VERIFICATION_REQUIRED"]:[],scopeReasons))
     : reasons.slice();
   const releaseEligible=effectiveReasons.length===0;
   const profitability=profitabilityAssessment(item,tier,effectiveRevenue);
