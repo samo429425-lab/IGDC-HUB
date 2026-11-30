@@ -1,7 +1,8 @@
 "use strict";
 
 const fs=require("fs"),crypto=require("crypto"),Base=require("./commerce-candidate-registry-sync.baseline-1229.v1"),Pipeline=require("./commerce-product-pipeline-state.v1"),ProductRanking=require("./commerce-product-ranking.v1");
-const VERSION="commerce-candidate-registry-sync-v1.20.3-front-match-evidence";
+const VERSION="commerce-candidate-registry-sync-v1.20.4-explicit-safety-holds";
+const Intake=require("./commerce-candidate-intake.v1");
 const ProductImage=require("./commerce-product-image-integrity.v1");
 function t(v){return v==null?"":String(v).trim()}function l(v){return t(v).toLowerCase()}function o(v){return v&&typeof v==="object"&&!Array.isArray(v)?v:{}}function a(v){return Array.isArray(v)?v:[]}function f(){for(const v of arguments){const x=t(v);if(x)return x}return""}function https(v){try{const u=new URL(t(v));return u.protocol==="https:"?u.toString():""}catch(_e){return""}}function now(){return new Date().toISOString()}function sha(v){return crypto.createHash("sha256").update(v).digest("hex")}
 const FRONT_SECTIONS=new Set([
@@ -81,7 +82,7 @@ function deferPublication(row,status,detail){
  });
 }
 function normalizePublicationSet(rows){
- const valid=a(rows).filter(x=>o(x.bridgeValidation).ok===true);
+ const valid=a(rows).filter(x=>o(x.bridgeValidation).ok===true&&requested(x));
  const duplicateDeferred=[],capacityDeferred=[];
  const groups=new Map();
  for(const row of valid){const key=publicationKey(row);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row)}
@@ -96,20 +97,39 @@ function normalizePublicationSet(rows){
  }
  const scopes=new Map();
  for(const row of unique){const key=sectionScopeKey(row);if(!scopes.has(key))scopes.set(key,[]);scopes.get(key).push(row)}
- const requested=[];
+ const admitted=[];
  for(const group of scopes.values()){
    group.sort(comparePublicationRows);
    const cap=sectionCapacity(group[0]);
    for(let i=0;i<group.length;i++){
      const row=group[i];
-     if(i<cap)requested.push(row);
+     if(i<cap)admitted.push(row);
      else{
        deferPublication(row,"deferred_section_capacity",{reason:"section_capacity",capacity:cap,rank:i+1});
        capacityDeferred.push(row);
      }
    }
  }
- return {requested,duplicateDeferred,capacityDeferred};
+ return {requested:admitted,duplicateDeferred,capacityDeferred};
+}
+
+// Keep recorded safety failures private, without rewriting the original candidate,
+// assignment ledger, or verification evidence. Use precisely the Intake gate
+// on its actual queue projection, not a second product classification.
+function deferUnsafePublication(rows){
+ const held=[];
+ for(const row of a(rows)){
+   if(!requested(row)||o(row.bridgeValidation).ok!==true)continue;
+   const candidate=Intake.queueRecordToItem(row);
+   if(!candidate)continue; // true projection failure remains a hard handoff error
+   const verdict=Intake.administratorFrontSafety(candidate);
+   if(verdict.ok)continue;
+   const r=o(row.publicationRequest),as=o(row.assignment);
+   const entry={candidateId:t(o(row.candidate).id),title:t(candidate.title||candidate.name).slice(0,250),assignmentId:f(r.assignmentId,as.id),country:f(r.country,as.country),region:f(r.region,as.region,"NATIONWIDE"),page:f(r.page,as.page),section:f(r.section,as.section),reasons:verdict.reasons.slice(),checkedAt:t(o(candidate.runtimeValidation).checkedAt)||null};
+   deferPublication(row,"deferred_product_safety",{reason:"recorded_safety_gate_requires_review",reasons:entry.reasons,checkedAt:entry.checkedAt,administratorLedgerPreserved:true});
+   held.push(entry);
+ }
+ return held;
 }
 
 async function syncApprovedCandidates(input){
@@ -126,8 +146,9 @@ async function syncApprovedCandidates(input){
    x.assignment=Object.assign({},o(x.assignment),{publicationStatus:"blocked_structural"});
    if(o(x.candidate).commerceReview)x.candidate.commerceReview=Object.assign({},o(x.candidate.commerceReview),{publicationStatus:"blocked_structural",explicitPublicationRequested:false});
  });
- const publicationSet=normalizePublicationSet(originallyRequested),req=publicationSet.requested,scope=Array.from(new Set(req.map(x=>{const r=o(x.publicationRequest);return t(r.country)?t(r.country).toUpperCase()+"|"+(t(r.region).toUpperCase()||"NATIONWIDE"):""}).filter(Boolean))),auth=Object.assign({},o(doc.releaseAuthorization),{authoritative:req.length>0||o(doc.releaseAuthorization).explicitAdminWithdrawal===true,mode:req.length?"explicit-admin-publication-request":o(doc.releaseAuthorization).mode,explicitAdminRequest:req.length>0,requestedCount:req.length,structuralBlockedCount:bad.length,duplicateDeferredCount:publicationSet.duplicateDeferred.length,capacityDeferredCount:publicationSet.capacityDeferred.length,scopeKeys:scope,source:"administrator-20-section-master-board",generatedAt:now(),crossCountryFallback:false,automaticPublication:false});
- doc.version=VERSION;doc.generatedAt=now();doc.authoritative=auth.authoritative;doc.explicitAdminRequest=auth.explicitAdminRequest;doc.requestedCount=req.length;doc.scopeKeys=scope;doc.releaseAuthorization=auth;doc.bridge={schema:"igdc-admin-board-searchbank-handoff.v1",version:VERSION,structuralOnlyAfterBoard:true,policyRejudgement:false,manualPlacementAuthority:true,requested:originallyRequested.length,structurallyValid:originallyRequested.length-bad.length,publicationRequested:req.length,structuralBlocked:bad.length,duplicateDeferred:publicationSet.duplicateDeferred.length,capacityDeferred:publicationSet.capacityDeferred.length,structuralErrors:bad.map(x=>({candidateId:t(o(x.candidate).id)||null,errors:a(o(x.bridgeValidation).errors)})).slice(0,100),duplicateSample:publicationSet.duplicateDeferred.slice(0,20).map(x=>({candidateId:t(o(x.candidate).id)||null,productUrl:publicationDestination(x),section:sectionScopeKey(x),keptCandidateId:o(o(x.candidate).publicationDeferred).keptCandidateId||null})),capacitySample:publicationSet.capacityDeferred.slice(0,20).map(x=>({candidateId:t(o(x.candidate).id)||null,section:sectionScopeKey(x),capacity:o(o(x.candidate).publicationDeferred).capacity||null,rank:o(o(x.candidate).publicationDeferred).rank||null}))};
+ const safetyHeld=deferUnsafePublication(originallyRequested);
+ const publicationSet=normalizePublicationSet(originallyRequested),req=publicationSet.requested,scope=Array.from(new Set(req.map(x=>{const r=o(x.publicationRequest);return t(r.country)?t(r.country).toUpperCase()+"|"+(t(r.region).toUpperCase()||"NATIONWIDE"):""}).filter(Boolean))),auth=Object.assign({},o(doc.releaseAuthorization),{authoritative:req.length>0||o(doc.releaseAuthorization).explicitAdminWithdrawal===true,mode:req.length?"explicit-admin-publication-request":o(doc.releaseAuthorization).mode,explicitAdminRequest:req.length>0,requestedCount:req.length,structuralBlockedCount:bad.length,safetyDeferredCount:safetyHeld.length,duplicateDeferredCount:publicationSet.duplicateDeferred.length,capacityDeferredCount:publicationSet.capacityDeferred.length,scopeKeys:scope,source:"administrator-20-section-master-board",generatedAt:now(),crossCountryFallback:false,automaticPublication:false});
+ doc.version=VERSION;doc.generatedAt=now();doc.authoritative=auth.authoritative;doc.explicitAdminRequest=auth.explicitAdminRequest;doc.requestedCount=req.length;doc.scopeKeys=scope;doc.releaseAuthorization=auth;doc.bridge={schema:"igdc-admin-board-searchbank-handoff.v1",version:VERSION,structuralOnlyAfterBoard:true,recordedSafetyGateBeforeHandoff:true,policyRejudgement:false,manualPlacementAuthority:true,requested:originallyRequested.length,structurallyValid:originallyRequested.length-bad.length,publicationRequested:req.length,structuralBlocked:bad.length,safetyDeferred:safetyHeld.length,safetyHeld,duplicateDeferred:publicationSet.duplicateDeferred.length,capacityDeferred:publicationSet.capacityDeferred.length,structuralErrors:bad.map(x=>({candidateId:t(o(x.candidate).id)||null,errors:a(o(x.bridgeValidation).errors)})).slice(0,100),duplicateSample:publicationSet.duplicateDeferred.slice(0,20).map(x=>({candidateId:t(o(x.candidate).id)||null,productUrl:publicationDestination(x),section:sectionScopeKey(x),keptCandidateId:o(o(x.candidate).publicationDeferred).keptCandidateId||null})),capacitySample:publicationSet.capacityDeferred.slice(0,20).map(x=>({candidateId:t(o(x.candidate).id)||null,section:sectionScopeKey(x),capacity:o(o(x.candidate).publicationDeferred).capacity||null,rank:o(o(x.candidate).publicationDeferred).rank||null}))};
  const body=JSON.stringify(doc,null,2)+"\n",tmp=res.file+"."+process.pid+".frontbridge.tmp";fs.writeFileSync(tmp,body,"utf8");fs.renameSync(tmp,res.file);return Object.assign({},res,{version:VERSION,digest:sha(body),count:doc.items.length,requestedCount:req.length,scopeKeys:scope,authoritative:auth.authoritative,releaseAuthorization:auth,bridge:doc.bridge});
 }
-module.exports=Object.assign({},Base,{VERSION,syncApprovedCandidates,normalizeRequestedEntry:normalize,normalizePublicationSet});
+module.exports=Object.assign({},Base,{VERSION,syncApprovedCandidates,normalizeRequestedEntry:normalize,normalizePublicationSet,deferUnsafePublication});

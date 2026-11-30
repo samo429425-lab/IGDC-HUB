@@ -26,6 +26,7 @@ const PSOMRankCompare = require("./commerce-product-psom-rank-compare.v1");
 const ProductDetailQuality = require("./commerce-product-detail-quality.v1");
 const CommercialLanding = require("./commerce-commercial-landing-guard.v1");
 const CommerceHardRisk = require("./commerce-hard-risk.v1");
+const FrontIntakeSafety = require("./commerce-candidate-intake.v1").administratorFrontSafety;
 const ProductPipeline = require("./commerce-product-pipeline-state.v1");
 const AdminPlacementGuard = require("./commerce-admin-placement-guard.v1");
 const OriginalProductEvidence = require("./igdc-original-product-url-evidence-20261013-all-safe.json");
@@ -7161,6 +7162,11 @@ async function prepareAuthoritativeAdminFrontTargets(actorId,input,targetsInput)
     if(!productUrl)reasons.push("administrator_product_url_missing");
     if(productUrl&&/\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)(?:$|[?#])/i.test(productUrl))reasons.push("administrator_product_url_is_image_asset");
     if(!imageUrl)reasons.push("administrator_product_image_missing");
+    // Match the registry/intake safety gate before marking a card publish_requested.
+    // Existing records and all admin placement fields stay unchanged on a hold.
+    const rawPayload=plain(candidate.source_payload),nested=plain(rawPayload.candidate);
+    const safety=FrontIntakeSafety(Object.keys(nested).length?nested:rawPayload);
+    if(!safety.ok)reasons.push(...safety.reasons);
     if(reasons.length){items.push({candidateId,status:"blocked",queued:false,persisted:false,reason:reasons.join(","),reasons,assignmentId:null,sectionKey});continue;}
     const split=splitProductSectionKey(sectionKey),rows=array(assignmentByCandidate.get(candidateId));
     const existing=rows.find(row=>text(row&&row.hub_key)===split.page&&text(row&&row.slot_key)===split.sectionKey&&normalizeCountry(row&&row.country_code)===scope.country&&frontSyncExpectedRegion(row,scope.country)===scope.region);
@@ -7183,7 +7189,7 @@ async function prepareAuthoritativeAdminFrontTargets(actorId,input,targetsInput)
   const missing=preparedCandidateIds.filter(id=>!verified.includes(id));
   if(missing.length){const error=new Error("관리자 Front Match publish_requested 원장 저장 확인에 실패했습니다: "+missing.slice(0,20).join(","));error.statusCode=502;error.code="administrator_front_assignment_verify_failed";error.lifecycleTrace=writeTrace;throw error;}
   phase("readback_verify",{ok:true,verified:verified.length});
-  return{ok:items.every(item=>item.status!=="blocked"),schema:"igdc-product-front-lifecycle-preparation.v5-authoritative",scope,requested:targetIds.length,prepared:verified.length,blocked:items.filter(item=>item.status==="blocked").length,preparedCandidateIds:verified,items,writeTrace,administratorBoardAuthority:true,structuralValidationOnly:true};
+  return{ok:items.every(item=>item.status!=="blocked"),schema:"igdc-product-front-lifecycle-preparation.v5-authoritative",scope,requested:targetIds.length,prepared:verified.length,blocked:items.filter(item=>item.status==="blocked").length,preparedCandidateIds:verified,items,writeTrace,administratorBoardAuthority:true,structuralValidationOnly:false,recordedSafetyGateChecked:true};
 }
 async function prepareProductFrontTargets(actorId, input, targetsInput, jobInput) {
   const scope = researchScope(input), candidateLedgerMode = lower(input && input.ledgerMode) === "candidate", targetList=array(targetsInput);

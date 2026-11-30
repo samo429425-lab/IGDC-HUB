@@ -9,7 +9,7 @@ function a(v){return Array.isArray(v)?v:[]}
 function json(f){try{return JSON.parse(fs.readFileSync(f,"utf8"))}catch(_e){return null}}
 function https(v){try{return new URL(t(v)).protocol==="https:"}catch(_e){return false}}
 function baseId(v){return t(v).split("::")[0]}
-const NONPUBLIC=new Set(["blocked_structural","deferred_duplicate_product","deferred_section_capacity"]);
+const NONPUBLIC=new Set(["blocked_structural","deferred_product_safety","deferred_duplicate_product","deferred_section_capacity"]);
 
 const queue=json(path.join(root,"netlify/functions/data/commerce-candidate-review-queue.v1.json"))||{};
 const all=a(queue.items);

@@ -300,6 +300,7 @@ function incomingCommerceHookIntent() {
 // canonical publisher can rebuild all unchanged sections alongside the delta.
 const ADMIN_SELECTION_NONPUBLIC_STATUSES = new Set([
   "blocked_structural",
+  "deferred_product_safety",
   "deferred_duplicate_product",
   "deferred_section_capacity"
 ]);
@@ -1125,6 +1126,25 @@ async function main() {
   // A generic zero-count queue is never authoritative. The sole exception is
   // an explicit durable unpublication marker produced by the administrator
   // refresh/repair flow; that intentional empty set restores sample fallback.
+  const recordedSafetyHolds = Array.isArray(commerceRegistrySync && commerceRegistrySync.bridge && commerceRegistrySync.bridge.safetyHeld)
+    ? commerceRegistrySync.bridge.safetyHeld : [];
+  if (recordedSafetyHolds.length) {
+    const byReason = {}, byScope = {};
+    for (const row of recordedSafetyHolds) {
+      const key = [row.country,row.region,row.page,row.section].join("|");
+      byScope[key]=(byScope[key]||0)+1;
+      for(const reason of new Set(row.reasons||[]))byReason[reason]=(byReason[reason]||0)+1;
+    }
+    console.warn("IGDC_FRONT_MATCH_SAFETY_HOLD_SUMMARY " + JSON.stringify({count:recordedSafetyHolds.length,byReason,byScope,administratorLedgerPreserved:true}));
+    for (const row of recordedSafetyHolds) console.warn("IGDC_FRONT_MATCH_SAFETY_HOLD_ROW " + JSON.stringify(row));
+    // An all-held request is not an authorization to publish an empty catalog,
+    // nor to fall back to a stale upstream mirror. Keep the previous deploy.
+    if (Number(commerceRegistrySync.requestedCount||0)===0 && Number(commerceRegistrySync.withdrawnCount||0)===0) {
+      const error=new Error("All administrator publication candidates require safety review; previous deployment preserved.");
+      error.code="ADMIN_FRONT_ALL_SAFETY_HELD";
+      throw error;
+    }
+  }
   const upstream = loadConfirmedUpstream(commerceRegistrySync);
   if (!upstream.ok) {
     if (incomingCommerceIntent.explicit === true && incomingCommerceIntent.operation === "publish") {

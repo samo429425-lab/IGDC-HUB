@@ -2537,8 +2537,14 @@
   // In-memory ID/title/URL search over the already fully loaded canonical
   // candidate ledger. The front's visible slot order is not the admin list order.
   // This lookup is navigation only; it never modifies, copies or publishes rows.
+  var publicationReviewNavigationOpened=false;
+  function publicationReviewCandidate(){
+    var q=new URLSearchParams(location.search),id=text(q.get('reviewCandidate'));
+    return /^country_product_[a-z0-9_-]{1,100}$/i.test(id)&&text(q.get('country')).toUpperCase()===selectedCountry&&text(q.get('region')||'NATIONWIDE').toUpperCase()===(selectedSubdivision||'NATIONWIDE')?id:'';
+  }
   function ensureManagementProductLookup(){
-    var panel=$('productCandidatePanel');if(!panel||panel.querySelector('[data-management-lookup]'))return;
+    var panel=$('productCandidatePanel');if(!panel)return;
+    var existing=panel.querySelector('[data-management-lookup]');if(existing){var input=existing.querySelector('input');if(input&&input.value)renderManagementProductLookup(existing,input.value);return;}
     var wrap=document.createElement('div');wrap.setAttribute('data-management-lookup','1');
     wrap.style.cssText='margin:8px 0 12px;padding:10px;border:1px solid #52728a;border-radius:8px';
     wrap.innerHTML='<label class="small" for="igdc-management-product-lookup">전체 관리자 상품 ID · 제목 · 상세주소 검색 (읽기 전용)</label> '+
@@ -2546,7 +2552,33 @@
       '<div data-management-lookup-results class="small" aria-live="polite"></div>';
     var anchor=$('productGrid');if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(wrap,anchor);
     else panel.appendChild(wrap);
-    wrap.querySelector('input').addEventListener('input',function(){renderManagementProductLookup(wrap,this.value);});
+    var lookupInput=wrap.querySelector('input');
+    lookupInput.addEventListener('input',function(){renderManagementProductLookup(wrap,this.value);});
+    var reviewId=publicationReviewCandidate();if(reviewId){lookupInput.value=reviewId;renderManagementProductLookup(wrap,reviewId);}
+    // Actions are offered only for the explicit issue link and the exact loaded
+    // candidate ID. They reuse authenticated management actions, never a new
+    // write endpoint or a client-supplied safety override.
+    wrap.addEventListener('click',async function(event){
+      var button=event.target.closest&&event.target.closest('[data-publication-review-action]');if(!button||button.disabled)return;
+      var id=publicationReviewCandidate(),row=productById(id),frozen=scopeKey();
+      if(!latestOverviewLedgerComplete||!id||!row||row.ledgerSource!=='candidate'||managementRowId(row)!==id||button.getAttribute('data-review-id')!==id){show('선택 국가의 전체 원장과 정확한 상품 ID를 먼저 확인해 주세요.','warn');return;}
+      var action=button.getAttribute('data-publication-review-action');
+      if(action==='hold'){
+        if(!['slot_candidate','undecided'].includes(productDecision(row)))return;
+        if(!window.confirm('선택 상품 1건을 비공개 보류 목록으로 이관합니다. 기존 상품 정보와 이전 배치 기록을 보존합니다. 공개 이력이 있으면 기존 프론트 매칭 해제 절차가 필요합니다. 계속할까요?'))return;
+        button.disabled=true;try{await applyProductDecision(id,'hold','',true);}finally{button.disabled=false;}
+      }else if(action==='manage'&&productDecision(row)==='hold'){
+        if(scopeKey()!==frozen)return;
+        var holdPanel=$('productHoldQueue'),excluded=$('excludedLedgerPanel');if(!holdPanel||!excluded)return;
+        var index=productExcludedRows('hold').findIndex(function(r){return managementRowId(r)===id;});if(index<0)return;
+        // Only the requested item is selected, so old hidden selections cannot
+        // enter a subsequent bulk deletion. The existing confirmations remain.
+        productExclusionSelections.hold={};productExclusionSelections.hold[id]=true;
+        candidateGroupPages['excluded:hold']=Math.floor(index/MANAGEMENT_PAGE_SIZE);
+        closeOtherHeavyPanels(excluded,null);excluded.open=true;holdPanel.open=true;renderExcludedLedger();
+        try{holdPanel.scrollIntoView({block:'start',behavior:'smooth'});}catch(_e){}
+      }
+    });
   }
   function renderManagementProductLookup(wrap,query){
     var out=wrap&&wrap.querySelector('[data-management-lookup-results]');if(!out)return;
@@ -2557,7 +2589,8 @@
       var key=assignedSectionKey(row)|| (row.assignmentRepairRequired?'assignment_repair':candidateGroupKey(row));
       var state=row.assignmentRepairRequired?' · 배치 관계 점검 필요':'';
       return '<div style="margin:5px 0"><strong>'+esc(row.productName||row.title||'상품')+'</strong> · '+esc(sectionLabel(key))+
-        esc(state)+'<div class="mono">'+esc(frontCandidateLedgerId(row))+'</div></div>';
+        esc(state)+'<div class="mono">'+esc(frontCandidateLedgerId(row))+'</div>'+(latestOverviewLedgerComplete&&publicationReviewCandidate()===managementRowId(row)?
+        (productDecision(row)==='hold'?'<button type="button" class="secondary" data-publication-review-action="manage" data-review-id="'+esc(managementRowId(row))+'">보류 상품 관리 · 재검증 / 복귀 / 삭제</button>':(['slot_candidate','undecided'].includes(productDecision(row))?'<button type="button" class="secondary" data-publication-review-action="hold" data-review-id="'+esc(managementRowId(row))+'">보류 관리 목록으로 이관</button>':'')):'')+'</div>';
     }).join('');
   }
   function renderProductCandidateGroups(){var root=$('productGrid');if(!root)return;ensureManagementProductLookup();var rows=productRows.filter(candidatePoolRow),groups={};PRODUCT_SECTIONS.forEach(function(section){groups[section.key]=[];});rows.forEach(function(row){var key=candidateGroupKey(row);(groups[key]||(groups[key]=[])).push(row);});PRODUCT_SECTIONS.forEach(function(section){groups[section.key]=sectionRevenueViewSort(groups[section.key],section.key);});var keys=[];if(queueFocusedCandidateIds.length){var focused=rows.filter(function(row){var candidate=text(row&&row.candidateId),id=text(row&&row.id);return queueFocusedCandidateIds.indexOf(candidate)>=0||queueFocusedCandidateIds.indexOf(id)>=0;});if(focused.length){groups.queue_selected=focused;keys.push('queue_selected');}}if(!groups.quality_review)groups.quality_review=rows.filter(function(row){return !!verifiedProductImageReviewIssue(row);});keys.push('quality_review');if(!groups.assignment_repair)groups.assignment_repair=[];keys.push('assignment_repair');PRODUCT_SECTIONS.forEach(function(section){keys.push(section.key);});if(!groups.unassigned)groups.unassigned=[];keys.push('unassigned');var labels={queue_selected:'선택한 상품 · 아래 버튼으로 AI 자동배치/수동배치/제외 처리',quality_review:'대표 이미지 검토 필요 · 관리자 보류 이관',assignment_repair:'실제 섹션 배정 누락 · 복구 필요',unassigned:'미배치 상품 목록 · 추가 확인 필요'};root.innerHTML=keys.map(function(key){return productGroupDetails(key,labels[key]||sectionLabel(key),groups[key]||[],'candidate');}).join('');wireProductGroupDetails(root,groups,'candidate');keys.forEach(syncCandidateSelectionControls);renderLatestResearchCandidateGroup();var lookup=$('igdc-management-product-lookup');if(lookup&&text(lookup.value).length>=2)renderManagementProductLookup(lookup.closest('[data-management-lookup]'),lookup.value);}
@@ -3803,6 +3836,9 @@
     }
     var openGroup=captureOpenProductGroup(),nextRows=Array.isArray(rows)?rows:[],validProductIds={};nextRows.forEach(function(row){if(row&&row.id&&assignedSectionKey(row))validProductIds[text(row.id)]=true;});Object.keys(frontSelectedProducts).forEach(function(id){if(!validProductIds[id])delete frontSelectedProducts[id];});Object.keys(frontSelectedSections).forEach(function(key){if(!PRODUCT_SECTION_MAP[key])delete frontSelectedSections[key];});
     productRows=Array.isArray(rows)?rows:[];var controlsReady=!!lastProductJson&&productRows.length>0&&!productLoopActive;setButtonEnabled('productAiAutoBtn',controlsReady&&!productAutomationActive&&!productFrontSyncActive);var undecided=productRows.filter(function(row){return productDecision(row)==='undecided';}).length,slotRows=productRows.filter(function(row){return productDecision(row)==='slot_candidate';}),assigned=slotRows.filter(function(row){return!!assignedSectionKey(row);}).length,repair=slotRows.length-assigned,held=productRows.filter(function(row){return productDecision(row)==='hold';}).length,rejected=productRows.filter(function(row){var d=productDecision(row);return d==='reject'||d==='purge';}).length,candidateTotal=undecided+slotRows.length;if($('productCandidateSummary'))$('productCandidateSummary').textContent=candidateTotal+'건';if($('productSectionSummary'))$('productSectionSummary').textContent='실제 배치 예정 '+assigned+'건 / 최대 1,800건';if($('productDecisionStats'))$('productDecisionStats').innerHTML=[['미결정 후보',undecided],['실제 섹션 배치 예정',assigned],['배정정보 복구 필요',repair],['대표 이미지 검토 필요',slotRows.filter(function(row){return !!verifiedProductImageReviewIssue(row);}).length],['가격비교·숙박 연계 재검증',productRows.filter(isComparisonServiceCandidate).length],['보류',held],['제외·영구 제외',rejected]].map(function(item){return'<div class="product-decision-stat"><span class="small">'+esc(item[0])+'</span><strong>'+esc(item[1])+'</strong></div>';}).join('');syncExcludedLedgerCounts();renderProductSectionBoard();if($('productCandidatePanel')&&$('productCandidatePanel').open)renderProductCandidateGroups();else if($('productGrid'))$('productGrid').innerHTML='';if($('excludedLedgerPanel')&&$('excludedLedgerPanel').open)renderExcludedLedger();if($('latestProductPanel')&&$('latestProductPanel').open)renderLatestResearchOverview();syncManagementToggleLabels();syncFrontSelectionControls();syncProductAiFinalizeControl();restoreOpenProductGroup(openGroup);
+    if(!publicationReviewNavigationOpened&&latestOverviewLedgerComplete&&publicationReviewCandidate()){
+      publicationReviewNavigationOpened=true;var reviewPanel=$('productCandidatePanel');if(reviewPanel){closeOtherHeavyPanels(reviewPanel,null);reviewPanel.open=true;renderProductCandidateGroups();try{reviewPanel.scrollIntoView({block:'start'});}catch(_e){}}
+    }
   }
 
   function transitionAuditMetric(label,value,note,kind){return'<div class="product-transition-audit-item"><span class="small">'+esc(label)+'</span><strong>'+esc(value)+'</strong><span class="small">'+esc(note||'')+'</span>'+(kind?'<span class="pill '+esc(kind)+'">'+esc(kind==='good'?'정상':'확인')+'</span>':'')+'</div>';}

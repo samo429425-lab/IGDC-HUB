@@ -731,4 +731,4 @@ function build(input){
 }
 function readStage(rootInput){ const root=rootOf({root:rootInput}); return safeRead(outputPath(root,STAGING_FILE)); }
 
-module.exports={VERSION,POLICY_FILE,REVIEW_QUEUE_FILE,STAGING_FILE,AUDIT_FILE,loadPolicy,loadReviewQueue,releaseGate,detectedEssentialClass,revenueRight,marketReady,publicationMarkets,profitabilityPolicyFromEnv,profitabilityRevenueEvidence,profitabilityAssessment,candidateDecision,build,readStage,sha256};
+module.exports={VERSION,POLICY_FILE,REVIEW_QUEUE_FILE,STAGING_FILE,AUDIT_FILE,loadPolicy,loadReviewQueue,releaseGate,detectedEssentialClass,revenueRight,marketReady,publicationMarkets,profitabilityPolicyFromEnv,profitabilityRevenueEvidence,profitabilityAssessment,candidateDecision,administratorFrontSafety,queueRecordToItem,build,readStage,sha256};
