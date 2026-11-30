@@ -22,7 +22,7 @@ const ProfitabilityGate = require("./commerce-profitability-gate.v1");
 const ProductRanking = require("./commerce-product-ranking.v1");
 const CommerceHardRisk = require("./commerce-hard-risk.v1");
 
-const VERSION = "commerce-candidate-intake-v1.10.1-scoped-release-evidence";
+const VERSION = "commerce-candidate-intake-v1.10.2-exact-section-market-evidence";
 const POLICY_FILE = "commerce-candidate-policy.v1.json";
 const REVIEW_QUEUE_FILE = "commerce-candidate-review-queue.v1.json";
 const STAGING_FILE = "commerce-candidate-staging.snapshot.v1.json";
@@ -336,16 +336,45 @@ function administratorBridgeAuthority(item,pos,origin,tier,approval){
   const ok=(origin||"")==="admin_review_queue"&&tier==="approved_commerce_member"&&bridge.structuralOnly===true&&bridge.ok===true&&publicationRequested&&!!assignmentId&&!!country&&placementMatches&&!!productDestination(item)&&!!productImage(item);
   return {ok,mode:ok?"administrator_board_bridge":null,assignmentId:assignmentId||null,country:country||null,region:region||null,page:page||null,section:section||null,placementMatches,scopeMatches:!!country,bridgeVersion:text(bridge.version)||null,structuralOnly:bridge.structuralOnly===true,bridgeErrors:array(bridge.errors)};
 }
-function administratorMarketRecord(item,countryInput,regionInput){
+// A market proof belongs to a product/seller and sale scope, not a display rail.
+// Pick a complete, fresh record before any historical record. Never refresh a
+// timestamp, manufacture a positive record from a negative one or change scope.
+function recordsForExactMarket(item,country,region){
+  return MarketSaleScope.recordsFor(item).filter(record=>normalizeCountry(record.country)===country &&
+    (region==="NATIONWIDE"?record.nationwide===true:array(record.regions).map(value=>normalizeRegion(value,country)).includes(region)));
+}
+function marketProofVerdict(record,policy){
+  return MarketSaleScope.validateMarketRecord(record,{maxVerificationAgeDays:Number(plain(policy&&policy.eligibility).marketEvidenceMaxAgeDays||30),requireFresh:true});
+}
+function latestValidMarketRecord(records,policy){
+  if(records.some(record=>record.active!==true))return null;
+  return records.filter(record=>marketProofVerdict(record,policy).ok).sort((a,b)=>Date.parse(b.verifiedAt)-Date.parse(a.verifiedAt))[0]||null;
+}
+function scopedMarketProof(record,country,region){
+  const out=Object.assign({},clone(record),{country,nationwide:region==="NATIONWIDE",regions:region==="NATIONWIDE"?[]:[region]});
+  // This digest describes the exact scope projection, not a new verification.
+  out.evidenceDigest=MarketSaleScope.evidenceFingerprint(out);
+  return out;
+}
+function onlyMarketTimestampDefect(records,policy){
+  const timestampReasons=new Set(["MARKET_VERIFICATION_TIMESTAMP_MISSING","MARKET_VERIFICATION_TIMESTAMP_STALE_OR_INVALID"]);
+  return records.length>0&&records.every(record=>{
+    const v=marketProofVerdict(record,policy);
+    return !v.ok&&v.reasons.length>0&&v.reasons.every(reason=>timestampReasons.has(reason));
+  });
+}
+function administratorMarketRecord(item,countryInput,regionInput,policy,peer){
   const country=normalizeCountry(countryInput),region=normalizeRegion(first(regionInput,"NATIONWIDE"),country)||"NATIONWIDE";
   if(!country)return null;
-  const records=MarketSaleScope.recordsFor(item);
-  const existing=records.find(record=>{
-    if(normalizeCountry(record&&record.country)!==country)return false;
-    if(region==="NATIONWIDE")return record&&record.nationwide===true;
-    return array(record&&record.regions).map(value=>normalizeRegion(value,country)).includes(region);
-  });
-  if(existing)return Object.assign({},clone(existing),{country,active:true,nationwide:region==="NATIONWIDE",regions:region==="NATIONWIDE"?[]:[region],verifiedAt:first(existing.verifiedAt,plain(item&&item.administratorFrontMatchAuthority).verifiedAt,now())});
+  const records=recordsForExactMarket(item,country,region);
+  // The normalized queue may carry both a legacy mapping and a current registry
+  // record. Inactive/explicitly negative proof cannot be revived by this path.
+  const existing=latestValidMarketRecord(records,policy);
+  if(existing)return scopedMarketProof(existing,country,region);
+  if(peer&&onlyMarketTimestampDefect(records,policy)&&marketProofVerdict(peer.record,policy).ok){
+    return scopedMarketProof(peer.record,country,region);
+  }
+  if(records.length)return scopedMarketProof(records.find(record=>record.active!==true)||records[0],country,region);
   // Only a newly registered overseas product is subject to the extra public
   // cross-check gate. Never change pre-existing Front Match behaviour for ANY
   // IP country, whether KR, US, JP or an already configured market elsewhere.
@@ -357,6 +386,51 @@ function administratorMarketRecord(item,countryInput,regionInput){
   const sellerName=first(seller.legalEntity,item&&item.supplierName,sourceName(item),"External seller");
   const proof=(kind)=>({verified:true,evidenceUrl:proofUrl||destination,evidence:["Authenticated administrator Front Match confirms the external seller remains responsible for "+kind+"; IGDC is only the referral/discovery surface."]});
   return {country,region,nationwide:region==="NATIONWIDE",regions:region==="NATIONWIDE"?[]:[region],active:true,verifiedAt:first(plain(item&&item.administratorFrontMatchAuthority).verifiedAt,now()),shipping:proof("delivery and fulfilment"),returns:proof("returns and refunds"),support:proof("customer support"),sellerResponsibility:{verified:true,legalEntity:sellerName,supportUrl:proofUrl||destination},source:{name:"administrator-20-section-master-board",url:proofUrl||destination},evidence:["Authenticated administrator Front Match publication scope"]};
+}
+// Reuse only existing proof for the identical seller + exact product URL in
+// the SAME country/region. Home 3 and Distribution Other/Food are independent
+// display placements. Do not copy a card or authority, nor treat a common
+// shopping-mall domain as proof that two different items are identical.
+function peerMarketIdentity(item,authority,record){
+  const destination=productDestination(item),sellerSource=sourceUrl(item);
+  const seller=plain(record&&record.sellerResponsibility),name=lower(seller.legalEntity).normalize("NFKC").replace(/\s+/g," ").trim();
+  if(!destination||!sellerSource||!name)return "";
+  let productHost,sellerHost,supportHost;
+  try{productHost=new URL(destination).hostname.toLowerCase().replace(/^www\./,"");sellerHost=new URL(sellerSource).hostname.toLowerCase().replace(/^www\./,"");supportHost=new URL(seller.supportUrl).hostname.toLowerCase().replace(/^www\./,"");}catch(_e){return "";}
+  if(productHost!==sellerHost||sellerHost!==supportHost)return "";
+  return JSON.stringify([destination,sellerHost,name,authority.country,authority.region]);
+}
+function peerMarketAuthority(entry,policy){
+  if(!entry||entry.origin!=="admin_review_queue")return null;
+  const item=entry.item,tier=sourceTier(item),pos=placement(item),a=administratorBridgeAuthority(item,pos,entry.origin,tier,reviewApproval(item,tier,policy));
+  const auth=plain(item.administratorFrontMatchAuthority),foreign=plain(item.foreignSupplierSafety);
+  if(!a.ok||auth.verified!==true||lower(auth.publicationStatus)!=="publish_requested"||text(auth.assignmentId)!==a.assignmentId||text(auth.page)!==a.page||text(auth.section)!==a.section||normalizeCountry(auth.country)!==a.country||normalizeRegion(first(auth.region,"NATIONWIDE"),a.country)!==a.region||!administratorFrontSafety(item).ok)return null;
+  if(foreign.required===true&&auth.existingPublished!==true)return null;
+  return a;
+}
+function collectExactPeerMarketProofs(entries,policy){
+  const donors=new Map(),result=new Map();
+  for(const entry of entries){
+    const a=peerMarketAuthority(entry,policy);
+    if(!a||a.page!=="home"||a.section!=="home_3")continue;
+    const record=latestValidMarketRecord(recordsForExactMarket(entry.item,a.country,a.region),policy);
+    if(!record)continue;
+    const key=peerMarketIdentity(entry.item,a,record);if(!key)continue;
+    const old=donors.get(key);
+    if(!old||Date.parse(record.verifiedAt)>Date.parse(old.record.verifiedAt))donors.set(key,{record,candidateId:candidateId(entry.item,entry.index,sourceTier(entry.item))});
+  }
+  for(const entry of entries){
+    const a=peerMarketAuthority(entry,policy);
+    if(!a||a.page!=="distribution"||a.section!=="distribution-extra")continue;
+    const records=recordsForExactMarket(entry.item,a.country,a.region);
+    if(!onlyMarketTimestampDefect(records,policy))continue;
+    // All local records must agree with the donor identity; ambiguity stays held.
+    const keys=new Set(records.map(record=>peerMarketIdentity(entry.item,a,record)));
+    if(keys.size!==1||keys.has(""))continue;
+    const donor=donors.get(keys.values().next().value);
+    if(donor&&donor.candidateId!==candidateId(entry.item,entry.index,sourceTier(entry.item)))result.set(entry,donor);
+  }
+  return result;
 }
 function administratorFrontAuthority(item,pos,market,origin){
   const authority=plain(item&&item.administratorFrontMatchAuthority),review=plain(item&&item.commerceReview),publicationRequest=plain(review.publicationRequest),publicationScope=plain(plain(item&&item.commerceCandidate).publicationScope);
@@ -489,7 +563,7 @@ function createEnvelope(item, index, tier, origin){
   const base=clone(item); base.commerceCandidate=Object.assign({},plain(base.commerceCandidate),{sourceTier:tier,origin:origin||"searchbank"});
   return base;
 }
-function candidateDecision(item, index, tier, origin, policy, affiliateRegistry){
+function candidateDecision(item, index, tier, origin, policy, affiliateRegistry, peerMarket){
   const reasons=[];
   const id=candidateId(item,index,tier);
   if(!tier) reasons.push("SOURCE_TIER_MISSING_OR_UNRECOGNIZED");
@@ -535,7 +609,7 @@ function candidateDecision(item, index, tier, origin, policy, affiliateRegistry)
   // explicit Front Match path only, convert the route to a non-payable external
   // referral while retaining every hard SearchBank/product/market gate above.
   const effectiveRevenue=explicitAdministratorFrontMatch?administratorReferralRevenue(item,revenue,market):revenue;
-  const authorityMarketRecord=explicitAdministratorFrontMatch&&effectiveAdminAuthority.country?administratorMarketRecord(item,effectiveAdminAuthority.country,effectiveAdminAuthority.region):null;
+  const authorityMarketRecord=explicitAdministratorFrontMatch&&effectiveAdminAuthority.country?administratorMarketRecord(item,effectiveAdminAuthority.country,effectiveAdminAuthority.region,policy,peerMarket):null;
   // Explicit Admin Front Match owns its exact country/region publication scope.
   // Do not let an unrelated valid market record suppress that requested scope.
   const effectiveAdminMarkets=authorityMarketRecord?[authorityMarketRecord]:market.validRecords.slice();
@@ -593,7 +667,7 @@ function candidateDecision(item, index, tier, origin, policy, affiliateRegistry)
     stageStatus:releaseEligible?"eligible_for_release":(effectiveRevenue.potential?"revenue_review_required":"hold"), reasons:effectiveReasons,
     administratorFrontMatch:{
       explicit:explicitAdministratorFrontMatch, safety:adminSafety.ok, safetyReasons:adminSafety.reasons,
-      authority:effectiveAdminAuthority, bridgeAuthority:bridgeAuthority.ok===true, trustedSeller:trust.ok===true, trustedForExplicitFront,
+      authority:effectiveAdminAuthority, marketEvidenceReuse:peerMarket&&authorityMarketRecord&&authorityMarketRecord.verifiedAt===peerMarket.record.verifiedAt?{sourceCandidateId:peerMarket.candidateId,verifiedAt:peerMarket.record.verifiedAt,scopePreserved:true}:null, bridgeAuthority:bridgeAuthority.ok===true, trustedSeller:trust.ok===true, trustedForExplicitFront,
       structuralOnly:explicitAdministratorFrontMatch, policyRejudgement:false,
       postBoardDiagnostics:explicitAdministratorFrontMatch?unique(reasons.filter(reason=>!adminStructuralReasons.has(reason))):[],
       softRiskWarnings:adminSafety.softBlockers, nonPayableReferral:explicitAdministratorFrontMatch&&effectiveRevenue.payable!==true,
@@ -687,7 +761,8 @@ function build(input){
   if(!queue.stale){
     queue.items.forEach((entry,index)=>{ const item=queueRecordToItem(entry); if(item) all.push({item:createEnvelope(item,raw.length+index,sourceTier(item,entry.sourceTier),"admin_review_queue"),index:raw.length+index,origin:"admin_review_queue"}); });
   }
-  const decisions=all.map(entry=>candidateDecision(entry.item,entry.index,sourceTier(entry.item),entry.origin,policy,affiliateRegistry));
+  const peerProofs=collectExactPeerMarketProofs(all,policy);
+  const decisions=all.map(entry=>candidateDecision(entry.item,entry.index,sourceTier(entry.item),entry.origin,policy,affiliateRegistry,peerProofs.get(entry)));
   decisions.sort((a,b)=>Number(b.commercialPriority||0)-Number(a.commercialPriority||0)||b.ranking.finalScore-a.ranking.finalScore||a.candidateId.localeCompare(b.candidateId));
   const releaseDecisions=decisions.filter((decision)=>{
     if(!decision.releaseEligible) return false;
@@ -731,4 +806,4 @@ function build(input){
 }
 function readStage(rootInput){ const root=rootOf({root:rootInput}); return safeRead(outputPath(root,STAGING_FILE)); }
 
-module.exports={VERSION,POLICY_FILE,REVIEW_QUEUE_FILE,STAGING_FILE,AUDIT_FILE,loadPolicy,loadReviewQueue,releaseGate,detectedEssentialClass,revenueRight,marketReady,publicationMarkets,profitabilityPolicyFromEnv,profitabilityRevenueEvidence,profitabilityAssessment,candidateDecision,administratorFrontSafety,queueRecordToItem,build,readStage,sha256};
+module.exports={VERSION,POLICY_FILE,REVIEW_QUEUE_FILE,STAGING_FILE,AUDIT_FILE,loadPolicy,loadReviewQueue,releaseGate,detectedEssentialClass,revenueRight,marketReady,publicationMarkets,profitabilityPolicyFromEnv,profitabilityRevenueEvidence,profitabilityAssessment,candidateDecision,administratorFrontSafety,queueRecordToItem,build,readStage,sha256,administratorMarketRecord,collectExactPeerMarketProofs};
