@@ -1523,6 +1523,9 @@ async function main() {
     // release in which a candidate, exact destination or image silently vanished.
     // A failed build preserves the previous known-good deploy instead of exposing
     // a partially materialized worldwide catalog.
+    // Report the publisher's original failure before rollback; the final
+    // identity symptom alone cannot distinguish a missing template or slot.
+    process.stderr.write("IGDC_CANONICAL_IP_HANDOFF_FAILURE " + JSON.stringify({ publisherErrors: compactProblems(ipSlotErrors, 40), outputs: compactIpSlotReport(ipSlotReport).outputSample, missing: compactProblems(canonicalToIpVerification.problems, 40) }) + "\n");
     throw new Error("Canonical SearchBank identity did not reach every country/IP front snapshot: " + JSON.stringify(compactProblems(canonicalToIpVerification.problems, 40)));
   }
 

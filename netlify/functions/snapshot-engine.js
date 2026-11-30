@@ -1082,7 +1082,14 @@ function mergeFrontFromSearchBank(frontSnap, searchbankSnap) {
   if (!frontSnap.pages.home) frontSnap.pages.home = { sections: {} };
   if (!frontSnap.pages.home.sections) frontSnap.pages.home.sections = {};
 
-  const homeSections = sanitizeSectionCollection(frontSnap.pages.home.sections, "home");
+  // The committed home template predates home_7. Restore only the approved
+  // home keys before merging; a missing key must never discard canonical rows.
+  const homeTemplateSections = frontSnap.pages.home.sections;
+  const approvedHomeKeys = ["home_1", "home_2", "home_7", "home_3", "home_4", "home_5", "home_6", "home_right_top", "home_right_middle", "home_right_bottom"];
+  for (const key of approvedHomeKeys) {
+    if (!Object.prototype.hasOwnProperty.call(homeTemplateSections, key)) homeTemplateSections[key] = [];
+  }
+  const homeSections = sanitizeSectionCollection(homeTemplateSections, "home");
   const items = Array.isArray(searchbankSnap?.items) ? searchbankSnap.items : [];
   removeSnapshotIdsFromSections(homeSections, authoritativeSnapshotIds(items, "home"));
 

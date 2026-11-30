@@ -302,15 +302,24 @@ function safeTemplateRows(rows, section, capacityInput) {
   }
   return SlotOverlay.overlayList(bases, [], section, capacity);
 }
-function sampleFallbackDocument(template, page) {
+function sampleFallbackDocument(template, page, approvedHomeKeys) {
   const doc = clone(template || {});
   if (page === "home" || page === "distribution") {
     const holder = doc.pages && doc.pages[page];
     const sections = holder && holder.sections;
     if (!isObject(sections)) return null;
+    // Only policy-approved keys may be reconstructed. The home materializer
+    // can leave a short or empty list after filtering; list length is not the
+    // configured capacity and must not cause higher canonical slots to vanish.
+    if (page === "home" && Array.isArray(approvedHomeKeys)) {
+      for (const key of approvedHomeKeys) {
+        if (!Object.prototype.hasOwnProperty.call(sections, key)) sections[key] = [];
+      }
+    }
     for (const key of Object.keys(sections)) {
       const base = SlotOverlay.list(sections[key]);
-      SlotOverlay.setList(sections, key, safeTemplateRows(base, key, base.length || 100));
+      const capacity = page === "home" ? Math.max(100, base.length) : (base.length || 100);
+      SlotOverlay.setList(sections, key, safeTemplateRows(base, key, capacity));
     }
   } else if (page === "network" || page === "tour") {
     const section = page === "network" ? "network-right" : "tour";
@@ -349,10 +358,12 @@ function captureSampleFallbackTemplates(input) {
   const root = rootOf(input);
   const templates = {};
   const problems = [];
+  const policy = IpPolicy.load(root);
+  const homeKeys = policy.ok ? Object.keys(policy.policy.slotStrategies.home || {}) : [];
   for (const [page, route] of Object.entries(ROUTES)) {
     const sourcePath = rootSnapshotPaths(root, route.file).find(exists);
     const source = sourcePath ? safeRead(sourcePath) : null;
-    const template = source ? sampleFallbackDocument(source, page) : null;
+    const template = source ? sampleFallbackDocument(source, page, homeKeys) : null;
     if (!template) problems.push("IP_SLOT_SAMPLE_TEMPLATE_INVALID:" + route.file);
     else templates[page] = template;
   }
@@ -598,7 +609,9 @@ function publish(input) {
   const captured = input && isObject(input.fallbackTemplates)
     ? { ok:true, templates:input.fallbackTemplates, problems:[] }
     : captureSampleFallbackTemplates({ root });
-  const templates = captured.templates || {};
+  const templates = Object.assign({}, captured.templates || {});
+  // Also normalize caller-supplied templates; never trust a stale home shape.
+  if (templates.home) templates.home = sampleFallbackDocument(templates.home, "home", Object.keys(policy.policy.slotStrategies.home || {}));
   if (!captured.ok) report.errors.push(...(captured.problems || ["IP_SLOT_SAMPLE_TEMPLATE_CAPTURE_FAILED"]));
   for (const page of targetPages) if (!templates[page]) report.errors.push("IP_SLOT_TEMPLATE_MISSING:" + ROUTES[page].file);
   if (report.errors.length) return report;
