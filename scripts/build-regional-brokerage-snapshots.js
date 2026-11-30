@@ -661,8 +661,35 @@ function verifyCanonicalToIpOutputs(ipSlotReport) {
   return { ok: problems.length === 0, expected, outputCount: outputs.length, problems };
 }
 
+// Console presentation only: never mutate the publication report or the private queue.
+// Set IGDC_VERBOSE_BUILD_LOGS=1 for the original full diagnostic output.
+function verboseBuildLogs() {
+  return String(process.env.IGDC_VERBOSE_BUILD_LOGS || "").trim() === "1";
+}
+function writeBuildReport(report) {
+  if (verboseBuildLogs()) {
+    process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+    return;
+  }
+  const summary = {};
+  for (const [key, value] of Object.entries(report || {})) {
+    if (value == null || typeof value !== "object") { summary[key] = value; continue; }
+    const compact = {};
+    for (const [field, item] of Object.entries(value)) {
+      if (Array.isArray(item)) {
+        compact[field + "Count"] = item.length;
+        if (/errors|problems/i.test(field) && item.length) compact[field + "Sample"] = item.slice(0, 5).map(x => String(typeof x === "string" ? x : JSON.stringify(x)).slice(0, 240));
+      } else if (item == null || typeof item === "number" || typeof item === "boolean" || (typeof item === "string" && /^(?:status|mode|reason|version|releaseId|sourceMode|source|file|digest|warning|dedicatedBank|rightPanelOwnedBy)$/.test(field))) {
+        compact[field] = typeof item === "string" ? item.slice(0, 240) : item;
+      }
+    }
+    summary[key] = compact;
+  }
+  process.stdout.write("IGDC_BUILD_SUMMARY " + JSON.stringify(summary) + "\n");
+}
+
 function writePreservedBuild(reason, details) {
-  process.stdout.write(JSON.stringify({
+  writeBuildReport({
     mode: "preserve-existing-snapshots",
     reason,
     details: details || null,
@@ -670,7 +697,7 @@ function writePreservedBuild(reason, details) {
     lowerSnapshotPublishers: "skipped-preserve-existing-front-snapshots",
     donation: { mode: "independent-runtime-contract-not-touched" },
     ipSlots: { mode: "not-run-no-confirmed-release-ready-candidates" }
-  }, null, 2) + "\n");
+  });
 }
 
 function productionDeployBuild() {
@@ -1087,7 +1114,7 @@ async function main() {
       throw error;
     }
 
-    process.stdout.write(JSON.stringify({
+    writeBuildReport({
       socialIsolation: {
         incomingSocialIntent,
         explicitPublication: compactSocialReport(explicitSocialPublication),
@@ -1112,7 +1139,7 @@ async function main() {
         media: "untouched",
         donation: "untouched"
       }
-    }, null, 2) + "\n");
+    });
     return;
   }
 
@@ -1136,7 +1163,9 @@ async function main() {
       for(const reason of new Set(row.reasons||[]))byReason[reason]=(byReason[reason]||0)+1;
     }
     console.warn("IGDC_FRONT_MATCH_SAFETY_HOLD_SUMMARY " + JSON.stringify({count:recordedSafetyHolds.length,byReason,byScope,administratorLedgerPreserved:true}));
-    for (const row of recordedSafetyHolds) console.warn("IGDC_FRONT_MATCH_SAFETY_HOLD_ROW " + JSON.stringify(row));
+    const displayedSafetyHolds = verboseBuildLogs() ? recordedSafetyHolds : recordedSafetyHolds.slice(0, 12);
+    for (const row of displayedSafetyHolds) console.warn("IGDC_FRONT_MATCH_SAFETY_HOLD_ROW " + JSON.stringify(row));
+    if (displayedSafetyHolds.length < recordedSafetyHolds.length) console.warn("IGDC_FRONT_MATCH_SAFETY_HOLD_DETAIL " + JSON.stringify({shown:displayedSafetyHolds.length,total:recordedSafetyHolds.length,fullRecord:"netlify/functions/data/commerce-candidate-review-queue.v1.json",verboseEnv:"IGDC_VERBOSE_BUILD_LOGS=1"}));
     // An all-held request is not an authorization to publish an empty catalog,
     // nor to fall back to a stale upstream mirror. Keep the previous deploy.
     if (Number(commerceRegistrySync.requestedCount||0)===0 && Number(commerceRegistrySync.withdrawnCount||0)===0) {
@@ -1529,7 +1558,7 @@ async function main() {
     throw new Error("Canonical SearchBank identity did not reach every country/IP front snapshot: " + JSON.stringify(compactProblems(canonicalToIpVerification.problems, 40)));
   }
 
-  process.stdout.write(JSON.stringify({
+  writeBuildReport({
     commerceRegistrySync,
     incomingCommerceIntent,
     incomingCommerceSelection: compactCommerceSelection(incomingCommerceSelection),
@@ -1554,7 +1583,7 @@ async function main() {
     ipSlots: compactIpSlotReport(ipSlotReport),
     ipSlotVerification,
     rootFallbackVerification
-  }, null, 2) + "\n");
+  });
   } catch (error) {
     let restored = [];
     let rollbackError = null;

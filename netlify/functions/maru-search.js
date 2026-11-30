@@ -2416,7 +2416,6 @@ function buildKoreaLocalAuthorityCardsForSearch(q, region){
     score:30 + r[4] - idx * 0.0001,
     _finalScore:30 + r[4] - idx * 0.0001,
     _authorityScore:30 + r[4] - idx * 0.0001,
-    searchCategory:r[3],
     _category:r[3],
     tags:['official','authority','public',r[0]].filter(Boolean)
   }, q, 'local_authority'));
