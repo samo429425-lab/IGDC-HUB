@@ -2,14 +2,14 @@
 /** Read-only administrator report: global 22-section published-product health. */
 const Auth = require("./lib/global-slot-console-auth");
 const Store = require("./lib/global-slot-console-supabase");
-const VERSION = "commerce-publication-issues-report-v1.1.0-keyed-22-sections";
+const VERSION = "commerce-publication-issues-report-v1.1.1-keyed-22-sections-age";
 const STATE_ID = "igdc_global_product_maintenance_state_v2";
 const QUEUE_HUB = "global-product-maintenance-replacement";
 const SECTION_KEYS = [
  "home|home_1","home|home_2","home|home_7","home|home_3","home|home_4","home|home_5","home|home_6",
  "home|home_right_top","home|home_right_middle","home|home_right_bottom",
  "distribution|distribution-recommend","distribution|distribution-trending",
- "distribution|distribution-sponsor","distribution|distribution-special","distribution|distribution-footwear","distribution|distribution-new", "distribution|distribution-others","distribution|distribution-extra","distribution|distribution-right",
+ "distribution|distribution-sponsor","distribution|distribution-footwear","distribution|distribution-special","distribution|distribution-new", "distribution|distribution-others","distribution|distribution-extra","distribution|distribution-right",
  "network|network-right","social|rightPanel","tour|tour"
 ];
 // Stable IDs, never positional labels from the old 20-section contract.
@@ -29,11 +29,14 @@ const obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
 const arr = (v) => Array.isArray(v) ? v : [];
 function reply(code,data) { return {statusCode:code,headers:{"content-type":"application/json; charset=utf-8","cache-control":"private, no-store, max-age=0","x-content-type-options":"nosniff","access-control-allow-headers":"Content-Type, Authorization","access-control-allow-methods":"GET,OPTIONS"},body:code===204?"":JSON.stringify(data)}; }
 function section(page,sectionKey){
- const key=text(page)+"|"+text(sectionKey),index=SECTION_KEYS.indexOf(key);
- return {key,sectionNumber:index<0?null:index+1,sectionName:index<0?"확인 필요":SECTION_NAMES[key],knownSection:index>=0};
+ const rawPage=text(page),slot=text(sectionKey),originalKey=rawPage+"|"+slot;
+ let key=originalKey,inferred=false;
+ if(!rawPage){const matches=SECTION_KEYS.filter(k=>k.split("|")[1]===slot);if(matches.length===1){key=matches[0];inferred=true;}}
+ const index=SECTION_KEYS.indexOf(key);
+ return {key,sectionNumber:index<0?null:index+1,sectionName:index<0?"확인 필요":SECTION_NAMES[key],knownSection:index>=0,sectionInferredFromLegacySlot:inferred,originalSectionKey:originalKey};
 }
 function item(input,issueType){
- const row=obj(input),place=section(row.page||row.hubKey||row.hub_key||"distribution",row.sectionKey||row.slot_key);
+ const row=obj(input),place=section(row.page||row.hubKey||row.hub_key,row.sectionKey||row.slot_key);
  return Object.assign({issueType,issueStatus:issueType==="inconclusive"?"재검증 필요":issueType==="unresolved"?"대체 후보 없음":"대체 후보 검토 대기",
   candidateId:text(row.candidateId),assignmentId:text(row.assignmentId)||null,
   title:text(row.originalTitle||row.title)||null,replacementTitle:text(row.title)||null,productUrl:text(row.productUrl||row.previousProductUrl)||null,
@@ -60,6 +63,7 @@ async function report(){
   scope:"249_country_configured_global_research;_22_administrator_sections",readOnly:true,automaticDeployment:false,administratorFrontMatchRequired:true,
   source:{policyTable:"gslot_policies",stateId:STATE_ID,queueHub:QUEUE_HUB,storageStateFound:!!stateRow,
    lastScanAt:text(state.lastLivenessPassAt)||null,lastFullCycleAt:text(state.lastScanCompletedAt)||null,scanCursor:text(state.scanCursor)||null,
+   scanStale:!Number.isFinite(Date.parse(state.lastLivenessPassAt))||Date.now()-Date.parse(state.lastLivenessPassAt)>7*86400000,
    lastScanStats:obj(state.lastLivenessPass),queueReadLimit:1000,queueReadTruncated:queueRows.length===1000,
    sampleLimitPerCategory:100,inspectionCoverage:"순차 점검 · 최근 기록/대기열만 표시 · 전체 상품 실시간 전수검사 아님"},
   summary:{issues:issues.length,unknownSectionIssues:issues.filter(i=>!i.knownSection).length,replacementsPending:issues.filter(i=>i.issueType==="replacement_pending").length,

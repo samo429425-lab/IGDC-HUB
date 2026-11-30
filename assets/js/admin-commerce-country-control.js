@@ -222,7 +222,10 @@
       event.preventDefault();var action=target.getAttribute('data-pipeline-diagnostic');
       if(action==='download-latest')pipelineTraceDownload('latest_research');
       else if(action==='download-excluded')pipelineTraceDownload('excluded_hold_suppliers_products');
-      else if(action==='download-front')pipelineTraceDownload('front_match_deploy');
+      else if(action==='download-front'){
+        if(target.disabled)return;target.disabled=true;target.setAttribute('aria-busy','true');
+        setTimeout(function(){try{pipelineTraceDownload('front_match_deploy');}catch(error){show('진단 JSON 저장 실패: '+text(error&&error.message),'fail');}finally{target.disabled=false;target.removeAttribute('aria-busy');}},120);
+      }
       else if(action==='refresh')pipelineTraceReadOnlyRefresh();
       else if(action==='clear'){pipelineTraceEvents=[];try{sessionStorage.removeItem(pipelineTraceStorageKey);}catch(_e){}pipelineTraceRender();}
     });
@@ -791,6 +794,13 @@
     el.style.color=isError?'#ffbf9c':'#bdddf9';el.style.background=isError?'#46221a':'#102940';
     el.textContent=message||'';el.hidden=!message;
   }
+  // One strict contract for all consumers of the durable management reader.
+  // A complete indexed read is authoritative; a partial or review snapshot never is.
+  function completeDirectManagementLedger(data){
+    var p=data&&data.pipeline;
+    return !!(p&&p.directManagementLedger===true&&p.ledgerLoadComplete===true&&
+      ['indexed_scoped_management_ledger','direct_management_ledger_legacy','direct_management_ledger'].indexOf(text(p.source))>=0);
+  }
   async function refreshCandidateLedgerProducts(options){
     latestOverviewLedgerComplete=false;
     options=options||{};var requested=scopeSnapshot('direct-management-ledger'),requestedKey=scopeKey(requested),all=[],seen={},offset=0,pages=0,pageSize=Math.max(25,Math.min(125,Number(options.pageSize||75))),partialError=null,source='indexed_scoped_management_ledger',indexedRead=true,phase='payload',hasMore=false;
@@ -815,7 +825,10 @@
         if(pages===0){indexedRead=false;source='direct_management_ledger_legacy';offset=0;continue;}
         partialError=new Error('상품 관리 원장 조회 방식이 중간에 변경되었습니다.');break;
       }
-      pages+=1;var rows=Array.isArray(page.candidates)?page.candidates:[];rows.forEach(function(row){var id=text(row&&row.candidateId||row&&row.id);if(!id||seen[id])return;seen[id]=true;all.push(row);});
+      if(scopeKey()!==requestedKey||!page.scope||scopeKey(page.scope)!==requestedKey||!Array.isArray(page.candidates)||!page.pagination||typeof page.pagination.hasMore!=='boolean'||(indexedRead&&page.pagination.hasMore===false&&page.pagination.complete!==true)){
+        partialError=new Error('상품 관리 원장 응답 범위 또는 완료 증명이 불일치합니다.');break;
+      }
+      pages+=1;var rows=page.candidates;rows.forEach(function(row){var id=text(row&&row.candidateId||row&&row.id);if(!id||seen[id])return;seen[id]=true;all.push(row);});
       var pg=page.pagination||{};hasMore=pg.hasMore===true;var next=Number(pg.nextOffset),nextPhase=text(pg.nextPhase||phase);
       if(options.frontSyncPreflight!==true&&options.readOnlyLedgerRefresh!==true&&pages%3===0)managementLedgerReadState('선택 국가 '+requested.country+' 상품 원장 '+all.length+'건 조회 중 · '+pages+'회차 · 완료 후 전체 목록을 표시합니다.',false);
       // Partial pages must never activate administrator placement or Front Match.
@@ -3074,7 +3087,7 @@
       if(scopeKey()!==frozenScope)throw new Error('국가·지역이 변경되었습니다. 결과를 기존 범위에 적용하지 않습니다.');
       try{
         refreshed=await refreshCandidateLedgerProducts({preserveResearchReport:true,atomicLedgerRefresh:true});
-        if(!(refreshed&&refreshed.pipeline&&refreshed.pipeline.directManagementLedger===true&&refreshed.pipeline.ledgerLoadComplete===true&&/^(indexed_scoped_management_ledger|direct_management_ledger_legacy|direct_management_ledger)$/.test(text(refreshed.pipeline.source))))
+        if(!completeDirectManagementLedger(refreshed))
           throw new Error('전체 후보 원장 재조회가 아직 완료되지 않았습니다.');
       }catch(error){refreshError=error;}
       if(!refreshError){
@@ -3719,7 +3732,7 @@
       if(isStageTransfer&&!deferLedgerReadback){
         try{
           var registeredLedger=await refreshCandidateLedgerProducts({preserveResearchReport:true,atomicLedgerRefresh:true});
-          if(!registeredLedger||!registeredLedger.pipeline||registeredLedger.pipeline.ledgerLoadComplete!==true||registeredLedger.pipeline.source!=='direct_management_ledger')throw new Error('현재 전체 후보 원장을 끝까지 읽지 못했습니다.');
+          if(!completeDirectManagementLedger(registeredLedger))throw new Error('현재 전체 후보 원장을 끝까지 읽지 못했습니다.');
           var confirmedIds=new Set(productRows.map(frontCandidateLedgerId).filter(Boolean));
           var missingTransferred=Object.keys(stagedCandidateIds||{}).filter(function(id){return !confirmedIds.has(id);});
           if(missingTransferred.length)throw new Error('이관 후보 '+missingTransferred.length+'건의 DB 읽기 재확인이 실패했습니다. 소스 목록을 숨기지 않습니다.');
@@ -4192,7 +4205,7 @@
     },null,60000);
     if(scopeKey()!==frozenScope)throw new Error('조회 중 선택 국가·지역이 바뀌었습니다.');
     var verification=response&&response.verification;
-    if(!response||response.ok!==true||!verification||verification.complete!==true||verification.source!=='direct_section_assignment_and_payload'
+    if(!response||response.ok!==true||!response.scope||scopeKey(response.scope)!==frozenScope||!verification||verification.complete!==true||verification.source!=='direct_section_assignment_and_payload'
       ||verification.requestedSections!==keys.length||!Array.isArray(verification.sectionKeys)
       ||verification.sectionKeys.some(function(key,index){return key!==keys[index];})
       ||!Array.isArray(response.candidates)||response.candidates.length!==Number(verification.matchedCandidates))throw new Error('선택 섹션 원장 조회가 불완전합니다.');
@@ -4279,7 +4292,7 @@
     // previously marked partial.
     var scopeKeys=mode==='section'?[sectionKey]:(mode==='sections'?(Array.isArray(selection)?Array.from(new Set(selection)):[]):[]);
     var useSectionScope=operation==='match'&&latestOverviewLedgerComplete===true&&(mode==='section'||mode==='sections')&&scopeKeys.length>0&&scopeKeys.length<=4&&scopeKeys.every(function(key){return !!PRODUCT_SECTION_MAP[key];});
-    var currentLedger=null,matchingBoardRows=null,scopedPreflightUsed=false;
+    var currentLedger=null,matchingBoardRows=null,scopedPreflightUsed=false,preflightStarted=Date.now(),preflightScope={countryCode:frontMatchCountry,subdivisionCode:frontMatchRegion};
     try{
       if(useSectionScope){
         try{
@@ -4289,15 +4302,17 @@
           // An empty scope MUST retain the original complete-board read and
           // server-side zero-assignment cleanup safeguard.
         }catch(scopedError){
+          pipelineTraceSave({type:'front_match_section_preflight',success:false,scope:preflightScope,httpStatus:Number(scopedError&&scopedError.status)||null,code:pipelineTraceSafe(scopedError&&scopedError.code),message:pipelineTraceSafe(scopedError&&scopedError.message),sectionKeys:scopeKeys.slice()});
           if(frontMatchState)frontMatchState.textContent='선택 섹션 검증 보류 · 전체 원장으로 안전하게 교차확인합니다: '+text(scopedError&&scopedError.message);
         }
       }
       if(!scopedPreflightUsed){
         currentLedger=await refreshCandidateLedgerProducts({preserveResearchReport:true,atomicLedgerRefresh:true,pageSize:125,frontSyncPreflight:true});
-        if(!currentLedger||!currentLedger.pipeline||currentLedger.pipeline.ledgerLoadComplete!==true||currentLedger.pipeline.source!=='direct_management_ledger')throw new Error('원장 전체 조회가 완료되지 않았습니다. 오래된 화면으로 프론트를 치환하지 않습니다.');
+        if(!completeDirectManagementLedger(currentLedger))throw new Error('원장 전체 조회가 완료되지 않았습니다. 오래된 화면으로 프론트를 치환하지 않습니다.');
         matchingBoardRows=productRows.slice();
       }
-    }catch(error){show(conciseRequestError(error&&error.message,error&&error.status)||'현재 상품 후보·배치 관리 원장을 읽지 못해 Front Match를 중단했습니다.','fail');return;}
+      pipelineTraceSave({type:'front_match_preflight',success:true,scope:preflightScope,mode:mode,durationMs:Date.now()-preflightStarted,source:scopedPreflightUsed?'direct_section_assignment_and_payload':currentLedger.pipeline.source,rows:matchingBoardRows.length});
+    }catch(error){pipelineTraceSave({type:'front_match_preflight',success:false,scope:preflightScope,mode:mode,durationMs:Date.now()-preflightStarted,source:pipelineTraceSafe(currentLedger&&currentLedger.pipeline&&currentLedger.pipeline.source),httpStatus:Number(error&&error.status)||null,code:pipelineTraceSafe(error&&error.code),message:pipelineTraceSafe(error&&error.message)});show(conciseRequestError(error&&error.message,error&&error.status)||'현재 상품 후보·배치 관리 원장을 읽지 못해 Front Match를 중단했습니다.','fail');return;}
     finally{productFrontSyncPreflightActive=false;}
     if(scopeKey()!==frontMatchScope){show('국가·지역이 변경되었습니다. 프론트 매칭을 중단했습니다.','warn');return;}
     // Keep every administrator scope independent. A single section, selected
@@ -4366,7 +4381,7 @@
     // must never masquerade as an empty board and wipe public merchandise.
     var verifiedEmptyReplacement=replacementRun&&targetIds.length===0;
     if(verifiedEmptyReplacement){
-      if(!currentLedger||!currentLedger.pipeline||currentLedger.pipeline.ledgerLoadComplete!==true||currentLedger.pipeline.source!=='direct_management_ledger'){
+      if(!completeDirectManagementLedger(currentLedger)){
         show('관리자 전체 원장을 검증하지 못해 빈 섹션 프론트 매칭을 중단합니다.','fail');return;
       }
       var emptyScopeLabel=sectionMode?sectionLabel(sectionKey):(sectionsMode?'선택 '+selectedSections.length+'개 섹션':'22개 전체 섹션');
@@ -4424,6 +4439,7 @@
       // without any scope-wide replacement cleanup, on partial failure.
       var replacementAllowed=replacementRun&&aggregate.batchErrors.length===0&&aggregate.blocked===0;
       var needsFinalize=aggregate.persistedCandidateIds.length>0||aggregate.changedCandidateIds.length>0||aggregate.withdrawn>0||Number(managementCommit.changedCount||0)>0||replacementAllowed;
+      if(!needsFinalize)pipelineTraceSave({type:'front_match_finalize_skipped',success:false,scope:preflightScope,mode:mode,reason:'no_verified_publication_changes',blocked:aggregate.blocked,batchErrors:aggregate.batchErrors.length});
       if(needsFinalize){
         if(scopeKey()!==frontMatchScope)throw new Error('국가·지역 변경으로 프론트 최종 배포를 중단했습니다.');
         try{

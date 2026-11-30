@@ -49,7 +49,8 @@
     if(response.status===401||response.status===403){lastError=new Error(doc&&doc.message||"관리자 인증 또는 권한이 필요합니다.");continue;}
     if(!response.ok||!doc||doc.ok!==true)throw new Error(doc&&doc.message||"점검 서버 HTTP "+response.status);
     report=doc;render(report);dl.disabled=false;
-    state.textContent="조회 완료 · "+doc.summary.issues+"건 · "+(new Date(doc.generatedAt)).toLocaleString("ko-KR")+" · 읽기 전용";
+    var lastScan=doc.source&&doc.source.lastScanAt;
+    state.textContent="조회 완료 · "+doc.summary.issues+"건 · "+(new Date(doc.generatedAt)).toLocaleString("ko-KR")+" · 읽기 전용"+(dist?" · 실제 마지막 점검: "+(lastScan?new Date(lastScan).toLocaleString("ko-KR"):"기록 없음")+(doc.source&&doc.source.scanStale?" (오래된 기록 · 현재 상태 미검증)":""):"");
     return;
    }
    throw lastError||new Error("관리자 인증 실패");
@@ -57,5 +58,5 @@
   finally{btn.disabled=false;loading=false;}
  }
  btn.addEventListener("click",run);
- dl.addEventListener("click",function(){if(!report)return;var blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json;charset=utf-8"});var url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=(dist?"IGDC_Distribution_22Section_Issues_":"IGDC_Social_3Section_Issues_")+new Date().toISOString().replace(/[:.]/g,"-")+".json";a.style.display="none";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},2500);});
+ dl.addEventListener("click",function(){if(!report||dl.disabled)return;dl.disabled=true;dl.setAttribute("aria-busy","true");var captured=report;setTimeout(function(){try{var blob=new Blob([JSON.stringify(captured,null,2)],{type:"application/json;charset=utf-8"});var url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=(dist?"IGDC_Distribution_22Section_Issues_":"IGDC_Social_3Section_Issues_")+new Date().toISOString().replace(/[:.]/g,"-")+".json";a.style.display="none";document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},2500);}catch(error){state.textContent="JSON 저장 실패: "+txt(error&&error.message);}finally{dl.disabled=loading||!report;dl.removeAttribute("aria-busy");}},120);});
 })();

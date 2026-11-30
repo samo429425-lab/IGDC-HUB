@@ -10,7 +10,7 @@ const SlotStore=require("./lib/global-slot-console-supabase");
 const MarketSaleScope=require("./lib/market-sale-scope.v1");
 const ProductPipeline=require("./lib/commerce-product-pipeline-state.v1");
 
-const VERSION="commerce-candidate-management-ledger-v1.6.1-market-indexed-admin-read";
+const VERSION="commerce-candidate-management-ledger-v1.6.2-front-section-query";
 const READ_ROLES=new Set(["owner","admin","site_manager","site_manager_director","director","commerce_manager"]);
 // The ranking engine and administrator-placement authority accept both sources.
 // A candidate in either source must remain findable on the ordinary board.
@@ -172,11 +172,12 @@ const FRONT_SECTION_KEYS=new Set([
 async function selectComplete(table,filter,columns,maxRows){
   const collected=[],pageSize=150,maximum=Math.max(pageSize,Number(maxRows)||2000);
   for(let offset=0;offset<=maximum;offset+=pageSize){
-    if(offset===maximum)throw new Error("section_scope_query_limit_reached");
+    if(offset>=maximum)throw new Error("section_scope_query_limit_reached");
     const q="select="+columns+"&"+filter+"&order=id.asc&limit="+pageSize+"&offset="+offset;
     const response=await SlotStore.select(table,q);
     if(!Array.isArray(response))throw new Error("section_scope_query_incomplete");
     collected.push(...response);
+    if(collected.length>maximum)throw new Error("section_scope_query_limit_reached");
     if(response.length<pageSize)return collected;
   }
   throw new Error("section_scope_query_limit_reached");
@@ -189,7 +190,7 @@ async function sectionFrontMatchPreflight(country,region,keys){
   for(const key of keys){
     const parts=key.split("|"),page=parts[0],section=parts[1];
     const relations=await selectComplete("gslot_slot_assignments",
-      "country_code=eq."+encodeURIComponent(country)+"&region_code=eq."+encodeURIComponent(region)+"&hub_key=eq."+encodeURIComponent(page)+"&slot_key=eq."+encodeURIComponent(section),
+      "country_code=eq."+encodeURIComponent(country)+"&region_code=in.("+(region==="NATIONWIDE"?[region]:[region,"NATIONWIDE"]).map(encodeURIComponent).join(",")+")&hub_key=eq."+encodeURIComponent(page)+"&slot_key=eq."+encodeURIComponent(section),
       "id,candidate_id,hub_key,country_code,region_code,slot_key,state,publication_status",2500);
     for(const a of relations){const id=text(a.candidate_id);if(id)assignmentById.set(id,true);}
     const candidates=[];
@@ -198,11 +199,14 @@ async function sectionFrontMatchPreflight(country,region,keys){
     // authoritative board (the browser then runs the original full scan).
     for(const field of ["approvedPlacement","selectedPlacement","primaryPlacement","placement"]){
       for(const prop of ["sectionKey","section"]){
-        candidates.push("source_payload.cs."+encodeURIComponent(JSON.stringify({[field]:{page,[prop]:section}})));
+        // PostgREST logical filters split on commas. Keep each JSON containment
+        // operand a single property, combining the two with logical AND.
+        candidates.push("and(source_payload.cs."+encodeURIComponent(JSON.stringify({[field]:{page}}))+",source_payload.cs."+encodeURIComponent(JSON.stringify({[field]:{[prop]:section}}))+")");
       }
       candidates.push("source_payload.cs."+encodeURIComponent(JSON.stringify({[field]:{key}})));
     }
-    const placed=await selectComplete("gslot_candidates",refs+"&or=("+candidates.join(",")+")",fields,2500);
+    const marketFilter=scopedPayloadFilters(country,region).slice(3);
+    const placed=await selectComplete("gslot_candidates",refs+"&and=(or"+marketFilter+",or("+candidates.join(",")+"))",fields,2500);
     for(const candidate of placed){if(scopeMatch(plain(candidate.source_payload),country,region))candidateById.set(text(candidate.id),candidate);}
   }
   const ids=[...assignmentById.keys()].filter(id=>!candidateById.has(id));
@@ -322,5 +326,5 @@ exports.handler=async function(event){
       return record;
     });
     return json(200,{ok:true,version:VERSION,sourceRef:PRODUCT_SOURCE_REF,sourceRefs:PRODUCT_SOURCE_REFS,scope:{country,region},candidates,pagination:{offset,limit,returned:candidates.length,hasMore,nextOffset:hasMore?scanOffset:null,mode,scanned,scanOffset},runtime:{totalMs:Date.now()-started},publicationAuthority:"gslot_slot_assignments.publication_status",safety:{readOnly:true,mutatesDatabase:false}});
-  }catch(error){return json(Number(error&&error.statusCode)||500,{ok:false,version:VERSION,error:text(error&&error.message||error),runtime:{totalMs:Date.now()-started}});}
+  }catch(error){return json(Number(error&&error.statusCode)||500,{ok:false,version:VERSION,error:text(error&&error.message||error),code:text(error&&error.dbCode||error&&error.code)||null,runtime:{totalMs:Date.now()-started}});}
 };
