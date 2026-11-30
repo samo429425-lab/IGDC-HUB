@@ -1146,6 +1146,11 @@ async function main() {
       JSON.stringify(incomingCommerceSelection.missingCandidateIds || [])
     );
     error.code = "ADMIN_FRONT_SELECTION_NOT_IN_AUTHORITATIVE_QUEUE";
+    const failures = Array.isArray(commerceRegistrySync && commerceRegistrySync.projectionFailures) ? commerceRegistrySync.projectionFailures : [];
+    for (const candidateId of incomingCommerceSelection.missingCandidateIds || []) {
+      const rows = failures.filter(row => row.candidateId === candidateId);
+      console.error("IGDC_FRONT_MATCH_QUEUE_MISSING_ROW " + JSON.stringify({candidateId, reasons: rows.length ? rows : [{reason:"active_assignment_or_candidate_not_in_registry_projection"}]}));
+    }
     error.details = compactCommerceSelection(incomingCommerceSelection);
     throw error;
   }

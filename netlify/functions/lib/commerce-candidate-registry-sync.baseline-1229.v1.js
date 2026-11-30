@@ -16,7 +16,7 @@ const IpSlotPolicy = require("./ip-slot-policy.v1");
 const ProductRanking = require("./commerce-product-ranking.v1");
 const ProductPipeline = require("./commerce-product-pipeline-state.v1");
 
-const VERSION = "commerce-candidate-registry-sync-v1.15.2-admin-publication-envelope";
+const VERSION = "commerce-candidate-registry-sync-v1.15.3-stable-authoritative-ledger";
 const QUEUE_FILE = "commerce-candidate-review-queue.v1.json";
 const PRODUCT_RESEARCH_SOURCE_REF = "country-product-ranking-review";
 const CANDIDATE_REVIEW_SOURCE_REF = "commerce-candidate-review-api";
@@ -568,7 +568,8 @@ function compactPayload(candidate, assignment, availabilityRows, revenueRows, ev
     destination,image,title,first(frontEnvelope&&frontEnvelope.digest,"")
   ].join("|")):"";
   const item=Object.assign({},payload,{
-    id:first(payload.id,candidate.id),
+    // The DB primary key is the Front Match identity. Never substitute a supplier payload ID.
+    id:text(candidate.id),
     title,
     name:title,
     summary:"",
@@ -686,14 +687,32 @@ function currentAdministratorAssignmentMatches(candidate,row){
 }
 
 
+// Immutable ID cursor: timestamps are often identical within a prepared batch
+// and can change while a deploy reads. Keep the old newest-first semantics
+// after reading all rows, without relying on mutable timestamp offsets.
 async function selectAllRows(sb,table,selectClause,orderClause,pageSize){
   const size=Math.max(100,Math.min(1000,Number(pageSize)||1000)),out=[];
-  for(let offset=0;;offset+=size){
-    const query=selectClause+(orderClause?"&"+orderClause:"")+"&limit="+size+"&offset="+offset;
-    const rows=array(await sb.select(table,query));
-    out.push(...rows);
-    if(rows.length<size)break;
+  const hasId=/^select=id(?:,|$)/.test(selectClause),seen=new Set();
+  let cursor="",offset=0,previousPageDigest="";
+  for(;;){
+    const order=hasId?"order=id.asc":orderClause+",candidate_id.asc,country_code.asc,region_code.asc";
+    const filter=hasId?(cursor?"&id=gt."+encodeURIComponent(cursor):""):"&offset="+offset;
+    const rows=await sb.select(table,selectClause+"&"+order+"&limit="+size+filter);
+    if(!Array.isArray(rows)||rows.length>size)throw new Error("registry_invalid_page:"+table);
+    if(!rows.length)break;
+    if(!hasId){const digest=sha256(rows);if(digest===previousPageDigest)throw new Error("registry_offset_stalled:"+table);previousPageDigest=digest;}
+    for(const row of rows){
+      if(!row||typeof row!=="object")throw new Error("registry_invalid_row:"+table);
+      if(hasId){const id=text(row.id);if(!id||seen.has(id))throw new Error("registry_duplicate_or_missing_id:"+table);seen.add(id);}
+      out.push(row);
+    }
+    if(hasId){const next=text(rows[rows.length-1].id);if(!next||next===cursor)throw new Error("registry_cursor_stalled:"+table);cursor=next;}
+    else offset+=rows.length;
+    // Do not assume the API's effective row cap equals our requested limit.
+    // A shorter nonempty response is not proof of end-of-table.
   }
+  if(hasId){const field=orderClause.includes("created_at")?"created_at":"updated_at";
+    out.sort((a,b)=>(Date.parse(b[field])||0)-(Date.parse(a[field])||0)||text(a.id).localeCompare(text(b.id)));}
   return out;
 }
 async function syncApprovedCandidates(input){
@@ -732,7 +751,11 @@ async function syncApprovedCandidates(input){
       if(currentAssignments.some((row)=>administratorPublicationState(row&&row.publication_status))) continue;
       withdrawalRows.push(marker);
     }
-    const output=[];
+    const output=[],projectionFailures=[];
+    const candidateIdsRead=new Set(array(candidates).map(row=>text(row&&row.id)));
+    const activeAssignments=array(assignments).filter(row=>administratorPublicationState(row&&row.publication_status));
+    function noteProjectionFailure(candidateId,assignment,reason){projectionFailures.push({candidateId:text(candidateId),assignmentId:text(assignment&&assignment.id),country:text(assignment&&assignment.country_code),region:text(assignment&&assignment.region_code),page:text(assignment&&assignment.hub_key),section:text(assignment&&assignment.slot_key),reason});}
+    for(const assignment of activeAssignments){if(!candidateIdsRead.has(text(assignment.candidate_id)))noteProjectionFailure(assignment.candidate_id,assignment,"candidate_row_not_read");}
     for(const candidate of array(candidates)){
       const assignmentRows=assignmentByCandidate.get(candidate.id)||[];
       // The slot-assignment relation is the current FRONT state. The candidate
@@ -761,20 +784,20 @@ async function syncApprovedCandidates(input){
       // Front Match intentionally does not mutate gslot_candidates, so a missing
       // candidate.frontPublication marker must not drop an administrator-approved
       // product before SearchBank/Snapshot generation.
-      const publicationMarker=marker || publicationMarkerFromAssignment(candidate,assignment);
+      const publicationMarker=publicationMarkerFromAssignment(candidate,assignment) || marker;
       let avail=(avBy.get(candidate.id)||[]).filter((row)=>availabilityMatchesAssignment(row,assignment));
       if(!avail.length&&publicationMarker&&publicationRequested) avail=syntheticAvailabilityFromMarker(candidate,publicationMarker);
-      if(!avail.length) continue;
+      if(!avail.length){if(publicationRequested)noteProjectionFailure(candidate.id,assignment,"assignment_market_availability_missing");continue;}
       const candidateRevenue=rBy.get(candidate.id)||[];
       const hasApprovedRevenue=candidateRevenue.some(row=>approvedRevenue(row.status));
       // The durable assignment itself is the authenticated administrator action.
       // Do not require the candidate's discovery source_ref to belong to a legacy
       // allow-list before honoring that explicit Front Match.
       const explicitAdminReferral=publicationRequested&&explicitAdminReferralReady(candidate,assignment,avail);
-      if(!hasApprovedRevenue&&!explicitAdminReferral) continue;
+      if(!hasApprovedRevenue&&!explicitAdminReferral){if(publicationRequested)noteProjectionFailure(candidate.id,assignment,"assignment_referral_or_revenue_not_ready");continue;}
       let verifiedEvidence=(eBy.get(candidate.id)||[]).filter(verifiedEvidenceRow);
       if(!verifiedEvidence.length&&explicitAdminReferral&&publicationMarker) verifiedEvidence=syntheticEvidenceFromMarker(candidate,publicationMarker);
-      if(!verifiedEvidence.length&&!explicitAdminReferral) continue;
+      if(!verifiedEvidence.length&&!explicitAdminReferral){if(publicationRequested)noteProjectionFailure(candidate.id,assignment,"assignment_evidence_missing");continue;}
       const publicationRevenue=hasApprovedRevenue?candidateRevenue:[explicitReferralRevenueRow(candidate,assignment)];
       // Same-card travel research remains a discovery/placement gate. Once the
       // administrator has issued a durable publication request, Registry must
@@ -845,10 +868,10 @@ async function syncApprovedCandidates(input){
     };
     const doc={schema:"commerce-candidate-review-queue.v1",version:VERSION,generatedAt:now(),expiresAt:expires,source:"global-slot-console-approved-candidates",sourceDigest:sha256({candidates,assignments,availability,revenue,evidence}),authoritative,mode,explicitAdminRequest,explicitAdminWithdrawal,requestedCount:requestedRows.length,withdrawnCount:withdrawalRows.length,scopeKeys,withdrawalScopeKeys,releaseAuthorization,items:output};
     const digest=atomicWrite(file,doc);
-    return {ok:true,status:"synchronized",version:VERSION,wrote:true,file,digest,count:output.length,requestedCount:requestedRows.length,withdrawnCount:withdrawalRows.length,scopeKeys,withdrawalScopeKeys,authoritative,releaseAuthorization,expiresAt:expires};
+    return {ok:true,status:"synchronized",version:VERSION,wrote:true,file,digest,count:output.length,requestedCount:requestedRows.length,withdrawnCount:withdrawalRows.length,scopeKeys,withdrawalScopeKeys,authoritative,releaseAuthorization,expiresAt:expires,projectionFailures};
   } catch(error){
     return {ok:false,status:"blocked",version:VERSION,wrote:false,file,reason:"registry-sync-failed-existing-queue-preserved",error:String(error&&error.message||error)};
   }
 }
 
-module.exports={VERSION,QUEUE_FILE,PRODUCT_RESEARCH_SOURCE_REF,CANDIDATE_REVIEW_SOURCE_REF,syncApprovedCandidates,approvedAvailability,verifiedEvidenceRow,publicationMarkerFromAssignment,assignmentFrontEnvelope};
+module.exports={VERSION,QUEUE_FILE,PRODUCT_RESEARCH_SOURCE_REF,CANDIDATE_REVIEW_SOURCE_REF,syncApprovedCandidates,approvedAvailability,verifiedEvidenceRow,publicationMarkerFromAssignment,assignmentFrontEnvelope,selectAllRows};
