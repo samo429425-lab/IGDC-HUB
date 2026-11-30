@@ -7454,15 +7454,32 @@ async function productFrontReplacementPlan(input) {
     error.statusCode=409;error.code="FRONT_REPLACEMENT_EMPTY_BOARD_PROTECTED";throw error;
   }
   const sectionSet = new Set(sectionKeys), desired = new Set(desiredCandidateIds);
-  const rows = await SlotStore.select("gslot_slot_assignments", [
-    "select=id,candidate_id,hub_key,country_code,region_code,slot_key,state,publication_status,manual_pinned,priority,created_at,updated_at",
-    "country_code=eq." + encodeURIComponent(scope.country),
-    "order=updated_at.desc",
-    "limit=5000"
-  ].join("&"));
-  if (array(rows).length >= 5000) {
-    const error=new Error("국가 배치 원장이 조회 한도에 도달했습니다. 일부 결과만으로 공개 상품을 치환하지 않습니다.");
-    error.statusCode=409;error.code="FRONT_REPLACEMENT_INCOMPLETE_ASSIGNMENT_SCAN";throw error;
+  // PostgREST may cap a response below the requested limit. Page by the
+  // immutable assignment ID, and never treat a truncated country scan as complete.
+  const rows=[], seen=new Set(), pageSize=250, maxRows=5000;
+  let cursor="", complete=false;
+  while(rows.length<=maxRows){
+    const page=await SlotStore.select("gslot_slot_assignments", [
+      "select=id,candidate_id,hub_key,country_code,region_code,slot_key,state,publication_status,manual_pinned,priority,created_at,updated_at",
+      "country_code=eq."+encodeURIComponent(scope.country),
+      "state=in.(approved,pinned)",
+      ...(cursor?["id=gt."+encodeURIComponent(cursor)]:[]),
+      "order=id.asc", "limit="+pageSize
+    ].join("&"));
+    if(!Array.isArray(page)||page.length>pageSize)break;
+    // Even a short nonempty page is not proof of completeness (server cap).
+    if(!page.length){complete=true;break;}
+    for(const row of page){
+      const id=text(row&&row.id);
+      if(!id||seen.has(id)||normalizeCountry(row.country_code)!==scope.country){
+        const error=new Error("국가 배치 원장 페이지가 중복되거나 범위가 다릅니다. 공개 치환을 중단합니다.");error.statusCode=409;error.code="FRONT_REPLACEMENT_INCOMPLETE_ASSIGNMENT_SCAN";throw error;
+      }
+      seen.add(id);rows.push(row);
+    }
+    cursor=text(page[page.length-1].id);
+  }
+  if(!complete||rows.length>maxRows){
+    const error=new Error("국가 배치 원장 전체 조회를 확인하지 못했습니다. 기존 공개 상품을 보존합니다.");error.statusCode=409;error.code="FRONT_REPLACEMENT_INCOMPLETE_ASSIGNMENT_SCAN";throw error;
   }
   const acceptedStates = new Set(["approved","pinned"]), acceptedPublication = new Set(["audit_ready","ready","not_ready","publish_requested","published","matched","active","queued"]);
   if (verifiedEmptyRequest) {

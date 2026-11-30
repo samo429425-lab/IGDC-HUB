@@ -90,16 +90,45 @@ async function restoreAdminPlacementGuard(snapshots,scope){
 }
 
 async function frontPublicationWithdrawAssignmentsOnly(assignments,actorId){
-  const rows=array(assignments),results=[];
-  for(const item of rows){
-    const assignmentId=text(item&&item.assignmentId);
-    if(!assignmentId)continue;
+  const rows=array(assignments),results=[],unique=new Map();
+  for(const item of rows){const id=text(item&&item.assignmentId);if(id&&!unique.has(id))unique.set(id,item);}
+  const items=[...unique.values()];
+  // Batch the same publication-only mutation; never rewrite slot/state/pins.
+  for(let start=0;start<items.length;start+=50){
+    const group=items.slice(start,start+50),ids=group.map(item=>text(item.assignmentId));
+    let returned=new Set(),failure="";
     try{
-      await SlotStore.update("gslot_slot_assignments","id=eq."+encodeURIComponent(assignmentId),{publication_status:"not_ready",updated_at:new Date().toISOString(),updated_by:text(actorId)||"administrator"});
-      results.push({candidateId:text(item&&item.candidateId),assignmentId,status:"unpublish_requested",persisted:true,pendingBuild:true,reason:text(item&&item.reason)||"front_runtime_unavailable"});
-    }catch(error){results.push({candidateId:text(item&&item.candidateId),assignmentId,status:"unpublish_failed",persisted:false,pendingBuild:false,reason:text(error&&error.message)||"assignment_unpublish_failed"});}
+      const written=await SlotStore.update("gslot_slot_assignments","id=in.("+ids.map(encodeURIComponent).join(",")+")",{publication_status:"not_ready",updated_at:new Date().toISOString(),updated_by:text(actorId)||"administrator"});
+      returned=new Set(array(written).filter(r=>lower(r&&r.publication_status)==="not_ready").map(r=>text(r.id)));
+    }catch(error){failure=text(error&&error.code)||"assignment_unpublish_failed";}
+    for(const item of group){const assignmentId=text(item.assignmentId),ok=returned.has(assignmentId);results.push({candidateId:text(item.candidateId),assignmentId,status:ok?"unpublish_requested":"unpublish_failed",persisted:ok,pendingBuild:ok,reason:ok?(text(item.reason)||"front_runtime_unavailable"):(failure||"assignment_unpublish_not_confirmed")});}
   }
-  return{ok:true,items:results,requested:rows.length,persisted:results.filter(r=>r.persisted===true).length,candidateLedgerReadOnly:true};
+  return{ok:results.every(r=>r.persisted),items:results,requested:rows.length,persisted:results.filter(r=>r.persisted===true).length,candidateLedgerReadOnly:true};
+}
+
+// Finalize must verify the exact assignments acknowledged by preparation, not
+// reselect the newest arbitrary assignment for the same candidate.
+async function verifyPreparedFrontAssignments(candidateIds,refs,scope){
+  const expected=new Map(),assignmentIds=new Set(),wanted=new Set(candidateIds);
+  function fail(code){const e=new Error("프론트 공개 원장 재확인 실패: "+code);e.statusCode=409;e.code=code;throw e;}
+  if(!Array.isArray(refs)||refs.length!==wanted.size)fail("front_finalize_receipts_incomplete");
+  for(const raw of refs){const row=plain(raw),candidateId=text(row.candidateId),assignmentId=text(row.assignmentId),sectionKey=text(row.sectionKey);
+    if(!wanted.has(candidateId)||expected.has(candidateId)||assignmentIds.has(assignmentId)||!assignmentId||!sectionKey.includes("|"))fail("front_finalize_receipts_invalid");
+    expected.set(candidateId,{candidateId,assignmentId,sectionKey});assignmentIds.add(assignmentId);
+  }
+  const ids=[...assignmentIds],found=new Map();
+  for(let start=0;start<ids.length;start+=60){
+    const chunk=ids.slice(start,start+60),rows=await SlotStore.select("gslot_slot_assignments","select=id,candidate_id,hub_key,slot_key,country_code,region_code,state,publication_status&id=in.("+chunk.map(encodeURIComponent).join(",")+")&limit="+chunk.length);
+    if(!Array.isArray(rows))fail("front_finalize_readback_unavailable");
+    for(const row of rows){const id=text(row&&row.id);if(!assignmentIds.has(id)||found.has(id))fail("front_finalize_readback_invalid");found.set(id,row);}
+  }
+  const items=[];
+  for(const ref of expected.values()){
+    const row=found.get(ref.assignmentId);
+    if(!row||text(row.candidate_id)!==ref.candidateId||text(row.hub_key)+"|"+text(row.slot_key)!==ref.sectionKey||!scopedAssignment(row,scope)||!["approved","pinned"].includes(lower(row.state))||!["publish_requested","published"].includes(lower(row.publication_status)))fail("front_finalize_assignment_changed");
+    items.push({candidateId:ref.candidateId,assignmentId:ref.assignmentId,status:"publish_requested",persisted:true,pendingBuild:true,reason:"exact_prepared_assignment_verified"});
+  }
+  return {ok:true,status:"pending_build",requested:items.length,persisted:items.length,pendingBuild:items.length,blocked:0,items};
 }
 
 function requireQueuedFrontBuild(refreshResult,context){
@@ -332,6 +361,12 @@ exports.handler=async function(event){
       const requestedReplacementCandidateIds=Array.from(new Set((Array.isArray(body.replacementCandidateIds)?body.replacementCandidateIds:[]).map(text).filter(Boolean))).slice(0,3000);
       const candidateIds=requestedCandidateIds;
       const scope=ProductGoLiveAudit.selectedScope(text(body.countryCode||body.country).toUpperCase(),text(body.subdivisionCode||body.regionCode||body.region||"NATIONWIDE").toUpperCase());
+      // Validate confirmation and explicit market BEFORE any publication mutation.
+      if(text(body.confirmation)!==(requestedOperation==="unmatch"?"SITE_UNPUBLISH":"SITE_PUBLISH")||!scope.active||!scope.country||!scope.region||scope.unresolved===true||scope.country==="UNSCOPED"||scope.region==="ALL"){
+        const e=new Error("프론트 최종 승인 값 또는 국가·지역 범위를 확인하세요.");e.statusCode=409;e.code="front_finalize_confirmation_or_scope_invalid";throw e;
+      }
+      let verifiedPrepared=null;
+      if(requestedOperation==="match"&&candidateIds.length&&Array.isArray(body.preparedAssignmentRefs))verifiedPrepared=await verifyPreparedFrontAssignments(candidateIds,body.preparedAssignmentRefs,scope);
       let replacementPlan=null,replacementUnpublish=null;
       if(publicationReplacement){
         replacementPlan=await Automation.productFrontReplacementPlan(Object.assign({},body,{authoritativeReplacement:true,explicitReplacementCleanup:true,replacementCandidateIds:requestedReplacementCandidateIds,allowVerifiedEmptyReplacement:body.allowVerifiedEmptyReplacement===true}));
@@ -344,14 +379,15 @@ exports.handler=async function(event){
           if(failed.length){const error=new Error("현재 관리자 배치 목록으로 프론트를 치환하는 중 기존 공개 상품 "+failed.length+"건의 공개 해제 상태를 저장하지 못했습니다. 관리자 배치는 보존됐으며 다시 실행해 주세요.");error.statusCode=409;error.code="publication_replacement_unpublish_failed";throw error;}
         }
       }
-      const effectiveOperation=requestedOperation==="unmatch"?"unmatch":(candidateIds.length?"match":"refresh");
+      const effectiveOperation=requestedOperation==="unmatch"?"unmatch":(requestedOperation==="match"&&candidateIds.length?"match":"refresh");
       if(effectiveOperation==="match"&&candidateIds.length){
         const liveDoc={candidates:[]};
         // Finalize owns exactly one Build Hook dispatch.  First persist/confirm
         // publish_requested without dispatching, then call the refresh bridge
         // once.  This prevents the old branchy path where a no-op batch could
         // return before Netlify was ever called.
-        let finalizeResult=await ProductGoLiveAudit.requestPublicationBatch(event,actor,{mode:"production",confirmation:"SITE_PUBLISH",candidateIds,preparedByFrontLifecycle:true,deferRelease:true},scope,liveDoc);
+        let finalizeResult=verifiedPrepared||await ProductGoLiveAudit.requestPublicationBatch(event,actor,{mode:"production",confirmation:"SITE_PUBLISH",candidateIds,preparedByFrontLifecycle:true,deferRelease:true},scope,liveDoc);
+        if(Number(finalizeResult.persisted)!==candidateIds.length||Number(finalizeResult.blocked)>0){const e=new Error("공개 원장 재확인에서 누락된 상품이 있습니다. 배포를 중단합니다.");e.statusCode=409;e.code="front_finalize_publication_incomplete";throw e;}
         const refresh=await ProductGoLiveAudit.dispatchFrontRefresh(event,actor,{mode:"production",operation:"publish",confirmation:"SITE_PUBLISH",candidateId:candidateIds[0]||null,candidateIds,candidateCount:Math.max(1,candidateIds.length)},scope);
         requireQueuedFrontBuild(refresh,"candidate_match");
         finalizeResult=Object.assign({},finalizeResult,{release:refresh.release,refreshDispatch:refresh,queued:1,pendingBuild:0});
@@ -361,7 +397,7 @@ exports.handler=async function(event){
         return json(200,recorded);
       }
       const staleIds=Array.from(new Set((replacementPlan&&replacementPlan.staleCandidateIds||[]).map(text).filter(Boolean))),refreshIds=Array.from(new Set(candidateIds.concat(requestedCandidateIds,staleIds))).slice(0,1800);
-      const refreshUnpublish=requestedOperation==="unmatch"||(publicationReplacement&&candidateIds.length===0&&staleIds.length>0);
+      const refreshUnpublish=requestedOperation==="unmatch"||(requestedOperation==="refresh"&&refreshIds.length>0)||(publicationReplacement&&candidateIds.length===0&&staleIds.length>0);
       const refreshResult=await ProductGoLiveAudit.dispatchFrontRefresh(event,actor,{mode:"production",operation:refreshUnpublish?"unmatch":"refresh",confirmation:refreshUnpublish?"SITE_UNPUBLISH":"SITE_PUBLISH",candidateId:refreshIds[0]||null,candidateIds:refreshIds,candidateCount:Math.max(1,Number(body.changedCount)||refreshIds.length||1)},scope);
       requireQueuedFrontBuild(refreshResult,refreshUnpublish?"section_unmatch_or_cleanup":"section_refresh");
       const recorded=await Automation.recordProductFrontSync(actorId,Object.assign({},body,{operation:requestedOperation==="unmatch"?"unmatch":"match",mode:"candidates",candidateIds:refreshIds,ledgerMode:"candidate",compactResponse:true}),refreshResult,null);
@@ -445,6 +481,9 @@ exports.handler=async function(event){
       }else{
         batchResult=await ProductGoLiveAudit.requestUnpublicationBatch(event,actor,{mode:"production",confirmation:text(body.confirmation),candidateIds:plan.targets.map((row)=>row.candidateId),deferRelease:request.deferRelease===true},scope);
       }
+      const represented=new Set(array(batchResult.items).map(item=>text(item&&item.candidateId)));
+      const omitted=array(plan.targetIssues).filter(item=>item&&item.candidateId&&!represented.has(text(item.candidateId))).map(item=>({candidateId:text(item.candidateId),status:"blocked",persisted:false,queued:false,reason:text(item.reason)||"front_target_missing"}));
+      if(omitted.length)batchResult=Object.assign({},batchResult,{items:array(batchResult.items).concat(omitted),blocked:Number(batchResult.blocked||0)+omitted.length,status:batchResult.persisted?"partial":"blocked"});
       const recorded=await Automation.recordProductFrontSync(actorId,request,Object.assign({},batchResult,{refresh:refresh||batchResult.refresh||null,repairUnpublish:repairUnpublish||batchResult.repairUnpublish||null}),loadedJob);
       const guardRestore={ok:true,restored:[],failures:[],skipped:true,reason:"front_candidate_ledger_read_only"};if(recorded&&recorded.frontSyncResult)recorded.frontSyncResult.adminPlacementGuard=guardRestore;
       return json(200,recorded);
@@ -516,5 +555,5 @@ exports.handler=async function(event){
     if(action==="candidate_action")return json(200,await Automation.candidateAction(actorId,body));
     if(action==="research_candidate_action")return json(200,await Automation.researchCandidateAction(actorId,body));
     return json(404,{ok:false,error:"지원하지 않는 국가·지역 관제 요청입니다."});
-  }catch(error){return json(error&&error.statusCode||500,{ok:false,error:text(error&&error.message||error),code:text(error&&error.code)||null,details:error&&error.details&&typeof error.details==="object"?error.details:null});}
+  }catch(error){const detail=error&&error.details&&typeof error.details==="object"?error.details:null;const phase=text(error&&error.frontSyncPhase);const trace=error&&error.lifecycleTrace;const safeStages=trace&&array(trace.phases).map(p=>({name:text(p.name),ok:p.ok!==false,attempted:Number(p.attempted||0),verified:Number(p.verified||0),failed:Number(p.failed||0)}));return json(error&&error.statusCode||500,{ok:false,error:text(error&&error.message||error),code:text(error&&error.code)||null,details:phase?Object.assign({},detail||{},{phase,stages:safeStages||[]}):detail});}
 };

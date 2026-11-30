@@ -105,12 +105,19 @@
   }
   function pipelineTracePartial(data){
     if(!data||typeof data!=='object')return{};
-    var result=data.candidateAction||data.partialQueue||data.queueControl||data.aiRecovery||data||{},out={};
+    var result=data.frontSyncResult||data.candidateAction||data.partialQueue||data.queueControl||data.aiRecovery||data||{},out={};
     ['requested','handled','processed','registered','restored','failed','blocked','skipped','moved','deleted','held','placed','verified','eligible','protectedPreserved'].forEach(function(k){if(typeof result[k]==='number')out[k]=result[k];});
     if(Array.isArray(result.processedIds))out.processedIds=pipelineTraceIdentifiers(result.processedIds);
     var failures=Array.isArray(result.failures)?result.failures:(Array.isArray(data.failures)?data.failures:[]);
     if(failures.length)out.failures=failures.slice(0,80).map(function(v){return{candidateId:pipelineTraceSafe(v&&v.id||v&&v.candidateId||'').slice(0,160),code:pipelineTraceSafe(v&&v.code||'').slice(0,160),error:pipelineTraceSafe(v&&v.error||v&&v.reason||v&&v.message||v).slice(0,700)};});
     if(Array.isArray(result.results))out.results=result.results.slice(0,80).map(function(v){return{candidateId:pipelineTraceSafe(v&&v.id||v&&v.candidateId||'').slice(0,160),status:pipelineTraceSafe(v&&v.status||''),error:pipelineTraceSafe(v&&v.error||''),warning:pipelineTraceSafe(v&&v.warning||'')};});
+    if(data.frontSyncResult){
+      ['persisted','pendingBuild','queued'].forEach(function(k){out[k]=Number(result[k]||0);});
+      var release=result.release||{},prep=result.preparation||{};
+      out.release={queued:release.queued===true,reason:pipelineTraceSafe(release.reason),status:Number(release.status||0)||null,attempts:Number(release.attempts||0)};
+      out.prepared=Number(prep.prepared||0);out.failures=(Array.isArray(result.items)?result.items:[]).filter(function(v){return v&&v.status==='blocked';}).slice(0,40).map(function(v){return{candidateId:pipelineTraceSafe(v.candidateId),error:pipelineTraceSafe(v.reason)};});
+    }
+    if(data.details&&typeof data.details==='object'){var detail=data.details;out.details={phase:pipelineTraceSafe(detail.phase),reason:pipelineTraceSafe(detail.reason),context:pipelineTraceSafe(detail.context),status:Number(detail.status||0)||null,attempts:Number(detail.attempts||0)};}
     if(result.error)out.error=pipelineTraceSafe(result.error);
     if(result.code)out.code=pipelineTraceSafe(result.code);
     return out;
@@ -129,7 +136,7 @@
     try{
       var result=await rawRequest(endpoint,action,method,params,body,token,timeoutMs);
       if(watch&&request.method!=='GET'){
-        var partial=pipelineTracePartial(result),partialFailed=Number(partial.failed||0)>0||!!(partial.failures&&partial.failures.length)||!!(partial.results&&partial.results.some(function(x){return x.error;}));
+        var partial=pipelineTracePartial(result),partialFailed=Number(partial.blocked||0)>0||Number(partial.failed||0)>0||!!(partial.failures&&partial.failures.length)||!!(partial.results&&partial.results.some(function(x){return x.error;}));
         pipelineTraceSave({type:partialFailed?'server_partial_failure':'server_response',success:!partialFailed,durationMs:Date.now()-started,request:request,message:partialFailed?pipelineTraceSafe(partial.failures&&partial.failures[0]&&partial.failures[0].error||'서버 성공 응답 안에 처리 실패 내역 존재'):'',result:partial});
       }
       return result;
@@ -215,6 +222,7 @@
       event.preventDefault();var action=target.getAttribute('data-pipeline-diagnostic');
       if(action==='download-latest')pipelineTraceDownload('latest_research');
       else if(action==='download-excluded')pipelineTraceDownload('excluded_hold_suppliers_products');
+      else if(action==='download-front')pipelineTraceDownload('front_match_deploy');
       else if(action==='refresh')pipelineTraceReadOnlyRefresh();
       else if(action==='clear'){pipelineTraceEvents=[];try{sessionStorage.removeItem(pipelineTraceStorageKey);}catch(_e){}pipelineTraceRender();}
     });
@@ -4425,10 +4433,19 @@
           var replacementRows=replacementAllowed?capFrontReplacementRows(authoritativeBoardRows.filter(function(row){var key=assignedSectionKey(row);return productDecision(row)==='slot_candidate'&&!!key&&(mode==='all'||replacementSectionKeys.indexOf(key)>=0);}),replacementSectionKeys):[];
           var replacementCandidateIds=replacementRows.map(frontCandidateLedgerId).filter(Boolean);
           replacementCandidateIds=Array.from(new Set(replacementCandidateIds));
-          var finalized=await api(CONTROL,'product_front_finalize','POST',{}, {countryCode:frontMatchCountry,subdivisionCode:frontMatchRegion,operation:finalizeOperation,confirmation:unmatch?'SITE_UNPUBLISH':'SITE_PUBLISH',candidateIds:finalizeIds,changedCount:Math.max(aggregate.changedCandidateIds.length,aggregate.withdrawn,aggregate.persistedCandidateIds.length),ledgerMode:'candidate',compactResponse:true,publicationReplacement:replacementAllowed,authoritativeReplacement:replacementAllowed,explicitReplacementCleanup:replacementAllowed,replacementSectionKeys:replacementSectionKeys,replacementCandidateIds:replacementCandidateIds,allowVerifiedEmptyReplacement:verifiedEmptyReplacement&&replacementAllowed},90000);
+          var preparedAssignmentRefs=[];
+          if(finalizeOperation==='match'){
+            var receiptMap={};(aggregate.items||[]).forEach(function(item){var id=text(item&&item.candidateId);if(item&&item.persisted===true&&text(item.status)==='publish_requested'&&text(item.assignmentId)&&authoritativeBoardById[id])receiptMap[id]={candidateId:id,assignmentId:text(item.assignmentId),sectionKey:authoritativeBoardById[id].sectionKey};});
+            preparedAssignmentRefs=finalizeIds.map(function(id){return receiptMap[id];}).filter(Boolean);
+            if(preparedAssignmentRefs.length!==finalizeIds.length)throw new Error('공개 저장 확인 정보가 누락되어 최종 배포를 중단합니다.');
+          }
+          var finalized=await api(CONTROL,'product_front_finalize','POST',{}, {countryCode:frontMatchCountry,subdivisionCode:frontMatchRegion,operation:finalizeOperation,confirmation:unmatch?'SITE_UNPUBLISH':'SITE_PUBLISH',candidateIds:finalizeIds,preparedAssignmentRefs:preparedAssignmentRefs,changedCount:Math.max(aggregate.changedCandidateIds.length,aggregate.withdrawn,aggregate.persistedCandidateIds.length),ledgerMode:'candidate',compactResponse:true,publicationReplacement:replacementAllowed,authoritativeReplacement:replacementAllowed,explicitReplacementCleanup:replacementAllowed,replacementSectionKeys:replacementSectionKeys,replacementCandidateIds:replacementCandidateIds,allowVerifiedEmptyReplacement:verifiedEmptyReplacement&&replacementAllowed},90000);
           var finalResult=finalized.frontSyncResult||{},finalRelease=finalResult.release||{};aggregate.finalize=finalResult;aggregate.release=finalRelease;if(finalRelease.queued===true){aggregate.queued=1;aggregate.pendingBuild=0;}else{aggregate.queued=0;aggregate.pendingBuild=Math.max(1,Number(finalResult.pendingBuild||aggregate.changedCandidateIds.length||aggregate.persistedCandidateIds.length||1));}
         }catch(finalizeFailure){var finalizeMessage=text(finalizeFailure&&finalizeFailure.message)||'finalize_failed';aggregate.queued=0;aggregate.pendingBuild=Math.max(1,aggregate.pendingBuild||aggregate.changedCandidateIds.length||aggregate.persistedCandidateIds.length||1);aggregate.batchErrors.push({offset:'finalize',candidateIds:aggregate.changedCandidateIds.slice(),message:finalizeMessage});if(state){state.className='front-sync-state warn';state.textContent=label+' · 최종 스냅샷 빌드 호출 전 중단: '+finalizeMessage;}}
       }
+      // Always preserve the final outcome even if the next UI redraw replaces the status text.
+      var terminalReason=!needsFinalize?'no_verified_publication_changes':(aggregate.release&&aggregate.release.queued===true?'build_hook_queued':(aggregate.batchErrors.find(function(e){return e.offset==='finalize';})||{}).message||'build_hook_not_queued');
+      pipelineTraceSave({type:'front_match_outcome',success:aggregate.queued===1,scope:{countryCode:frontMatchCountry,subdivisionCode:frontMatchRegion},message:pipelineTraceSafe(terminalReason),result:{mode:mode,requested:targetIds.length,persisted:aggregate.persistedCandidateIds.length,blocked:aggregate.blocked,buildCalls:aggregate.queued,finalizeAttempted:needsFinalize,batchErrors:aggregate.batchErrors.length,reason:pipelineTraceSafe(terminalReason)}});
       // One click is the whole operation. Reflect only successful per-ID
       // persistence acknowledgments in the existing in-memory board. Then
       // check static front snapshots automatically without a full second
@@ -4444,6 +4461,7 @@
       var detail=' · 검증 재사용 '+Number(result.freshReused||0)+'건 · 실제 재확인 '+Number(result.remoteChecked||0)+'건 · 삭제/불량 '+Number(result.invalid||0)+'건 · 일시 확인보류 '+Number(result.inconclusive||0)+'건 · 기존 매칭 제거 '+Number(result.withdrawn||0)+'건 · 공개원장 준비 '+prepared+'건 · 원장 변경 '+result.changedCandidateIds.length+'건'+(queued?' · 최종 스냅샷 빌드 호출 1회':'')+(pendingBuild?' · 다음 배포 대기 '+pendingBuild+'건':'');
       if(state){state.className='front-sync-state '+(batchErrorCount||blocked||pendingBuild||queued?'warn':'complete');state.textContent=label+' · 요청 '+requested+'/'+targetIds.length+'건 · 원장 변경 '+result.changedCandidateIds.length+'건 · 빌드 호출 '+queued+'건 · 차단 '+blocked+'건'+detail+reasonText+(batchErrorCount?' · 묶음 오류 '+batchErrorCount+'건(나머지는 계속 처리됨)':'')+' · 관리자 화면 자동 갱신 '+autoReadbackCount+'건'+(queued?' · 프론트 빌드 자동 확인 중':'');}
       var message=(unmatch?'프론트 매칭 해제 요청':'프론트 실상품 갱신 요청')+' '+requested+'/'+targetIds.length+'건 처리 · 검증 재사용 '+Number(result.freshReused||0)+'건 · 실제 재확인 '+Number(result.remoteChecked||0)+'건 · 삭제/불량 '+Number(result.invalid||0)+'건 · 기존 매칭 제거 '+Number(result.withdrawn||0)+'건 · 원장 변경 '+result.changedCandidateIds.length+'건.';
+      if(!queued)message+=' · 배포 미호출/미수락: '+pipelineTraceSafe(terminalReason);
       if(queued)message+=' 전체 변경분의 스냅샷 빌드 요청이 수락됐으며, 실제 공개 상태는 자동으로 확인합니다. 별도 원장 새로고침은 필요하지 않습니다.';if(pendingBuild)message+=' 다음 정상 배포 대기 '+pendingBuild+'건.';if(blocked)message+=' 안전 게이트/묶음 차단 '+blocked+'건.'+reasonText;if(batchErrorCount)message+=' 묶음 오류 '+batchErrorCount+'건은 기록했으며 다른 상품 처리는 중단하지 않았습니다.';show(message,batchErrorCount||blocked||pendingBuild||queued?'warn':'ok');
       if(queued){
         frontMatchDeploymentBusy=true;syncFrontSelectionControls();
