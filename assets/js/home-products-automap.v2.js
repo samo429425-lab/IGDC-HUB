@@ -287,6 +287,29 @@
       a.removeAttribute('target');
       a.rel = 'noopener';
       a.setAttribute('data-igdc-contained-product', '1');
+      // Intent-driven only: one background route lookup per viewer at a time,
+      // no bulk seller requests and no cached cross-country route response.
+      let intentRoute=null,intentTimer=null;
+      function routeLookup(){
+        if(intentRoute && Date.now()-intentRoute.started<5000 && intentRoute.lang===getLangCode()) return intentRoute.promise;
+        const q=new URLSearchParams({id:String(item.id),source:href,lang:getLangCode()});
+        const controller=new AbortController();
+        const timeout=setTimeout(()=>controller.abort(),2200);
+        const promise=fetch('/.netlify/functions/igdc-product-route?'+q,{cache:'no-store',credentials:'same-origin',signal:controller.signal})
+          .then(r=>r.ok?r.json():null).catch(()=>null).finally(()=>clearTimeout(timeout));
+        intentRoute={started:Date.now(),lang:getLangCode(),promise};return promise;
+      }
+      function warmChosen(){
+        if(document.hidden || !/^https?:\/\//i.test(href) || !item || !item.id || item.__igdcFallbackSlot || item.__igdcExplicitId===false) return;
+        if(navigator.connection && navigator.connection.saveData) return;
+        if(window.IGDCContainedViewer && typeof window.IGDCContainedViewer.warm==='function') window.IGDCContainedViewer.warm(href);
+        if(window.__IGDC_PRODUCT_ROUTE_INTENT_BUSY__ || Date.now()-Number(window.__IGDC_PRODUCT_ROUTE_INTENT_AT__||0)<900) return;
+        window.__IGDC_PRODUCT_ROUTE_INTENT_BUSY__=true;window.__IGDC_PRODUCT_ROUTE_INTENT_AT__=Date.now();
+        routeLookup().finally(()=>{window.__IGDC_PRODUCT_ROUTE_INTENT_BUSY__=false;});
+      }
+      a.addEventListener('pointerenter',()=>{clearTimeout(intentTimer);intentTimer=setTimeout(warmChosen,180);},{passive:true});
+      a.addEventListener('pointerleave',()=>clearTimeout(intentTimer),{passive:true});
+      a.addEventListener('focus',warmChosen,{passive:true});
       a.addEventListener('click', function(ev){
         if(ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
         ev.preventDefault();
@@ -295,9 +318,7 @@
         if (!item || !item.id || item.__igdcFallbackSlot || item.__igdcExplicitId === false) return fallback();
         if (a.dataset.igdcRouteBusy === '1') return;
         a.dataset.igdcRouteBusy='1';
-        const q=new URLSearchParams({id:String(item.id),source:href,lang:getLangCode()});
-        fetch('/.netlify/functions/igdc-product-route?'+q,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(2200)})
-          .then(r=>r.ok?r.json():null).then(d=>{if(d&&typeof d.path==='string'&&/^\/product\/[^/?#]+\/[A-Z]{2}\?lang=[a-z-]+$/i.test(d.path)) window.location.assign(d.path);else fallback();})
+        routeLookup().then(d=>{if(d&&typeof d.path==='string'&&/^\/product\/[^/?#]+\/[A-Z]{2}\?lang=[a-z-]+$/i.test(d.path)) window.location.assign(d.path);else fallback();})
           .catch(fallback).finally(()=>{delete a.dataset.igdcRouteBusy;});
       }, { passive:false });
     }

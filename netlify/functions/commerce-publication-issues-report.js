@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const Auth = require("./lib/global-slot-console-auth");
 const Store = require("./lib/global-slot-console-supabase");
-const VERSION = "commerce-publication-issues-report-v1.1.2-publication-safety-holds";
+const VERSION = "commerce-publication-issues-report-v1.2.0-canonical-handoff";
 const STATE_ID = "igdc_global_product_maintenance_state_v2";
 const QUEUE_HUB = "global-product-maintenance-replacement";
 const SECTION_KEYS = [
@@ -39,7 +39,7 @@ function section(page,sectionKey){
 }
 function item(input,issueType){
  const row=obj(input),place=section(row.page||row.hubKey||row.hub_key,row.sectionKey||row.slot_key);
- return Object.assign({issueType,issueStatus:issueType==="publication_safety_hold"?"공개 보류 · 재검증 필요":issueType==="inconclusive"?"재검증 필요":issueType==="unresolved"?"대체 후보 없음":"대체 후보 검토 대기",
+ return Object.assign({issueType,issueStatus:issueType==="canonical_publication_hold"?"공개 미반영 · 원인 확인 필요":issueType==="publication_safety_hold"?"공개 보류 · 재검증 필요":issueType==="inconclusive"?"재검증 필요":issueType==="unresolved"?"대체 후보 없음":"대체 후보 검토 대기",
   candidateId:text(row.candidateId),assignmentId:text(row.assignmentId)||null,
   title:text(row.originalTitle||row.title)||null,replacementTitle:text(row.title)||null,productUrl:text(row.productUrl||row.previousProductUrl)||null,
   replacementProductUrl:text(row.replacementProductUrl)||null,country:text(row.country)||null,region:text(row.region)||null,
@@ -55,6 +55,13 @@ function publicationSafetyHolds(){
   const available=Array.isArray(bridge.safetyHeld)&&bridge.recordedSafetyGateBeforeHandoff===true;
   return {available,generatedAt,rows:available?rows:[]};
  }catch(_error){return {available:false,generatedAt:null,rows:[]};}
+}
+function canonicalPublicationIssues(){
+ try{
+  const doc=JSON.parse(fs.readFileSync(path.join(__dirname,"data","commerce-publication-canonical-issues.v1.json"),"utf8"));
+  const available=doc.schema==="igdc-canonical-admin-publication-issues-v1"&&!!text(doc.releaseId)&&Array.isArray(doc.rows);
+  return {available,generatedAt:text(doc.generatedAt)||null,releaseId:text(doc.releaseId)||null,rejectedTruncated:doc.rejectedTruncated===true,rows:available?doc.rows:[]};
+ }catch(_e){return {available:false,generatedAt:null,releaseId:null,rejectedTruncated:false,rows:[]};}
 }
 async function report(){
  const stateRows=await Store.select("gslot_policies","select=id,rule,updated_at&id=eq."+encodeURIComponent(STATE_ID)+"&limit=1");
@@ -74,6 +81,11 @@ async function report(){
   const issue=item({candidateId:row.candidateId,originalTitle:row.title,assignmentId:row.assignmentId,page:row.page,sectionKey:row.section,country:row.country,region:row.region,recoveryReason:"recorded_safety_gate_requires_review",reasons:row.reasons,checkedAt:row.checkedAt},"publication_safety_hold");
   if(issue.candidateId)byKey.set("publication_safety_hold:"+issue.candidateId+":"+issue.country+":"+issue.region+":"+issue.key,issue);
  }
+ const canonicalIssues=canonicalPublicationIssues();
+ for(const row of canonicalIssues.rows){
+  const issue=item({candidateId:row.candidateId,assignmentId:row.assignmentId,page:row.page,sectionKey:row.section,country:row.country,region:row.region,recoveryReason:"canonical_publication_not_confirmed",reasons:row.reasons,checkedAt:canonicalIssues.generatedAt},"canonical_publication_hold");
+  if(issue.candidateId)byKey.set("canonical_publication_hold:"+issue.candidateId+":"+issue.country+":"+issue.region+":"+issue.key,issue);
+ }
  const issues=Array.from(byKey.values()).sort((a,b)=>(a.sectionNumber||999)-(b.sectionNumber||999)||(a.country||"").localeCompare(b.country||"")||a.candidateId.localeCompare(b.candidateId));
  const sections=SECTION_KEYS.map((key,index)=>({sectionNumber:index+1,sectionKey:key,sectionName:SECTION_NAMES[key],issueCount:issues.filter(i=>i.key===key).length}));
  return {ok:true,reportType:"igdc-distribution-publication-issues",version:VERSION,generatedAt:new Date().toISOString(),
@@ -82,9 +94,9 @@ async function report(){
    lastScanAt:text(state.lastLivenessPassAt)||null,lastFullCycleAt:text(state.lastScanCompletedAt)||null,scanCursor:text(state.scanCursor)||null,
    scanStale:!Number.isFinite(Date.parse(state.lastLivenessPassAt))||Date.now()-Date.parse(state.lastLivenessPassAt)>7*86400000,
    lastScanStats:obj(state.lastLivenessPass),queueReadLimit:1000,queueReadTruncated:queueRows.length===1000,
-   publicationSafetyHoldSource:{available:publicationHolds.available,generatedAt:publicationHolds.generatedAt,liveRecheck:false},sampleLimitPerCategory:100,inspectionCoverage:"순차 점검 · 최근 기록/대기열만 표시 · 전체 상품 실시간 전수검사 아님"},
+   publicationSafetyHoldSource:{available:publicationHolds.available,generatedAt:publicationHolds.generatedAt,liveRecheck:false},canonicalPublicationIssueSource:{available:canonicalIssues.available,generatedAt:canonicalIssues.generatedAt,releaseId:canonicalIssues.releaseId,rejectedTruncated:canonicalIssues.rejectedTruncated,liveRecheck:false},sampleLimitPerCategory:100,inspectionCoverage:"순차 점검 · 최근 기록/대기열만 표시 · 전체 상품 실시간 전수검사 아님"},
   summary:{issues:issues.length,unknownSectionIssues:issues.filter(i=>!i.knownSection).length,replacementsPending:issues.filter(i=>i.issueType==="replacement_pending").length,
-   publicationSafetyHolds:issues.filter(i=>i.issueType==="publication_safety_hold").length,unresolved:issues.filter(i=>i.issueType==="unresolved").length,inconclusive:issues.filter(i=>i.issueType==="inconclusive").length},
+   publicationSafetyHolds:issues.filter(i=>i.issueType==="publication_safety_hold").length,canonicalPublicationHolds:issues.filter(i=>i.issueType==="canonical_publication_hold").length,unresolved:issues.filter(i=>i.issueType==="unresolved").length,inconclusive:issues.filter(i=>i.issueType==="inconclusive").length},
   sections,issues};
 }
 exports.handler=async(event)=>{

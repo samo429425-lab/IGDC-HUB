@@ -1558,6 +1558,16 @@ async function main() {
     throw new Error("Canonical SearchBank identity did not reach every country/IP front snapshot: " + JSON.stringify(compactProblems(canonicalToIpVerification.problems, 40)));
   }
 
+  // Only after the full canonical -> regional/IP integrity check passes.
+  // Preserve administrator requests that did not reach the canonical release
+  // as read-only diagnostic metadata; do not change review or public status.
+  const canonicalAudit = JSON.parse(fs.readFileSync(path.join(root,"data","canonical-snapshot","audit","latest.json"),"utf8"));
+  const canonicalIssues = require("../netlify/functions/lib/canonical-admin-publication-issues.v1").collect(releaseItems,canonicalAudit,publication.releaseId);
+  const canonicalIssuesFile = path.join(root,"netlify","functions","data","commerce-publication-canonical-issues.v1.json");
+  fs.writeFileSync(canonicalIssuesFile+".tmp",JSON.stringify(canonicalIssues));
+  fs.renameSync(canonicalIssuesFile+".tmp",canonicalIssuesFile);
+  process.stdout.write("IGDC_CANONICAL_ADMIN_PUBLICATION_ISSUES "+JSON.stringify({count:canonicalIssues.rows.length,releaseId:publication.releaseId})+"\n");
+
   writeBuildReport({
     commerceRegistrySync,
     incomingCommerceIntent,

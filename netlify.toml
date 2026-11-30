@@ -116,7 +116,7 @@
   included_files = ["netlify/functions/data/front.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/tour-snapshot.json"]
 
 [functions."commerce-publication-issues-report"]
-  included_files = ["netlify/functions/data/commerce-candidate-review-queue.v1.json"]
+  included_files = ["netlify/functions/data/commerce-candidate-review-queue.v1.json", "netlify/functions/data/commerce-publication-canonical-issues.v1.json"]
 
 [functions."distribution-center-discovery"]
   included_files = ["netlify/functions/data/search-exposure.public.json"]

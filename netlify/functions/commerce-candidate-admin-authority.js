@@ -157,6 +157,16 @@ async function applyOne(actor,candidateId,scope,decision,key,source,verifiedMeta
   const administratorPrivateRelease=(source==="administrator"||source==="latest_research_group")&&
     ["undecided","hold","reject","purge","dismiss","remove_from_list"].includes(decision);
   const releaseNeedsFrontSync=administratorPrivateRelease&&liveProtected;
+  const sameConfirmedAssignment=source==="administrator"&&decision==="slot_candidate"&&liveProtected&&!pendingUnpublish&&
+    oldDecision==="slot_candidate"&&oldQueue.permanentExcluded!==true&&lower(row.status)!=="suppressed"&&
+    targetKey&&targetKey===approvedKey&&oldRows.length===1&&owned.length===1&&
+    text(owned[0].hub_key)+"|"+text(owned[0].slot_key)===targetKey&&
+    !["unpublish_requested","unpublish_failed"].includes(lower(owned[0].publication_status))&&
+    plain(oldPayload.managementControl).source==="administrator"&&plain(oldPayload.managementControl).administratorLocked===true;
+  if(sameConfirmedAssignment){
+    const verified=await verifyAuthorityWrite(candidateId,scope,"slot_candidate",targetKey);
+    return {candidateId,decision,effectiveDecision:decision,placement:oldPayload.approvedPlacement,status,assignmentId:owned[0].id,ok:true,ledgerVerified:verified.verified,assignmentCount:verified.assignmentCount,unchanged:true,frontSyncRequired:true,frontBuildDispatched:false,unpublicationPending:false};
+  }
   if(decision!=="front_unmatch"&&liveProtected&&!administratorPrivateRelease&&(!isManualSectionMove||pendingUnpublish)){
     throw Object.assign(new Error(pendingUnpublish?"front_unpublish_pending_complete_before_move":"published_or_unpublish_pending_candidate_protected"),{statusCode:409});
   }

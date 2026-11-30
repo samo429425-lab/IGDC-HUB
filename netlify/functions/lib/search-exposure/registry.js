@@ -380,4 +380,4 @@ function selectChangedUrls(registry, options={}){
   return uniq(urls);
 }
 
-module.exports={VERSION,ORIGIN,MARKET_EVIDENCE_MAX_AGE_DAYS,buildRegistry,commercePublished,mediaPublished,normalizeCommerceItem,normalizeMediaItem,compareTargets,compareForCountry,commerceForCountry,hasMarket,marketUrl,marketName,selectChangedUrls};
+module.exports={VERSION,ORIGIN,MARKET_EVIDENCE_MAX_AGE_DAYS,buildRegistry,commerceRouteTargets:commerceTargets,commercePublished,mediaPublished,normalizeCommerceItem,normalizeMediaItem,compareTargets,compareForCountry,commerceForCountry,hasMarket,marketUrl,marketName,selectChangedUrls};

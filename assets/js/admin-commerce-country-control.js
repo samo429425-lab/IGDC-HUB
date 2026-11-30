@@ -4250,8 +4250,9 @@
     var local=candidateLedgerProductData({ok:true,candidates:response.candidates});
     var rows=Array.isArray(local&&local.products)?local.products:[];
     if(rows.length!==response.candidates.length)throw new Error('선택 섹션 후보 변환이 불완전합니다.');
-    if(response.candidates.some(function(item){return item&&item.assignmentRepairRequired===true
-      ||(item&&item.ledgerConsistency&&item.ledgerConsistency.consistent===false);}))throw new Error('선택 섹션에 배치 관계 점검 대상이 있습니다.');
+    var conflicts=response.candidates.filter(function(item){return item&&item.assignmentRepairRequired===true
+      ||(item&&item.ledgerConsistency&&item.ledgerConsistency.consistent===false);});
+    if(conflicts.length)throw new Error('선택 섹션 배치 관계 불일치 '+conflicts.length+'건 · '+conflicts.slice(0,4).map(function(item){return text(item.candidateId||item.id||item.candidate&&item.candidate.id);}).join(', ')+' · 섹션 원장 점검/복구 필요');
     var idSet={};rows.forEach(function(row){var id=frontCandidateLedgerId(row);if(id)idSet[id]=true;});
     // A scoped optimization is allowed ONLY after the ordinary board has
     // already completed a durable full read.  Compare both directions and

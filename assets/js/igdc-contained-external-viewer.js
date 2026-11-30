@@ -20,7 +20,7 @@
   if (global.__IGDC_CONTAINED_EXTERNAL_VIEWER_V10__) return;
   global.__IGDC_CONTAINED_EXTERNAL_VIEWER_V10__ = true;
 
-  var VIEWER_VERSION = 10.1;
+  var VIEWER_VERSION = 10.2;
 
   var PROXY_PATH = '/.netlify/functions/search-page-proxy';
   var ROOT_ID = 'igdc-contained-external-viewer';
@@ -46,6 +46,7 @@
     loading: null,
     host: null,
     title: null,
+    externalLink: null,
     scrollY: 0,
     prevBodyOverflow: '',
     prevHtmlOverflow: '',
@@ -147,6 +148,9 @@
       '#' + ROOT_ID + ' .igdc-contained-frame{display:block;width:100%;height:100%;border:0;background:#fff;}',
       '#' + ROOT_ID + ' .igdc-contained-loading{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.96);color:#536779;font-size:14px;font-weight:700;}',
       '#' + ROOT_ID + ' .igdc-contained-loading[hidden]{display:none;}',
+      '#' + ROOT_ID + '[data-product="1"] .igdc-contained-loading:not([hidden]){inset:0 0 auto 0;min-height:24px;padding:3px 8px;pointer-events:none;background:rgba(255,255,255,.9);font-size:12px;}',
+      '#' + ROOT_ID + ' .igdc-contained-original{margin-left:auto;flex-shrink:0;color:#16365c;font-size:12px;font-weight:700;white-space:nowrap;}',
+      '#' + ROOT_ID + ' .igdc-contained-original[hidden]{display:none;}',
       '@media(max-width:640px){#' + ROOT_ID + ' .igdc-contained-bar{height:44px;min-height:44px;padding:0 8px;gap:8px}#' + ROOT_ID + ' .igdc-contained-host{display:none}#' + ROOT_ID + ' .igdc-contained-back{padding:6px 9px;font-size:13px}}'
     ].join('');
     (document.head || document.documentElement).appendChild(style);
@@ -167,6 +171,7 @@
           '<strong class="igdc-contained-title">IGDC 내부 보기</strong>' +
           '<span class="igdc-contained-host"></span>' +
         '</div>' +
+        '<a class="igdc-contained-original" target="_blank" rel="noopener noreferrer" hidden>원본 사이트 열기</a>' +
       '</div>' +
       '<div class="igdc-contained-body">' +
         '<div class="igdc-contained-loading">사이트를 불러오는 중입니다…</div>' +
@@ -179,12 +184,15 @@
     state.loading = root.querySelector('.igdc-contained-loading');
     state.host = root.querySelector('.igdc-contained-host');
     state.title = root.querySelector('.igdc-contained-title');
+    state.externalLink = root.querySelector('.igdc-contained-original');
 
     root.querySelector('.igdc-contained-back').addEventListener('click', function () {
       requestClose();
     });
 
-    state.frame.addEventListener('load', function () {
+    var initialFrame = state.frame;
+    initialFrame.addEventListener('load', function () {
+      if (!state.open || state.frame !== initialFrame) return;
       /* Direct pages are allowed to paint as soon as the browser has them.  If
        * the policy check later says framing is blocked we re-show the loader
        * briefly and replace the frame with the contained proxy. */
@@ -199,6 +207,10 @@
     if (!state.loading) return;
     state.loading.textContent = message || '사이트를 불러오는 중입니다…';
     state.loading.hidden = false;
+    var seq = state.activeLoadSeq;
+    if (isProductKind(state.kind)) global.setTimeout(function () {
+      if (state.open && seq === state.activeLoadSeq && state.loading && !state.loading.hidden) state.loading.textContent = '판매처 응답 지연 · 필요하면 원본 사이트 열기를 이용하세요.';
+    }, 4500);
   }
 
   function hideLoadingSoon(delay) {
@@ -385,7 +397,7 @@
     frame.setAttribute('allow', 'clipboard-read; clipboard-write; payment; fullscreen');
     state.viewerMode = 'direct';
     frame.dataset.viewerMode = 'direct';
-    frame.addEventListener('load', function () { hideLoadingSoon(60); });
+    frame.addEventListener('load', function () { if (state.open && state.frame === frame) hideLoadingSoon(60); });
     /* Set the product URL before insertion so the new child browsing context
      * starts on the seller page instead of adding an about:blank history step. */
     frame.src = target;
@@ -405,7 +417,7 @@
     frame.setAttribute('allow', 'clipboard-write; fullscreen');
     state.viewerMode = mode + '-proxy';
     frame.dataset.viewerMode = state.viewerMode;
-    frame.addEventListener('load', function () { hideLoadingSoon(70); });
+    frame.addEventListener('load', function () { if (state.open && state.frame === frame) hideLoadingSoon(70); });
     /* Set src before insertion. Replacing the browsing context keeps product
      * redirects and proxy navigation out of the top-level Back history. */
     frame.src = proxyUrl(target, state.proxyId, mode);
@@ -421,6 +433,12 @@
     var host = hostOf(target);
     if (state.host) state.host.textContent = host;
     if (state.title) state.title.textContent = label || host || 'IGDC 내부 보기';
+    var product = isProductKind(state.kind);
+    if (state.root) state.root.setAttribute('data-product', product ? '1' : '0');
+    if (state.externalLink) {
+      state.externalLink.hidden = !product;
+      if (product) state.externalLink.href = target; else state.externalLink.removeAttribute('href');
+    }
   }
 
   function loadTarget(target, options) {
@@ -830,7 +848,18 @@
   global.addEventListener('pagehide', function(){ if (state.open) unlockPage(); });
   global.addEventListener('beforeunload', function(){ if (state.open) unlockPage(); });
 
+  // At most four intentional seller connections per page, never a seller-page prefetch.
+  var warmedOrigins = new Set();
+  function warm(target) {
+    var origin = originOf(isHttpUrl(target));
+    if (!origin || !/^https:\/\//i.test(origin) || warmedOrigins.has(origin) || warmedOrigins.size >= 4) return;
+    if (global.navigator && global.navigator.connection && global.navigator.connection.saveData) return;
+    warmedOrigins.add(origin);
+    var hint = document.createElement('link'); hint.rel = 'preconnect'; hint.href = origin;
+    (document.head || document.documentElement).appendChild(hint);
+  }
   global.IGDCContainedViewer = Object.freeze({
+    warm: warm,
     version: VIEWER_VERSION,
     open: open,
     openCoupangPartners: openCoupangPartners,

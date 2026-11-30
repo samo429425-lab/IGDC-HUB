@@ -334,6 +334,29 @@
       // Real product routes retain the renderer's original navigation path.
       root.dataset.igtcHooked='1';
       root.style.cursor='pointer'; root.setAttribute('role','link'); root.tabIndex=0;
+      // Intent-driven only: one background route lookup per viewer at a time,
+      // no bulk seller requests and no cached cross-country route response.
+      let intentRoute=null,intentTimer=null;
+      function routeLookup(){
+        if(intentRoute && Date.now()-intentRoute.started<5000 && intentRoute.lang===(document.documentElement.lang||'en').toLowerCase()) return intentRoute.promise;
+        const q=new URLSearchParams({id:String(item.id),source:href,lang:(document.documentElement.lang||'en').toLowerCase()});
+        const controller=new AbortController();
+        const timeout=setTimeout(()=>controller.abort(),2200);
+        const promise=fetch('/.netlify/functions/igdc-product-route?'+q,{cache:'no-store',credentials:'same-origin',signal:controller.signal})
+          .then(r=>r.ok?r.json():null).catch(()=>null).finally(()=>clearTimeout(timeout));
+        intentRoute={started:Date.now(),lang:(document.documentElement.lang||'en').toLowerCase(),promise};return promise;
+      }
+      function warmChosen(){
+        if(document.hidden || !/^https?:\/\//i.test(href) || !item || !item.id || item.__igdcFallbackSlot || item.__igdcExplicitId===false) return;
+        if(navigator.connection && navigator.connection.saveData) return;
+        if(window.IGDCContainedViewer && typeof window.IGDCContainedViewer.warm==='function') window.IGDCContainedViewer.warm(href);
+        if(window.__IGDC_PRODUCT_ROUTE_INTENT_BUSY__ || Date.now()-Number(window.__IGDC_PRODUCT_ROUTE_INTENT_AT__||0)<900) return;
+        window.__IGDC_PRODUCT_ROUTE_INTENT_BUSY__=true;window.__IGDC_PRODUCT_ROUTE_INTENT_AT__=Date.now();
+        routeLookup().finally(()=>{window.__IGDC_PRODUCT_ROUTE_INTENT_BUSY__=false;});
+      }
+      root.addEventListener('pointerenter',()=>{clearTimeout(intentTimer);intentTimer=setTimeout(warmChosen,180);},{passive:true});
+      root.addEventListener('pointerleave',()=>clearTimeout(intentTimer),{passive:true});
+      root.addEventListener('focus',warmChosen,{passive:true});
       const open=function(){
         if(root.dataset.igdcRouteBusy==='1')return;
         if(/^https?:\/\//i.test(href)&&item.id)root.dataset.igdcRouteBusy='1';
@@ -341,9 +364,7 @@
         if(/^https?:\/\//i.test(href)){
           const fallback=()=>openCommerceContained(href,pick(item,['title','name','text']));
           if(!item.id)return fallback();
-          const q=new URLSearchParams({id:String(item.id),source:href,lang:(document.documentElement.lang||'en').toLowerCase()});
-          fetch('/.netlify/functions/igdc-product-route?'+q,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(2200)})
-            .then(r=>r.ok?r.json():null).then(d=>{if(d&&typeof d.path==='string'&&/^\/product\/[^/?#]+\/[A-Z]{2}\?lang=[a-z-]+$/i.test(d.path))window.location.assign(d.path);else fallback();})
+          routeLookup().then(d=>{if(d&&typeof d.path==='string'&&/^\/product\/[^/?#]+\/[A-Z]{2}\?lang=[a-z-]+$/i.test(d.path))window.location.assign(d.path);else fallback();})
             .catch(fallback).finally(()=>{delete root.dataset.igdcRouteBusy;});
           return;
         }

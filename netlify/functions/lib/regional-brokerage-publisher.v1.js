@@ -278,7 +278,7 @@ function sectionMap(sections) {
 }
 function sectionFor(item, sections) {
   const map = sectionMap(sections);
-  const raw = first(item && item.bind && item.bind.section, item && item.section, item && item.psom_key, item && item.slotKey).toLowerCase();
+  const raw = first(item && item.placement && item.placement.section, item && item.bind && item.bind.section, item && item.section, item && item.psom_key, item && item.slotKey).toLowerCase();
   const aliases = {
     "dist_1": "distribution-recommend", "distribution_1": "distribution-recommend",
     "dist_2": "distribution-sponsor", "distribution_2": "distribution-sponsor",
@@ -289,7 +289,7 @@ function sectionFor(item, sections) {
     "dist_8": "distribution-extra", "distribution_8": "distribution-extra", "distribution-extra": "distribution-extra", "distribution-footwear": "distribution-footwear",
     "dist_right": "distribution-right", "distribution_7": "distribution-right", "distribution-right": "distribution-right"
   };
-  return map[raw] || map[aliases[raw]] || map[DEFAULT_SECTION] || Object.keys(sections || {})[0] || DEFAULT_SECTION;
+  return map[aliases[raw]] || map[raw] || map[DEFAULT_SECTION] || Object.keys(sections || {})[0] || DEFAULT_SECTION;
 }
 function cardId(item, market, region, url) {
   return "rb-" + sha([market, region || "national", first(item && item.id, item && item.contentId, item && item.productId, item && item.title), url].join("|"));
@@ -396,6 +396,9 @@ function distributionTemplateWithSamples(template) {
   if (!sections || typeof sections !== "object") return null;
   for (const key of CANONICAL_DISTRIBUTION_SECTIONS) {
     if (!Array.isArray(sections[key]) && !(sections[key] && Array.isArray(sections[key].slots))) sections[key] = [];
+    const base = SlotOverlay.list(sections[key]);
+    // Preserve all committed samples and materialize the full policy slot capacity.
+    SlotOverlay.setList(sections, key, SlotOverlay.overlayList(base, [], key, Math.max(100, base.length)));
   }
   doc.pages.distribution.sections = SlotOverlay.overlaySections(sections, new Map());
   doc.meta = Object.assign({}, doc.meta || {}, {
@@ -526,7 +529,8 @@ function publishScope(root, template, allItems, market, region, policy, registry
   const doc = distributionTemplateWithSamples(template);
   if (!doc) return { published: false, market, region: region || null, reason: "DISTRIBUTION_TEMPLATE_INVALID", audit: selection.audit };
   const sections = doc.pages.distribution.sections;
-  const templateSections = template.pages.distribution.sections;
+  // Use the normalized template, not the pre-normalization source (missing/short sections).
+  const templateSections = sections;
   const seenIds = new Set();
   const seenSlots = new Set();
   const realBySection = new Map();
@@ -656,4 +660,4 @@ function publishFromSearchBank(input) {
   return report;
 }
 
-module.exports = { publishFromSearchBank };
+module.exports = { publishFromSearchBank, _test: { distributionTemplateWithSamples, sectionFor, slotCapacity } };
