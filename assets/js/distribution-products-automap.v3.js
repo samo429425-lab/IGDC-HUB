@@ -211,6 +211,7 @@
       url:pick(item,['externalProductUrl','officialProductUrl','productUrl','product_url','productPageUrl','detailUrl','checkoutUrl','purchaseUrl','orderUrl','productLink','displayUrl','sourceUrl','source_url','targetUrl','target_url','url','href','link','affiliateOutboundUrl','affiliate_outbound_url','externalOutboundUrl','external_outbound_url','outboundUrl','outbound_url']),
       href:pick(item,['externalProductUrl','officialProductUrl','productUrl','product_url','productPageUrl','detailUrl','checkoutUrl','purchaseUrl','orderUrl','productLink','displayUrl','sourceUrl','source_url','targetUrl','target_url','href','url','link','affiliateOutboundUrl','affiliate_outbound_url','externalOutboundUrl','external_outbound_url','outboundUrl','outbound_url']),
       link:pick(item,['externalProductUrl','officialProductUrl','productUrl','product_url','productPageUrl','detailUrl','checkoutUrl','purchaseUrl','orderUrl','productLink','displayUrl','sourceUrl','source_url','targetUrl','target_url','link','url','href','affiliateOutboundUrl','affiliate_outbound_url','externalOutboundUrl','external_outbound_url','outboundUrl','outbound_url']),
+      productRouteSource:pick(item,['productRouteSource','externalProductUrl','productPageUrl','productDetailUrl','detailUrl','productUrl','originalProductUrl','url','href']),
       affiliateOutboundUrl:pick(item,['affiliateOutboundUrl','affiliate_outbound_url']),
       externalOutboundUrl:pick(item,['externalOutboundUrl','external_outbound_url']),
       affiliate:item&&item.affiliate&&typeof item.affiliate==='object'?item.affiliate:null,
@@ -231,7 +232,7 @@
       item.id,item.candidateId,item.slotId,item.title,item.name,item.meta,
       item.summary,item.description,item.thumb,item.image,item.url,item.href,
       item.link,item.section,item.trackId,item.affiliateOutboundUrl,
-      item.externalOutboundUrl,item.sample,item.__igdcSeed,item.centerSource,item.price,item.currency,item.shipping,item.checkoutEnabled
+      item.externalOutboundUrl,item.productRouteSource,item.sample,item.__igdcSeed,item.centerSource,item.price,item.currency,item.shipping,item.checkoutEnabled
     ]);
   }
   function snapshotScopeMatches(before,after){
@@ -339,7 +340,7 @@
       let intentRoute=null,intentTimer=null;
       function routeLookup(){
         if(intentRoute && Date.now()-intentRoute.started<5000 && intentRoute.lang===(document.documentElement.lang||'en').toLowerCase()) return intentRoute.promise;
-        const q=new URLSearchParams({id:String(item.id),source:href,lang:(document.documentElement.lang||'en').toLowerCase()});
+        const q=new URLSearchParams({id:String(item.id),source:item.productRouteSource||href,lang:(document.documentElement.lang||'en').toLowerCase()});
         const controller=new AbortController();
         const timeout=setTimeout(()=>controller.abort(),2200);
         const promise=fetch('/.netlify/functions/igdc-product-route?'+q,{cache:'no-store',credentials:'same-origin',signal:controller.signal})

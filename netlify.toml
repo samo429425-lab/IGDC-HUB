@@ -24,7 +24,7 @@
 # country/subdivision scopes whose configured 1-30 day interval is due.
 [functions."commerce-country-ai-scheduler"]
   included_files = ["netlify/functions/**", "data/search-bank.snapshot.json"]
-  schedule = "4 * * * *"
+  schedule = "4,9,14,24,29,34,44,49,54 * * * *"
 
 # Checkpointed supplier discovery is the FIRST stage of selected-country automation.
 # Declare the schedule here as well as in the function module so deployment
@@ -71,7 +71,7 @@
 
 [[redirects]]
   from = "/product/*"
-  to = "/.netlify/functions/product-search-detail"
+  to = "/.netlify/functions/product-search-detail?product_path=:splat"
   status = 200
 
 [[redirects]]

@@ -307,6 +307,38 @@ function commerceTargets(){
   }
   return dedupe(rows).filter(Boolean).slice(0,45000);
 }
+// Product detail identity is not SEO URL deduplication. A canonical card in
+// two approved sections may have two distinct IDs pointing to the same seller
+// URL. Keep both for exact-ID lookup without altering public search ranking.
+// The current build's hash-verified IP projection is authoritative, including
+// an intentionally empty release. A previous no-manifest deployment retains
+// its original reader; it does not invent a publication.
+function detailTargetsFromProjection(doc){
+  if(!doc||doc.schema!=="igdc-search-exposure-public-v1"||doc.source!=="canonical-ip-slot-release"||!text(doc.canonicalReleaseId)||!Array.isArray(doc.items)||doc.itemCount!==doc.items.length)return null;
+  const seen=new Map(),conflicts=new Set();
+  for(const row of doc.items){
+    const item=normalizeCommerceItem(row);if(!item)continue;
+    // The original seller URL is identity-bound. Never merge evidence from a
+    // different seller destination or market-specific variant into this page.
+    const routes=plain(row.searchMarkets);
+    item.markets=item.markets.filter(m=>!routes[m.country]||sourceUrlOf(routes[m.country])===item.sourceUrl);
+    item.eligibleMarkets=item.markets.map(m=>m.country);if(!item.markets.length)continue;
+    const prior=seen.get(item.id);
+    if(prior){if(prior.sourceUrl!==item.sourceUrl||prior.title!==item.title)conflicts.add(item.id);else{prior.markets=mergeMarkets(prior.markets,item.markets);prior.eligibleMarkets=prior.markets.map(m=>m.country);}}
+    else seen.set(item.id,item);
+  }
+  return Array.from(seen.values()).filter(x=>!conflicts.has(x.id)).sort(compareTargets);
+}
+let productDetailCache=null;
+function commerceDetailRegistry(){
+  const now=Date.now();if(productDetailCache&&now<productDetailCache.until)return productDetailCache.value;
+  const doc=readJson("netlify/functions/data/search-exposure.public.json");
+  const projected=detailTargetsFromProjection(doc);
+  const targets=projected===null?commerceTargets():projected;
+  let until=now+30000;for(const item of targets)for(const market of item.markets){const stamp=Date.parse(market.verifiedAt);if(Number.isFinite(stamp))until=Math.min(until,stamp+MARKET_EVIDENCE_MAX_AGE_DAYS*86400000);}
+  const hash=crypto.createHash("sha256").update(JSON.stringify(targets.map(x=>[x.id,x.sourceUrl,x.fingerprint,x.eligibleMarkets,x.markets.map(m=>m.evidenceDigest)]))).digest("hex");
+  const value={targets,hash,source:projected===null?"legacy_published_search_reader":"canonical_ip_detail_projection"};productDetailCache={value,until};return value;
+}
 function mediaTargets(){
   const rows=[];
   for(const rel of MEDIA_SNAPSHOTS){
@@ -380,4 +412,4 @@ function selectChangedUrls(registry, options={}){
   return uniq(urls);
 }
 
-module.exports={VERSION,ORIGIN,MARKET_EVIDENCE_MAX_AGE_DAYS,buildRegistry,commerceRouteTargets:commerceTargets,commercePublished,mediaPublished,normalizeCommerceItem,normalizeMediaItem,compareTargets,compareForCountry,commerceForCountry,hasMarket,marketUrl,marketName,selectChangedUrls};
+module.exports={VERSION,ORIGIN,MARKET_EVIDENCE_MAX_AGE_DAYS,buildRegistry,commerceRouteTargets:commerceTargets,commerceDetailRegistry,detailTargetsFromProjection,commercePublished,mediaPublished,normalizeCommerceItem,normalizeMediaItem,compareTargets,compareForCountry,commerceForCountry,hasMarket,marketUrl,marketName,selectChangedUrls};

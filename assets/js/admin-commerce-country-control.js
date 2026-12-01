@@ -5355,7 +5355,7 @@
     finally{if(button)button.disabled=false;}
   }
   async function diagnostic(){
-    hide();var diagnosticButtons=[$('diagnosticBtn'),$('runCurrentDiagnosticBtn')].filter(Boolean);diagnosticButtons.forEach(function(button){button.disabled=true;});var requested=scopeSnapshot(),requestedKey=scopeKey(requested),p={country:requested.country,region:requested.region};
+    hide();var diagnosticButtons=[$('diagnosticBtn')].filter(Boolean);diagnosticButtons.forEach(function(button){button.disabled=true;});var requested=scopeSnapshot(),requestedKey=scopeKey(requested),p={country:requested.country,region:requested.region};
     try{
       var all=[],$state=stateEl;function step(label){if($state)$state.textContent='통합 점검 준비 · '+label;return new Promise(function(resolve){requestAnimationFrame(function(){setTimeout(resolve,0);});});}
       await step('운영 제어');all[0]=await api(CONTROL,'diagnostic','GET',{});if(scopeKey()!==requestedKey)return;
@@ -5581,7 +5581,7 @@
   }
   async function boot(){
     try{document.documentElement.setAttribute('data-igdc-frontmatch-version',FRONT_MATCH_CLIENT_VERSION);}catch(_e){}
-    prepareReviewReturn();wireSupplierResearchStart();try{wire();}catch(wireError){show('관리자 부가기능 연결 중 오류가 발견됐습니다: '+text(wireError&&wireError.message)+' · 업체 검색 버튼은 별도로 연결했습니다.','fail');}wireCandidateBulkControls();wireFrontSelectionControls();wireSectionRevenueControls();wireSectionLedgerAuditControls();if($('runCurrentDiagnosticBtn'))$('runCurrentDiagnosticBtn').addEventListener('click',diagnostic);keepJsonPanelVisible('통합 점검 JSON을 실행하면 이 영역에 요약이 표시되고 전체 원문 다운로드가 활성화됩니다.');
+    prepareReviewReturn();wireSupplierResearchStart();try{wire();}catch(wireError){show('관리자 부가기능 연결 중 오류가 발견됐습니다: '+text(wireError&&wireError.message)+' · 업체 검색 버튼은 별도로 연결했습니다.','fail');}wireCandidateBulkControls();wireFrontSelectionControls();wireSectionRevenueControls();wireSectionLedgerAuditControls();keepJsonPanelVisible('통합 점검 JSON을 실행하면 이 영역에 요약이 표시되고 전체 원문 다운로드가 활성화됩니다.');
     var restored=hydrateReviewSnapshot();restoreReviewReturn();
     await reloadData(false,restored);
     await refreshFrontSnapshotCounts();

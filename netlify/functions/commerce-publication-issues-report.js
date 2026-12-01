@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const Auth = require("./lib/global-slot-console-auth");
 const Store = require("./lib/global-slot-console-supabase");
-const VERSION = "commerce-publication-issues-report-v1.2.0-canonical-handoff";
+const VERSION = "commerce-publication-issues-report-v1.2.1-maintenance-checkpoints";
 const STATE_ID = "igdc_global_product_maintenance_state_v2";
 const QUEUE_HUB = "global-product-maintenance-replacement";
 const SECTION_KEYS = [
@@ -65,7 +65,8 @@ function canonicalPublicationIssues(){
 }
 async function report(){
  const stateRows=await Store.select("gslot_policies","select=id,rule,updated_at&id=eq."+encodeURIComponent(STATE_ID)+"&limit=1");
- const stateRow=arr(stateRows)[0]||null,state=obj(stateRow&&stateRow.rule);
+ if(!Array.isArray(stateRows)||stateRows.length>1)throw new Error("maintenance_state_read_incomplete");
+ const stateRow=stateRows[0]||null,state=obj(stateRow&&stateRow.rule);
  const queueRows=await Store.select("gslot_policies","select=id,rule,updated_at&scope_hub=eq."+encodeURIComponent(QUEUE_HUB)+"&enabled=eq.true&order=updated_at.asc,id.asc&limit=1000");
  if(!Array.isArray(queueRows))throw new Error("maintenance_queue_read_incomplete");
  const byKey=new Map();
@@ -93,7 +94,7 @@ async function report(){
   source:{policyTable:"gslot_policies",stateId:STATE_ID,queueHub:QUEUE_HUB,storageStateFound:!!stateRow,
    lastScanAt:text(state.lastLivenessPassAt)||null,lastFullCycleAt:text(state.lastScanCompletedAt)||null,scanCursor:text(state.scanCursor)||null,
    scanStale:!Number.isFinite(Date.parse(state.lastLivenessPassAt))||Date.now()-Date.parse(state.lastLivenessPassAt)>7*86400000,
-   lastScanStats:obj(state.lastLivenessPass),queueReadLimit:1000,queueReadTruncated:queueRows.length===1000,
+   lastScanStats:obj(state.lastLivenessPass),lastRecoveryPass:obj(state.lastRecoveryPass),marketReviewDue:{basis:"raw_availability_evidence_timestamp_not_automatic_renewal",sample:arr(state.lastMarketReviewDueSample).slice(-100),sampleLimit:100,canonicalVerificationRequired:true},queueReadLimit:1000,queueReadTruncated:queueRows.length===1000,
    publicationSafetyHoldSource:{available:publicationHolds.available,generatedAt:publicationHolds.generatedAt,liveRecheck:false},canonicalPublicationIssueSource:{available:canonicalIssues.available,generatedAt:canonicalIssues.generatedAt,releaseId:canonicalIssues.releaseId,rejectedTruncated:canonicalIssues.rejectedTruncated,liveRecheck:false},sampleLimitPerCategory:100,inspectionCoverage:"순차 점검 · 최근 기록/대기열만 표시 · 전체 상품 실시간 전수검사 아님"},
   summary:{issues:issues.length,unknownSectionIssues:issues.filter(i=>!i.knownSection).length,replacementsPending:issues.filter(i=>i.issueType==="replacement_pending").length,
    publicationSafetyHolds:issues.filter(i=>i.issueType==="publication_safety_hold").length,canonicalPublicationHolds:issues.filter(i=>i.issueType==="canonical_publication_hold").length,unresolved:issues.filter(i=>i.issueType==="unresolved").length,inconclusive:issues.filter(i=>i.issueType==="inconclusive").length},

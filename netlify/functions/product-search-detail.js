@@ -1,10 +1,10 @@
 "use strict";
-const {buildRegistry,ORIGIN,hasMarket,marketUrl,marketName}=require("./lib/search-exposure/registry");
+const {commerceDetailRegistry,ORIGIN,hasMarket,marketUrl,marketName}=require("./lib/search-exposure/registry");
 const Standard=require("./lib/commerce-product-standard.v1");
 const ProductPage=require("./lib/igdc-product-page-render.v1");
 function esc(v){return String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 function jsonSafe(v){return JSON.stringify(v).replace(/</g,"\\u003c");}
-function lang(event){const q=event.queryStringParameters||{};const v=String(q.lang||"ko").toLowerCase();return /^[a-z]{2,3}(?:-[a-z]{2})?$/.test(v)?v:"ko";}
+function lang(event){const q=event.queryStringParameters||{};const v=String(q.lang||"ko").toLowerCase();return /^[a-z]{2,3}(?:-[a-z]{2,4})?$/.test(v)?v:"ko";}
 function response(code,body,headers={}){return{statusCode:code,headers:{"content-type":"text/html; charset=utf-8","x-content-type-options":"nosniff","referrer-policy":"strict-origin-when-cross-origin",...headers},body};}
 function normalizeCountry(v){const s=String(v||"").trim().toUpperCase();return /^[A-Z]{2}$/.test(s)?s:"";}
 const RequestGeo = require("./lib/request-geo.v1");
@@ -35,7 +35,7 @@ function parsePath(event){
 exports.handler=async(event)=>{
   const parsed=parsePath(event);
    if(!parsed.id)return response(404,"<!doctype html><meta name=robots content='noindex'><p>Product not found.</p>",{"cache-control":"public,max-age=60"});
-   const registry=buildRegistry();
+   const registry=commerceDetailRegistry();
   const matches=registry.targets.filter(x=>x.kind==="commerce"&&x.id===parsed.id);const record=matches.length===1?matches[0]:null;
   const t=record?{...record,...Standard.researchView(record)}:null;
   if(!t)return response(404,"<!doctype html><meta name=robots content='noindex'><p>Product not found.</p>",{"cache-control":"public,max-age=60"});

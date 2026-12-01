@@ -88,7 +88,8 @@ const MAINTENANCE_STATE_SCHEMA = "igdc-global-product-maintenance-state.v2";
 const MAINTENANCE_QUEUE_SCHEMA = "igdc-global-product-maintenance-replacement.v1";
 const MAINTENANCE_QUEUE_HUB = "global-product-maintenance-replacement";
 const MAINTENANCE_QUEUE_PREFIX = "igdc_product_maintenance_replacement_";
-const MAINTENANCE_CHECK_BATCH = 24;
+// Small durable batches fit the scheduled-function execution budget.
+const MAINTENANCE_CHECK_BATCH = 4;
 const MAINTENANCE_QUEUE_READ_LIMIT = 1000;
 const MAINTENANCE_PUBLISH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const PRODUCT_SECTION_KEYS = Object.freeze([
@@ -5150,7 +5151,7 @@ function candidateRuntimeHealth(productInput) {
   const inconclusiveStatuses = new Set(["http_401","http_403","http_408","http_409","http_425","http_429","http_500","http_502","http_503","http_504","page_too_large","non_html","blocked","unavailable","inspection_error","timeout","aborterror","fetch_failed"]);
   // Anti-bot / transient gateway responses must NOT be promoted to a hard
   // product deletion even if their HTML contains no product title or image.
-  if (AdminPlacementGuard.isTemporaryAccessFailure(status)) {
+  if (product.inspectionDeferred === true || status === "inspection_deferred" || AdminPlacementGuard.isTemporaryAccessFailure(status)) {
     return { ok:false, live:false, dead:false, inconclusive:true, state:"inconclusive", reasons:["temporary_supplier_access_failure",status] };
   }
   const productTitle = lower(first(product.productName, product.title, product.sourceTitle));
@@ -5998,7 +5999,9 @@ function heldReplacementSuggestion(rowInput,sourceInput){
 }
 async function recoverHeldCandidateProduct(candidateInput,scope,optionsInput){
   const candidate=plain(candidateInput),source=heldCandidateRecoverySource(candidate);if(!source)return{ok:false,reason:"supplier_site_missing",suggestions:[]};
-  const options=plain(optionsInput),payload=plain(candidate.source_payload),currentUrl=ProductRanking.canonicalProductUrl(first(payload.externalProductUrl,payload.productUrl,payload.url,candidate.official_url)),exclusions=await replacementProductExclusions(scope,text(candidate.id));
+  const options=plain(optionsInput),deadline=Number(options.maintenanceDeadline)||0,budget=ms=>!deadline||Date.now()+ms<deadline;
+  if(!budget(10000))return{ok:false,reason:"maintenance_recovery_deferred",suggestions:[]};
+  const payload=plain(candidate.source_payload),currentUrl=ProductRanking.canonicalProductUrl(first(payload.externalProductUrl,payload.productUrl,payload.url,candidate.official_url)),exclusions=await replacementProductExclusions(scope,text(candidate.id));
   if(currentUrl)exclusions.urls.add(currentUrl);
   if(text(payload.productIdentity))exclusions.identities.add(text(payload.productIdentity));
   for(const value of array(options.excludedCanonicalUrls)){const url=ProductRanking.canonicalProductUrl(value);if(url)exclusions.urls.add(url);}
@@ -6008,6 +6011,7 @@ async function recoverHeldCandidateProduct(candidateInput,scope,optionsInput){
   // bounded corrected URL; never assume a functioning homepage is a product.
   const variants=heldDetailCaseVariants(currentUrl);
   for(const variant of variants){
+    if(!budget(9000))return{ok:false,reason:"maintenance_recovery_deferred",suggestions:[]};
     const seed={productUrl:variant,url:variant,productName:"",title:"",sourceTitle:"",imageUrl:"",imageOriginalUrl:"",supplierId:source.supplierId,supplierName:source.supplierName,supplierSiteUrl:source.supplierSiteUrl};
     let verified=null;
     try{const response=await RegionalSelector.inspectProductResearchStep([seed],{country:scope.country,region:scope.region,timeoutMs:5500,allowSupplierRecovery:false});verified=plain(array(response&&response.items)[0]);}catch(_error){verified=null;}
@@ -6021,9 +6025,10 @@ async function recoverHeldCandidateProduct(candidateInput,scope,optionsInput){
   // Search official catalogues using the original source-page hints, then
   // inspect real detail pages. A different product ID must NOT overwrite the
   // original candidate, even if its title or photograph looks similar.
+  if(!budget(12000))return{ok:false,reason:"maintenance_recovery_deferred",suggestions:[]};
   let discovery=null;try{discovery=await RegionalSelector.discoverSupplierProductsStep(source,{country:scope.country,region:scope.region,limit:120,timeoutMs:8500,recoveryMode:false});}catch(_error){discovery=null;}
   let rows=array(discovery&&discovery.items);
-  if(rows.length<48){
+  if(rows.length<48&&budget(15000)){
     try{const fallback=await fallbackDiscoverSupplierProducts(source,scope),seen=new Set(rows.map(row=>ProductRanking.canonicalProductUrl(productUrl(row))).filter(Boolean));for(const item of array(fallback&&fallback.items)){const url=ProductRanking.canonicalProductUrl(productUrl(item));if(url&&!seen.has(url)){seen.add(url);rows.push(item);}}}catch(_error){}
   }
   let pool=RegionalSelector.prepareProductInspectionPool(rows,{limit:120}).filter(row=>{
@@ -6039,6 +6044,7 @@ async function recoverHeldCandidateProduct(candidateInput,scope,optionsInput){
   pool=exact.concat(others.slice(rotation).concat(others.slice(0,rotation))).slice(0,options.reviewMaxInspectionCandidates===8?8:24);
   const suggestions=[];
   for(let offset=0;offset<pool.length;offset+=4){
+    if(!budget(9000))return{ok:false,reason:"maintenance_recovery_deferred",suggestions};
     let checked=null;try{checked=await RegionalSelector.inspectProductResearchStep(pool.slice(offset,offset+4),{country:scope.country,region:scope.region,timeoutMs:5000,allowSupplierRecovery:false});}catch(_error){checked=null;}
     const liveRows=array(checked&&checked.items).filter(item=>{
       if(!candidateRuntimeHealth(item).live||item.inspectionComplete!==true||item.sameSupplierSite===false||!ProductRanking.isSpecificProductUrl(productUrl(item)))return false;
@@ -8020,10 +8026,13 @@ async function candidateAction(actorId, input) {
 
 async function maintenanceStateRule(){
   const base={schema:MAINTENANCE_STATE_SCHEMA,scanCursor:"",pendingBuildCandidateIds:[],lastUnresolvedSample:[]};
-  try{
-    const rows=await SlotStore.select("gslot_policies","select=id,rule,updated_at,updated_by&id=eq."+encodeURIComponent(MAINTENANCE_STATE_ID)+"&limit=1"),row=array(rows)[0],rule=plain(row&&row.rule);
-    return Object.keys(rule).length?Object.assign({},base,rule):base;
-  }catch(_e){return Object.assign({},base,{storageReadError:true});}
+  const rows=await SlotStore.select("gslot_policies","select=id,rule,updated_at,updated_by&id=eq."+encodeURIComponent(MAINTENANCE_STATE_ID)+"&limit=1");
+  if(!Array.isArray(rows)||rows.length>1)throw new Error("maintenance_state_read_incomplete");
+  const row=rows[0],rule=plain(row&&row.rule);
+  if(row&&(!Object.keys(rule).length||(rule.schema&&rule.schema!==MAINTENANCE_STATE_SCHEMA)))throw new Error("maintenance_state_invalid");
+  const state=Object.keys(rule).length?Object.assign({},base,rule):base;
+  delete state.storageReadError;
+  return state;
 }
 async function saveMaintenanceState(ruleInput,actorId){
   const rule=Object.assign({schema:MAINTENANCE_STATE_SCHEMA,scanCursor:"",pendingBuildCandidateIds:[],lastUnresolvedSample:[]},plain(ruleInput)),now=iso();
@@ -8039,10 +8048,9 @@ async function saveMaintenanceState(ruleInput,actorId){
 function maintenanceQueuePolicyId(candidateId){return MAINTENANCE_QUEUE_PREFIX+sha256(text(candidateId)).slice(0,40);}
 async function maintenanceQueueRecords(limitInput){
   const limit=Math.max(1,Math.min(MAINTENANCE_QUEUE_READ_LIMIT,Number(limitInput)||MAINTENANCE_QUEUE_READ_LIMIT));
-  try{
-    const rows=await SlotStore.select("gslot_policies","select=id,rule,updated_at,updated_by&scope_hub=eq."+encodeURIComponent(MAINTENANCE_QUEUE_HUB)+"&enabled=eq.true&order=updated_at.asc,id.asc&limit="+limit);
-    return array(rows).map(row=>Object.assign({policyId:text(row&&row.id),policyUpdatedAt:text(row&&row.updated_at)},plain(row&&row.rule))).filter(row=>text(row.candidateId));
-  }catch(_e){return[];}
+  const rows=await SlotStore.select("gslot_policies","select=id,rule,updated_at,updated_by&scope_hub=eq."+encodeURIComponent(MAINTENANCE_QUEUE_HUB)+"&enabled=eq.true&order=updated_at.asc,id.asc&limit="+limit);
+  if(!Array.isArray(rows))throw new Error("maintenance_queue_read_incomplete");
+  return rows.map(row=>Object.assign({policyId:text(row&&row.id),policyUpdatedAt:text(row&&row.updated_at)},plain(row&&row.rule))).filter(row=>text(row.candidateId));
 }
 async function saveMaintenanceQueueRecord(recordInput,actorId,existingInput){
   const existing=plain(existingInput),record=Object.assign({},plain(recordInput)),candidateId=text(record.candidateId);if(!candidateId)return null;
@@ -8063,11 +8071,15 @@ function maintenanceReplacementRecord(candidateId,assignment,scope,currentProduc
 async function maintenancePublishedAssignments(cursorInput,limitInput,scopeInput){
   const cursor=text(cursorInput),limit=Math.max(1,Math.min(48,Number(limitInput)||MAINTENANCE_CHECK_BATCH));
   let query="select=id,candidate_id,hub_key,country_code,region_code,slot_key,state,publication_status,manual_pinned,priority,decision_note,updated_at,updated_by"+
-    "&state=in.(approved,pinned)&publication_status=in.(publish_requested,published,matched,active,queued)";
+    // The existing persistence adapter maps publish_requested to the DB's
+    // established published state. Do not send unsupported in-memory enum values.
+    "&state=in.(approved,pinned)&publication_status=eq.published";
   const country=normalizeCountry(plain(scopeInput).country);if(country)query+="&country_code=eq."+encodeURIComponent(country);
   if(cursor)query+="&id=gt."+encodeURIComponent(cursor);
   query+="&order=id.asc&limit="+limit;
-  try{return array(await SlotStore.select("gslot_slot_assignments",query));}catch(error){if(country)throw error;return[];}
+  const rows=await SlotStore.select("gslot_slot_assignments",query);
+  if(!Array.isArray(rows)||rows.length>limit||rows.some(row=>!text(row&&row.id)||!text(row&&row.candidate_id)))throw new Error("maintenance_assignment_read_incomplete");
+  return rows;
 }
 async function inspectMaintenanceProducts(itemsInput,scopeByIdInput){
   const items=array(itemsInput),scopeById=scopeByIdInput instanceof Map?scopeByIdInput:new Map(),out=new Map(),chunks=[];
@@ -8075,32 +8087,156 @@ async function inspectMaintenanceProducts(itemsInput,scopeByIdInput){
   async function runChunk(chunk){
     const groups=new Map();
     for(const item of chunk){const id=text(item&&item.candidateId||item&&item.id),scope=plain(scopeById.get(id));const key=(scope.country||"")+"|"+(scope.region||"NATIONWIDE");if(!groups.has(key))groups.set(key,{scope,items:[]});groups.get(key).items.push(item);}
-    for(const group of groups.values()){
+    await Promise.all(Array.from(groups.values()).map(async group=>{
       let checked=null;try{checked=await RegionalSelector.inspectProductResearchStep(group.items,{country:group.scope.country,region:group.scope.region,timeoutMs:5500,allowSupplierRecovery:false});}catch(_e){checked=null;}
       const returned=array(checked&&checked.items);
-      group.items.forEach((base,index)=>{const id=text(base&&base.candidateId||base&&base.id),inspected=plain(returned[index]);out.set(id,Object.keys(inspected).length?Object.assign({},base,inspected,{candidateId:id,id}):Object.assign({},base,{candidateId:id,id,productPageLive:false,inspectionComplete:false,researchStatus:"inspection_error"}));});
-    }
+      group.items.forEach((base,index)=>{
+        const id=text(base&&base.candidateId||base&&base.id),inspected=plain(returned[index]),returnedId=text(inspected.candidateId||inspected.id);
+        const valid=checked&&checked.ok===true&&returned.length===group.items.length&&returnedId===id;
+        out.set(id,valid?Object.assign({},base,inspected,{candidateId:id,id,maintenanceInspectionReturned:true}):Object.assign({},base,{candidateId:id,id,productPageLive:false,inspectionComplete:false,inspectionDeferred:true,researchStatus:"inspection_error",maintenanceInspectionReturned:false}));
+      });
+    }));
   }
   for(let i=0;i<chunks.length;i+=2)await Promise.all(chunks.slice(i,i+2).map(runChunk));
   return out;
 }
-async function runMaintenanceLivenessPass(actorId){
-  const actor=text(actorId)||"scheduled-product-maintenance",state=await maintenanceStateRule(),cursor=text(state.scanCursor),assignments=await maintenancePublishedAssignments(cursor,MAINTENANCE_CHECK_BATCH);
-  if(!assignments.length){state.scanCursor="";state.lastScanCompletedAt=iso();state.lastLivenessPassAt=iso();await saveMaintenanceState(state,actor);return{ok:true,checked:0,dead:0,inconclusive:0,queued:0,scanCursor:"",cycleComplete:true};}
-  const ids=Array.from(new Set(assignments.map(row=>text(row&&row.candidate_id)).filter(Boolean))),rows=await frontSyncSelectCandidates(ids),rowById=new Map(array(rows).map(row=>[text(row&&row.id),row])),scopeById=new Map(),productInputs=[];
-  for(const assignment of assignments){const candidateId=text(assignment&&assignment.candidate_id),scope=maintenanceScopeFromAssignment(assignment),row=plain(rowById.get(candidateId));if(!candidateId||!scope||!Object.keys(row).length)continue;const product=candidateRuntimeProduct(row,scope);if(!product)continue;product.candidateId=candidateId;product.id=candidateId;scopeById.set(candidateId,scope);productInputs.push(product);}
-  const inspectedById=await inspectMaintenanceProducts(productInputs,scopeById),queueRows=await maintenanceQueueRecords(),queueByCandidate=new Map(queueRows.map(row=>[text(row.candidateId),row])),queuedUrls=new Set(queueRows.map(row=>ProductRanking.canonicalProductUrl(row&&row.replacementCanonicalUrl||row&&row.replacementProductUrl)).filter(Boolean)),queuedIdentities=new Set(queueRows.map(row=>text(row&&row.replacementProductIdentity)).filter(Boolean));
-  let checked=0,dead=0,inconclusive=0,queued=0;const unresolved=[],inconclusiveSamples=[];
-  for(const assignment of assignments){
-    const candidateId=text(assignment&&assignment.candidate_id),scope=scopeById.get(candidateId),row=plain(rowById.get(candidateId)),merged=plain(inspectedById.get(candidateId));if(!candidateId||!scope||!Object.keys(row).length||!Object.keys(merged).length)continue;
-    checked+=1;const health=candidateRuntimeHealth(merged);if(health.inconclusive){inconclusive+=1;inconclusiveSamples.push({candidateId,assignmentId:text(assignment&&assignment.id)||null,country:scope.country,region:scope.region,page:text(assignment&&assignment.hub_key)||null,sectionKey:text(assignment&&assignment.slot_key)||null,title:first(merged.productName,merged.title,row.title),productUrl:productUrl(merged)||null,reasons:health.reasons,checkedAt:iso(),assessment:"inconclusive_not_confirmed_failure"});continue;}if(!health.dead)continue;dead+=1;
-    let recovery=null;try{recovery=await recoverHeldCandidateProduct(row,scope,{excludedCanonicalUrls:Array.from(queuedUrls),excludedProductIdentities:Array.from(queuedIdentities)});}catch(_e){recovery=null;}
-    if(recovery&&recovery.ok===true){
-      const existing=plain(queueByCandidate.get(candidateId)),rec=maintenanceReplacementRecord(candidateId,assignment,scope,merged,recovery,existing);if(rec.replacementCanonicalUrl){const saved=await saveMaintenanceQueueRecord(rec,actor,existing);queueByCandidate.set(candidateId,saved||rec);queuedUrls.add(rec.replacementCanonicalUrl);if(rec.replacementProductIdentity)queuedIdentities.add(rec.replacementProductIdentity);queued+=1;}
-    }else unresolved.push({candidateId,assignmentId:text(assignment&&assignment.id)||null,country:scope.country,region:scope.region,page:text(assignment&&assignment.hub_key)||null,sectionKey:text(assignment&&assignment.slot_key)||null,title:first(merged.productName,merged.title,row.title),productUrl:productUrl(merged)||null,reasons:health.reasons,recoveryReason:text(recovery&&recovery.reason)||"replacement_not_found",checkedAt:iso()});
+// Maintenance never creates or renews market sale proof from an HTTP response.
+// Track the raw evidence date separately from product liveness and admin review.
+function maintenanceMarketReview(assignment,availabilityRows){
+  const scope=maintenanceScopeFromAssignment(assignment);if(!scope)return null;
+  const rows=availabilityRows.filter(r=>text(r&&r.candidate_id)===text(assignment.candidate_id)&&normalizeCountry(r.country_code)===scope.country&&(normalizeRegion(r.region_code||"NATIONWIDE",scope.country)||"NATIONWIDE")===scope.region&&["active","approved","ready"].includes(lower(r.availability_state)));
+  const stamps=rows.map(r=>Date.parse(r.updated_at)).filter(x=>Number.isFinite(x)&&x<=Date.now()+300000).sort((a,b)=>b-a);
+  const stamp=stamps[0],age=Number.isFinite(stamp)?(Date.now()-stamp)/86400000:null;
+  const envelope=require("./commerce-candidate-registry-sync.baseline-1229.v1").assignmentFrontEnvelope(assignment),review=plain(envelope&&envelope.marketEvidenceReconfirmation);
+  if(age!==null&&age<23)return null;
+  return {candidateId:text(assignment.candidate_id),assignmentId:text(assignment.id),country:scope.country,region:scope.region,page:text(assignment.hub_key),sectionKey:text(assignment.slot_key),rawMarketVerifiedAt:Number.isFinite(stamp)?new Date(stamp).toISOString():null,administratorReconfirmationRecordedAt:review.confirmedAt||null,reason:age===null?"market_evidence_missing_or_invalid":age>=30?"raw_market_evidence_expired":"raw_market_evidence_expiring_within_7_days",canonicalReviewRequired:true,automaticEvidenceRenewal:false};
+}
+function maintenanceMergeSample(previous,processedKeys,next){
+  const key=r=>text(r&&r.assignmentId)||[text(r&&r.candidateId),text(r&&r.country),text(r&&r.region),text(r&&r.page),text(r&&r.sectionKey)].join("|");
+  const map=new Map(array(previous).filter(r=>!processedKeys.has(key(r))).map(r=>[key(r),r]));
+  const oldByKey=new Map(array(previous).map(row=>[key(row),row]));
+  for(const row of next){const old=oldByKey.get(key(row));map.set(key(row),old&&old.productUrl===row.productUrl&&old.recoveryReason===row.recoveryReason?Object.assign({},old,row):row);}
+  return Array.from(map.values()).slice(-100);
+}
+async function runMaintenanceLivenessPass(actorId,optionsInput){
+  const actor=text(actorId)||"scheduled-product-maintenance",options=plain(optionsInput),deadline=Number(options.deadline)||Date.now()+22000;
+  const budget=(minimum)=>Date.now()+minimum<deadline;
+  const state=await maintenanceStateRule(),cursor=text(state.scanCursor);
+  if(!budget(5000))return{ok:false,deferred:true,reason:"maintenance_budget_before_assignment_read",scanCursor:cursor};
+  const assignments=await maintenancePublishedAssignments(cursor,MAINTENANCE_CHECK_BATCH);
+  if(!assignments.length){
+    if(!budget(2500))return{ok:false,deferred:true,reason:"maintenance_budget_before_checkpoint",scanCursor:cursor};
+    state.scanCursor="";state.lastScanCompletedAt=iso();state.lastLivenessPassAt=iso();state.lastLivenessPass={checked:0,dead:0,inconclusive:0,queued:0,emptyPage:true};
+    await saveMaintenanceState(state,actor);return{ok:true,checked:0,dead:0,inconclusive:0,queued:0,scanCursor:"",cycleComplete:true};
   }
-  const lastAssignment=assignments[assignments.length-1];state.scanCursor=assignments.length<MAINTENANCE_CHECK_BATCH?"":text(lastAssignment&&lastAssignment.id);if(assignments.length<MAINTENANCE_CHECK_BATCH)state.lastScanCompletedAt=iso();state.lastLivenessPassAt=iso();state.lastLivenessPass={checked,dead,inconclusive,queued};state.lastUnresolvedSample=unresolved.slice(-100);state.lastInconclusiveSample=inconclusiveSamples.slice(-100);await saveMaintenanceState(state,actor);
-  return{ok:true,checked,dead,inconclusive,queued,scanCursor:state.scanCursor,cycleComplete:assignments.length<MAINTENANCE_CHECK_BATCH,privateQueue:true};
+  if(!budget(9000))return{ok:false,deferred:true,reason:"maintenance_budget_before_product_read",scanCursor:cursor};
+  const ids=Array.from(new Set(assignments.map(row=>text(row.candidate_id))));
+  // Parallel reads, strictly checked before moving the cursor. A failed read
+  // must never be mistaken for an empty successful pass.
+  const [rows,availabilityRows]=await Promise.all([
+    SlotStore.select("gslot_candidates","select=id,kind,title,official_url,status,source_ref,thumbnail_url,description,owner_note,source_payload,created_at,updated_at&id=in."+frontSyncInFilter(ids)+"&limit=5000"),
+    SlotStore.select("gslot_candidate_availability","select=candidate_id,country_code,region_code,availability_state,updated_at&candidate_id=in."+frontSyncInFilter(ids)+"&limit=5000")
+  ]);
+  if(!Array.isArray(rows)||!Array.isArray(availabilityRows)||availabilityRows.length>=5000)throw new Error("maintenance_product_or_availability_read_incomplete");
+  const rowById=new Map(rows.map(row=>[text(row&&row.id),row])),scopeById=new Map(),productInputs=[],inputByAssignment=new Map(),unresolved=[],inconclusiveSamples=[],marketReviewDue=[];
+  const processedKeys=new Set();let checked=0,dead=0,inconclusive=0,queued=0,missing=0,protectedCount=0;
+  for(const assignment of assignments){
+    const id=text(assignment.id),candidateId=text(assignment.candidate_id),scope=maintenanceScopeFromAssignment(assignment),row=plain(rowById.get(candidateId));
+    const review=maintenanceMarketReview(assignment,availabilityRows);if(review)marketReviewDue.push(review);
+    const base={candidateId,assignmentId:id,country:scope&&scope.country||null,region:scope&&scope.region||null,page:text(assignment.hub_key),sectionKey:text(assignment.slot_key),title:text(row.title)||null,checkedAt:iso()};
+    if(!scope||!Object.keys(row).length){missing++;inconclusive++;inconclusiveSamples.push({...base,reasons:["maintenance_candidate_or_scope_missing"],assessment:"inconclusive_not_confirmed_failure"});continue;}
+    let product=candidateRuntimeProduct(row,scope);
+    if(!product){missing++;inconclusive++;inconclusiveSamples.push({...base,reasons:["maintenance_product_reference_missing"],assessment:"inconclusive_not_confirmed_failure"});continue;}
+    const envelope=require("./commerce-candidate-registry-sync.baseline-1229.v1").assignmentFrontEnvelope(assignment);
+    if(envelope)product=authoritativeRuntimeProduct(product,{administratorBoardAuthority:true,administratorTitle:envelope.title,administratorProductUrl:envelope.productUrl,administratorImageUrl:envelope.imageUrl,administratorSupplierUrl:envelope.supplierUrl});
+    const locked=assignment.manual_pinned===true||lower(assignment.state)==="pinned"||candidateRuntimeManualLock(plain(row.source_payload));if(locked)protectedCount++;
+    // Assignment identity, not candidate alone, isolates different markets.
+    product=Object.assign({},product,{candidateId:id,id});scopeById.set(id,scope);productInputs.push(product);inputByAssignment.set(id,{assignment,row,scope,base,locked});
+  }
+  if(productInputs.length&&!budget(9000))return{ok:false,deferred:true,reason:"maintenance_budget_before_inspection",scanCursor:cursor};
+  const inspectedById=await inspectMaintenanceProducts(productInputs,scopeById);
+  for(const [id,info] of inputByAssignment){
+    const merged=plain(inspectedById.get(id));
+    // Parse failures and temporary external access problems never establish
+    // a dead product; only the actual returned, complete inspection may do so.
+    const health=candidateRuntimeHealth(merged),complete=merged.maintenanceInspectionReturned===true&&merged.inspectionComplete===true&&merged.inspectionDeferred!==true;
+    checked++;
+    if(!complete||health.inconclusive){inconclusive++;inconclusiveSamples.push({...info.base,productUrl:productUrl(merged)||null,reasons:array(health.reasons).concat(complete?[]:["maintenance_inspection_incomplete"]),assessment:"inconclusive_not_confirmed_failure"});continue;}
+    processedKeys.add(id);
+    if(!health.dead)continue;
+    dead++;
+    const issue={...info.base,productUrl:productUrl(merged)||null,reasons:health.reasons,recoveryReason:info.locked?"administrator_protected_review_required":"maintenance_replacement_review_pending"};
+    unresolved.push(issue);
+  }
+  if(!budget(2500))return{ok:false,deferred:true,reason:"maintenance_budget_before_checkpoint",scanCursor:cursor};
+  const lastAssignment=assignments[assignments.length-1];state.scanCursor=assignments.length<MAINTENANCE_CHECK_BATCH?"":text(lastAssignment.id);
+  if(assignments.length<MAINTENANCE_CHECK_BATCH)state.lastScanCompletedAt=iso();
+  state.lastLivenessPassAt=iso();state.lastLivenessPass={checked,dead,inconclusive,queued,missing,protected:protectedCount,assignmentRows:assignments.length,marketReviewDue:marketReviewDue.length,batchSize:MAINTENANCE_CHECK_BATCH};
+  state.lastUnresolvedSample=maintenanceMergeSample(state.lastUnresolvedSample,processedKeys,unresolved);
+  state.lastInconclusiveSample=maintenanceMergeSample(state.lastInconclusiveSample,processedKeys,inconclusiveSamples);
+  state.lastMarketReviewDueSample=maintenanceMergeSample(state.lastMarketReviewDueSample,new Set(assignments.map(r=>text(r.id))),marketReviewDue);
+  // Recovery gets its own staggered scheduled slot. Do not hold the scan
+  // cursor hostage to a slow catalogue or a seller that cannot be reached.
+  await saveMaintenanceState(state,actor);
+  return{ok:true,checked,dead,inconclusive,queued,missing,protected:protectedCount,marketReviewDue:marketReviewDue.length,scanCursor:state.scanCursor,cycleComplete:assignments.length<MAINTENANCE_CHECK_BATCH,privateQueue:true,automaticEvidenceRenewal:false};
+}
+// One private recovery attempt per recovery slot. The bounded diagnostic
+// sample is not a complete global queue. Existing manual full discovery and
+// application guards remain unchanged. Every failed/deferred attempt remains
+// visible, and no candidate or assignment is automatically published/removed.
+async function runMaintenanceRecoveryPass(actorId,optionsInput){
+  const actor=text(actorId)||"scheduled-product-maintenance",deadline=Number(plain(optionsInput).deadline)||Date.now()+22000;
+  const budget=ms=>Date.now()+ms<deadline,state=await maintenanceStateRule();
+  const work=array(state.lastUnresolvedSample).filter(row=>text(row&&row.assignmentId)&&text(row&&row.candidateId)&&text(row.country)&&row.recoveryReason!=="administrator_protected_review_required"&&row.recoveryReason!=="replacement_queued"&&row.recoveryReason!=="assignment_changed_requires_review"&&(!row.lastRecoveryAttemptAt||Date.now()-Date.parse(row.lastRecoveryAttemptAt)>=3600000)).sort((a,b)=>(Date.parse(a.lastRecoveryAttemptAt)||0)-(Date.parse(b.lastRecoveryAttemptAt)||0));
+  if(!work.length)return{ok:true,skipped:true,reason:"no_pending_recovery_sample",automaticDeploy:false};
+  if(!budget(13000))return{ok:false,deferred:true,reason:"maintenance_recovery_budget"};
+  const entry=work[0],scope={country:normalizeCountry(entry.country),region:normalizeRegion(entry.region||"NATIONWIDE",entry.country)||"NATIONWIDE"};
+  const update=async(reason,extra={})=>{
+    const now=iso(),next=Object.assign({},entry,{lastRecoveryAttemptAt:now,lastRecoveryResult:reason},extra);
+    state.lastUnresolvedSample=array(state.lastUnresolvedSample).map(row=>text(row.assignmentId)===text(entry.assignmentId)?next:row);
+    state.lastRecoveryPass={at:now,candidateId:entry.candidateId,assignmentId:entry.assignmentId,result:reason};
+    await saveMaintenanceState(state,actor);
+  };
+  const [assignments,candidates]=await Promise.all([
+    SlotStore.select("gslot_slot_assignments","select=id,candidate_id,hub_key,country_code,region_code,slot_key,state,publication_status,manual_pinned,priority,decision_note,updated_at,updated_by&id=eq."+encodeURIComponent(entry.assignmentId)+"&limit=1"),
+    frontSyncSelectCandidates([entry.candidateId])
+  ]);
+  if(!Array.isArray(assignments)||!Array.isArray(candidates))throw new Error("maintenance_recovery_ledger_read_incomplete");
+  const assignment=plain(assignments[0]),row=plain(candidates.find(r=>text(r.id)===text(entry.candidateId)));
+  if(!Object.keys(row).length||!maintenanceAssignmentStillOwnsSlot(assignment,entry)){
+    if(budget(3000))await update("assignment_changed_requires_review",{recoveryReason:"assignment_changed_requires_review"});
+    return{ok:true,skipped:true,reason:"assignment_changed_requires_review"};
+  }
+  if(assignment.manual_pinned===true||lower(assignment.state)==="pinned"||candidateRuntimeManualLock(plain(row.source_payload))){
+    if(budget(3000))await update("administrator_protected_review_required",{recoveryReason:"administrator_protected_review_required"});
+    return{ok:true,skipped:true,reason:"administrator_protected_review_required"};
+  }
+  const current=candidateRuntimeProduct(row,scope),original=ProductRanking.canonicalProductUrl(entry.productUrl),actual=ProductRanking.canonicalProductUrl(productUrl(current));
+  // A stale issue must not repair an administrator's newly changed product.
+  if(!original||!actual||original!==actual){
+    if(budget(3000))await update("product_reference_changed_requires_review",{recoveryReason:"assignment_changed_requires_review"});
+    return{ok:true,skipped:true,reason:"product_reference_changed_requires_review"};
+  }
+  if(!budget(14000))return{ok:false,deferred:true,reason:"maintenance_recovery_budget_after_ledger"};
+  const queueRows=await maintenanceQueueRecords(),existing=queueRows.find(r=>text(r.candidateId)===text(entry.candidateId));
+  if(queueRows.length>=MAINTENANCE_QUEUE_READ_LIMIT)return{ok:false,deferred:true,reason:"maintenance_replacement_queue_read_limit"};
+  if(existing){if(budget(3000))await update(text(existing.assignmentId)===text(entry.assignmentId)?"replacement_queued":"other_assignment_replacement_requires_review",{recoveryReason:text(existing.assignmentId)===text(entry.assignmentId)?"replacement_queued":"assignment_changed_requires_review"});return{ok:true,skipped:true,reason:"existing_replacement_preserved"};}
+  if(!budget(12500))return{ok:false,deferred:true,reason:"maintenance_recovery_budget_after_queue"};
+  // Record the attempt before any long external recovery call. If it times
+  // out, the next invocation can select another issue and eventually retry.
+  await update("attempt_started");
+  if(!budget(11000))return{ok:false,deferred:true,reason:"maintenance_recovery_budget_after_checkpoint"};
+  const recovery=await recoverHeldCandidateProduct(row,scope,{excludedCanonicalUrls:queueRows.map(r=>r.replacementCanonicalUrl||r.replacementProductUrl).filter(Boolean),excludedProductIdentities:queueRows.map(r=>r.replacementProductIdentity).filter(Boolean),reviewMaxInspectionCandidates:8,maintenanceDeadline:deadline-3000});
+  if(recovery&&recovery.ok===true&&budget(4500)){
+    const record=maintenanceReplacementRecord(entry.candidateId,assignment,scope,current,recovery,null);
+    if(record.replacementCanonicalUrl){
+      await saveMaintenanceQueueRecord(record,actor,null);
+      if(budget(2500))await update("replacement_queued",{recoveryReason:"replacement_queued"});
+      return{ok:true,queued:1,privateQueue:true,automaticDeploy:false};
+    }
+  }
+  if(budget(2500))await update(text(recovery&&recovery.reason)||"replacement_review_pending");
+  return{ok:true,queued:0,reason:text(recovery&&recovery.reason)||"replacement_review_pending",privateQueue:true,automaticDeploy:false};
 }
 // A bounded, country-only administrator repair pass. A user click scans the
 // selected country's published assignments, never other countries. Each
@@ -8575,16 +8711,19 @@ async function autoProductJobCheckpoint(input){
     startedAt:text(first(row.startedAt,legacy.startedAt))||null};
 }
 
-async function schedulerRun(event) {
-  const dueResult = await dueScopes(); const startedAt = iso();
-  // Supplier research is continued exclusively by the staggered staged worker.
-  // The legacy single-request path silently bypassed the 1–5 research rounds.
-  const settled = [];
-  let maintenanceLiveness={ok:false,error:"not_run"},maintenanceDaily={ok:false,error:"not_run"};
-  try{maintenanceLiveness=await runMaintenanceLivenessPass("scheduled-product-maintenance");}catch(error){maintenanceLiveness={ok:false,error:text(error&&error.message||error)||"maintenance_liveness_failed"};}
-  // Research/health checks remain scheduled. Publish/replacement is administrator front-match only.
-  maintenanceDaily={ok:true,due:false,automaticApply:false,automaticDeploy:false,reason:"administrator_front_match_required"};
-  return { ok: true, version: VERSION, startedAt, finishedAt: iso(), masterMode: dueResult.state.master.mode, dueCount: dueResult.dueCount || 0, processed: settled.length, results: settled.map((result, index) => result.status === "fulfilled" ? { scope: dueResult.scopes[index], ok: result.value.ok, runId: result.value.runId, summary: result.value.summary, error: result.value.error || null } : { scope: dueResult.scopes[index], ok: false, error: text(result.reason && result.reason.message || result.reason) }), maintenance:{liveness:maintenanceLiveness,daily:maintenanceDaily,privateQueue:true,singleGlobalBuildDispatch:true} };
+async function schedulerRun(event,optionsInput) {
+  const startedAt=iso(),deadline=Number(plain(optionsInput).deadline)||Date.now()+22000;
+  // Supplier, product and PSOM research have their own staged schedulers.
+  // This lane performs maintenance only; expensive due-scope enumeration must
+  // not prevent the private liveness checkpoint from being saved.
+  let maintenanceLiveness={ok:false,error:"not_run"},dueResult=null,dueError=null;
+  const recoveryTick=new Date().getUTCMinutes()%10>=6;
+  let maintenanceRecovery=null;
+  if(recoveryTick){try{maintenanceRecovery=await runMaintenanceRecoveryPass("scheduled-product-maintenance",{deadline});}catch(error){maintenanceRecovery={ok:false,error:text(error&&error.message||error)||"maintenance_recovery_failed"};}maintenanceLiveness={ok:true,skipped:true,reason:"separate_recovery_tick"};}
+  else{try{maintenanceLiveness=await runMaintenanceLivenessPass("scheduled-product-maintenance",{deadline});}catch(error){maintenanceLiveness={ok:false,error:text(error&&error.message||error)||"maintenance_liveness_failed"};}}
+  if(Date.now()+7500<deadline){try{dueResult=await dueScopes();}catch(error){dueError=text(error&&error.message||error)||"automation_settings_read_failed";}}
+  const maintenanceDaily={ok:true,due:false,automaticApply:false,automaticDeploy:false,reason:"administrator_front_match_required"};
+  return {ok:maintenanceLiveness.ok===true&&(!maintenanceRecovery||maintenanceRecovery.ok===true)&&!dueError,version:VERSION,startedAt,finishedAt:iso(),masterMode:dueResult?dueResult.state.master.mode:null,dueCount:dueResult?dueResult.dueCount:null,dueScopeDiagnosticDeferred:!dueResult&&!dueError,dueScopeDiagnosticError:dueError,processed:0,results:[],maintenance:{liveness:maintenanceLiveness,recovery:maintenanceRecovery,daily:maintenanceDaily,privateQueue:true,singleGlobalBuildDispatch:true}};
 }
 
 async function globalControlDiagnostic() {
@@ -8708,5 +8847,5 @@ function diagnostic(state) {
 
 module.exports = {
   VERSION, PATCH_REVISION, SOURCE_REF, TRUST_POLICY, AI_TRUST_SCALE, registry, countryRow, regionRow, settingId, configState, effectiveSetting,
-  saveSetting, operatingStatus, applyOperatingPreset, autoProductScopes, autoScopeStatus, autoSupplierJobCheckpoint, recordScheduledSupplierCompletion, autoSupplierPortfolioGate, progressivePrivateSupplierCommit, autoProductJobCheckpoint, runScope, beginResearchJob, advanceResearchJob, researchJobStatus, manualSupplierRegister, researchCandidateAction, commitResearchJob, beginProductResearchJob, advanceProductResearchJob, productResearchPauseControl, stageCurrentProductResearchQueue, productResearchJobStatus, loadProductResearchJob, productCandidateAction, productCandidateLedgerAction, productCandidateLedgerBulkAction, syncCandidateManagementResearchVisibilityByInput, productCandidatePsomPlace, productCandidateVerifiedPsomPlace, productCandidatePsomRankedReplace, productCandidateAiRecover, productCandidateHoldVerify, productVerifiedReviewAction, revalidateProductFrontTargets, productAiAutomation, prepareProductFrontTargets, productFrontReplacementPlan, productFrontSyncTargets, recordProductFrontSync, commitPreviewCandidates, listAutomationCandidates, candidateAction, dueScopes, schedulerRun, runMaintenanceLivenessPass, runDailyMaintenancePublish, runScopedMaintenanceRepair, globalControlDiagnostic, diagnostic
+  saveSetting, operatingStatus, applyOperatingPreset, autoProductScopes, autoScopeStatus, autoSupplierJobCheckpoint, recordScheduledSupplierCompletion, autoSupplierPortfolioGate, progressivePrivateSupplierCommit, autoProductJobCheckpoint, runScope, beginResearchJob, advanceResearchJob, researchJobStatus, manualSupplierRegister, researchCandidateAction, commitResearchJob, beginProductResearchJob, advanceProductResearchJob, productResearchPauseControl, stageCurrentProductResearchQueue, productResearchJobStatus, loadProductResearchJob, productCandidateAction, productCandidateLedgerAction, productCandidateLedgerBulkAction, syncCandidateManagementResearchVisibilityByInput, productCandidatePsomPlace, productCandidateVerifiedPsomPlace, productCandidatePsomRankedReplace, productCandidateAiRecover, productCandidateHoldVerify, productVerifiedReviewAction, revalidateProductFrontTargets, productAiAutomation, prepareProductFrontTargets, productFrontReplacementPlan, productFrontSyncTargets, recordProductFrontSync, commitPreviewCandidates, listAutomationCandidates, candidateAction, dueScopes, schedulerRun, runMaintenanceLivenessPass, runMaintenanceRecoveryPass, runDailyMaintenancePublish, runScopedMaintenanceRepair, globalControlDiagnostic, diagnostic
 };

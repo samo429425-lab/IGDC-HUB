@@ -288,6 +288,6 @@
 
 
 # Public approved product detail pages: must precede the catch-all shell rewrite.
-/product/*              /.netlify/functions/product-search-detail  200!
+/product/*              /.netlify/functions/product-search-detail?product_path=:splat  200!
 
 /*                      /index.html                      200

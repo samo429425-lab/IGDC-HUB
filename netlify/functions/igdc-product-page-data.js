@@ -6,7 +6,7 @@ const auth=require('./lib/distribution-center-auth');
 const reviewStore=require('./lib/igdc-product-review-store.v1');
 const response=(statusCode,body)=>({statusCode,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff'},body:JSON.stringify(body)});
 const eq=v=>'eq.'+v;
-function resolve(id,market){if(!core.idValid(id)||!core.countryValid(market))throw core.error(400,'Product and market required.');const matches=registry.buildRegistry().targets.filter(x=>x.kind==='commerce'&&x.id===id);const r=matches.length===1?matches[0]:null;const identity=core.identity(r,market);return {r,identity};}
+function resolve(id,market){if(!core.idValid(id)||!core.countryValid(market))throw core.error(400,'Product and market required.');const matches=registry.commerceDetailRegistry().targets.filter(x=>x.kind==='commerce'&&x.id===id);const r=matches.length===1?matches[0]:null;const identity=core.identity(r,market);return {r,identity};}
 function makeHandler(deps={}){const store=deps.db||db,lookup=deps.resolve||resolve,member=deps.authenticateMember||auth.authenticateMember,owner=deps.requireOwner||auth.requireOwner;return async e=>{try{
  const q=e.queryStringParameters||{},method=e.httpMethod;
  if(method==='GET'){

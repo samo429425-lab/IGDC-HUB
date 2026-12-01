@@ -292,7 +292,7 @@
       let intentRoute=null,intentTimer=null;
       function routeLookup(){
         if(intentRoute && Date.now()-intentRoute.started<5000 && intentRoute.lang===getLangCode()) return intentRoute.promise;
-        const q=new URLSearchParams({id:String(item.id),source:href,lang:getLangCode()});
+        const q=new URLSearchParams({id:String(item.id),source:item.productRouteSource||href,lang:getLangCode()});
         const controller=new AbortController();
         const timeout=setTimeout(()=>controller.abort(),2200);
         const promise=fetch('/.netlify/functions/igdc-product-route?'+q,{cache:'no-store',credentials:'same-origin',signal:controller.signal})
@@ -354,6 +354,9 @@
       thumb: pick(src, ['thumb', 'image', 'image_url', 'imageUrl', 'imageOriginalUrl', 'img', 'photo', 'thumbnail', 'thumbnail_url', 'thumbnailUrl', 'cover', 'coverUrl']),
       url: sourceUrl,
       sourceUrl,
+      // Keep navigation/affiliate destination separate from the verified
+      // seller identity used by the server's own-product-page lookup.
+      productRouteSource: pick(src,['externalProductUrl','productPageUrl','productDetailUrl','detailUrl','productUrl','originalProductUrl','url','href']),
       affiliateOutboundUrl: pick(src, ['affiliateOutboundUrl', 'affiliate_outbound_url']),
       externalOutboundUrl: pick(src, ['externalOutboundUrl', 'external_outbound_url']),
       priority,
