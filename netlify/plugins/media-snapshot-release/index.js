@@ -315,12 +315,13 @@ function runSnapshotEngineIsolated(publishRoot,bank,template,releaseId){
   try{
     // Snapshot Engine writes every existing mirror it can see. Requiring the engine
     // from publishRoot therefore made the former "isolated" check capable of touching
-    // the real build output through __dirname/data. Shadow only the engine and its two
+    // the real build output through __dirname/data. Shadow the engine and its three
     // direct local dependencies so every candidate path stays inside this temp stage.
     fs.mkdirSync(shadowLib,{recursive:true});
     fs.copyFileSync(path.join(sourceFunctions,"snapshot-engine.js"),enginePath);
     fs.copyFileSync(path.join(sourceFunctions,"lib","nonpg-revenue-contract.core.v1.js"),path.join(shadowLib,"nonpg-revenue-contract.core.v1.js"));
     fs.copyFileSync(path.join(sourceFunctions,"lib","public-snapshot-sanitizer.v1.js"),path.join(shadowLib,"public-snapshot-sanitizer.v1.js"));
+    fs.copyFileSync(path.join(sourceFunctions,"lib","sample-slot-overlay.v1.js"),path.join(shadowLib,"sample-slot-overlay.v1.js"));
     atomicWrite(path.join(stage,"data","search-bank.snapshot.json"),bank);
     atomicWrite(path.join(stage,"data","media.snapshot.json"),template);
     process.chdir(stage);
