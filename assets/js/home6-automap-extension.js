@@ -18,7 +18,7 @@
   var SNAPSHOT='/data/front.snapshot.json?view=front';
   var HOME6='home_6';
   var RIGHT_KEYS=['home_right_top','home_right_middle','home_right_bottom'];
-  var LIMIT=100;
+  var LIMIT=200;
   var HOME6_BATCH=6;
   var RIGHT_BATCH=4;
   var COMMERCE_VIEWER_SRC='/assets/js/igdc-contained-external-viewer.js?v=20261011-commerce-contained-v2';

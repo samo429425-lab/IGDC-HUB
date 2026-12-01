@@ -302,7 +302,7 @@ function safeTemplateRows(rows, section, capacityInput) {
   }
   return SlotOverlay.overlayList(bases, [], section, capacity);
 }
-function sampleFallbackDocument(template, page, approvedHomeKeys) {
+function sampleFallbackDocument(template, page, approvedSectionKeys) {
   const doc = clone(template || {});
   if (page === "home" || page === "distribution") {
     const holder = doc.pages && doc.pages[page];
@@ -311,27 +311,27 @@ function sampleFallbackDocument(template, page, approvedHomeKeys) {
     // Only policy-approved keys may be reconstructed. The home materializer
     // can leave a short or empty list after filtering; list length is not the
     // configured capacity and must not cause higher canonical slots to vanish.
-    if (page === "home" && Array.isArray(approvedHomeKeys)) {
-      for (const key of approvedHomeKeys) {
+    if (Array.isArray(approvedSectionKeys)) {
+      for (const key of approvedSectionKeys) {
         if (!Object.prototype.hasOwnProperty.call(sections, key)) sections[key] = [];
       }
     }
     for (const key of Object.keys(sections)) {
       const base = SlotOverlay.list(sections[key]);
-      const capacity = page === "home" ? Math.max(100, base.length) : (base.length || 100);
+      const capacity = Array.isArray(approvedSectionKeys) && approvedSectionKeys.includes(key) ? 200 : (page === "home" ? Math.max(100, base.length) : (base.length || 100));
       SlotOverlay.setList(sections, key, safeTemplateRows(base, key, capacity));
     }
   } else if (page === "network" || page === "tour") {
     const section = page === "network" ? "network-right" : "tour";
     const base = array(doc.items).length ? array(doc.items) : array(doc.slots);
-    const rows = safeTemplateRows(base, section, base.length || 100);
+    const rows = safeTemplateRows(base, section, 200);
     doc.items = rows;
     doc.slots = clone(rows);
   } else if (page === "social") {
     const sections = doc.pages && doc.pages.social && doc.pages.social.sections;
     if (!isObject(sections) || !("rightPanel" in sections)) return null;
     const base = SlotOverlay.list(sections.rightPanel);
-    SlotOverlay.setList(sections, "rightPanel", safeTemplateRows(base, "rightPanel", base.length || 100));
+    SlotOverlay.setList(sections, "rightPanel", safeTemplateRows(base, "rightPanel", 200));
   } else {
     return null;
   }
@@ -359,11 +359,11 @@ function captureSampleFallbackTemplates(input) {
   const templates = {};
   const problems = [];
   const policy = IpPolicy.load(root);
-  const homeKeys = policy.ok ? Object.keys(policy.policy.slotStrategies.home || {}) : [];
   for (const [page, route] of Object.entries(ROUTES)) {
     const sourcePath = rootSnapshotPaths(root, route.file).find(exists);
     const source = sourcePath ? safeRead(sourcePath) : null;
-    const template = source ? sampleFallbackDocument(source, page, homeKeys) : null;
+    const approvedKeys = policy.ok ? Object.keys(policy.policy.slotStrategies[page] || {}) : [];
+    const template = source ? sampleFallbackDocument(source, page, approvedKeys) : null;
     if (!template) problems.push("IP_SLOT_SAMPLE_TEMPLATE_INVALID:" + route.file);
     else templates[page] = template;
   }
@@ -611,7 +611,9 @@ function publish(input) {
     : captureSampleFallbackTemplates({ root });
   const templates = Object.assign({}, captured.templates || {});
   // Also normalize caller-supplied templates; never trust a stale home shape.
-  if (templates.home) templates.home = sampleFallbackDocument(templates.home, "home", Object.keys(policy.policy.slotStrategies.home || {}));
+  for (const page of ["home", "distribution"]) {
+    if (templates[page]) templates[page] = sampleFallbackDocument(templates[page], page, Object.keys(policy.policy.slotStrategies[page] || {}));
+  }
   if (!captured.ok) report.errors.push(...(captured.problems || ["IP_SLOT_SAMPLE_TEMPLATE_CAPTURE_FAILED"]));
   for (const page of targetPages) if (!templates[page]) report.errors.push("IP_SLOT_TEMPLATE_MISSING:" + ROUTES[page].file);
   if (report.errors.length) return report;

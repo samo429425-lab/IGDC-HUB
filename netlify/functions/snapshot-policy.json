@@ -47,13 +47,13 @@
   "donation": {},
   "network": {
     "right": {
-      "limit": 100,
+      "limit": 200,
       "reserve": 20
     }
   },
   "tour": {
     "right": {
-      "limit": 100,
+      "limit": 200,
       "reserve": 20
     }
   }

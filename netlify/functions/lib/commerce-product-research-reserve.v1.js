@@ -5,7 +5,7 @@
  * distinct. This module has no DB writes, publication or assignment authority.
  */
 const Ranking=require('./commerce-product-ranking.v1');
-const DEFAULT_FRONT_CATEGORY_SLOTS=100;
+const DEFAULT_FRONT_CATEGORY_SLOTS=200;
 const TOUR_FRONT_CATEGORY_SLOTS=200;
 const RESERVE_MULTIPLIER=2;
 const CATEGORIES=new Set(Ranking.CATEGORY_KEYS);

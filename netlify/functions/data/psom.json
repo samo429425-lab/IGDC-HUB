@@ -4027,6 +4027,7 @@
           "requiresVerifiedDirectProductUrl": true
         }
       }
-    }
+    },
+    "frontSlotCapacity": 200
   }
 }

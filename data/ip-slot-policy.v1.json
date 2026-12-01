@@ -72,6 +72,18 @@
           "home-ranked-consumer-hot-product"
         ]
       },
+      "home_7": {
+        "strategyId": "home-footwear-outdoor",
+        "role": "footwear_outdoor_retail",
+        "allowedProductClasses": [
+          "physical_product",
+          "verified_marketplace_offer",
+          "producer_cooperative_offer"
+        ],
+        "requiredSlotProfiles": [
+          "home-footwear-outdoor"
+        ]
+      },
       "home_3": {
         "strategyId": "home-ranked-consumer-hot-product",
         "role": "ranked_consumer_hot_product",
@@ -108,6 +120,18 @@
           "home-ranked-consumer-hot-product"
         ]
       },
+      "home_6": {
+        "strategyId": "home-6-misc-daily-essentials",
+        "role": "misc_daily_household_essentials",
+        "allowedProductClasses": [
+          "physical_product",
+          "verified_marketplace_offer",
+          "producer_cooperative_offer"
+        ],
+        "requiredSlotProfiles": [
+          "home-6-misc-daily-essentials"
+        ]
+      },
       "home_right_top": {
         "strategyId": "home-right-top-knowledge-health-life",
         "role": "knowledge_health_daily_life",
@@ -141,30 +165,6 @@
         ],
         "requiredSlotProfiles": [
           "home-right-bottom-living-books-other"
-        ]
-      },
-      "home_6": {
-        "strategyId": "home-6-misc-daily-essentials",
-        "role": "misc_daily_household_essentials",
-        "allowedProductClasses": [
-          "physical_product",
-          "verified_marketplace_offer",
-          "producer_cooperative_offer"
-        ],
-        "requiredSlotProfiles": [
-          "home-6-misc-daily-essentials"
-        ]
-      },
-      "home_7": {
-        "strategyId": "home-footwear-outdoor",
-        "role": "footwear_outdoor_retail",
-        "allowedProductClasses": [
-          "physical_product",
-          "verified_marketplace_offer",
-          "producer_cooperative_offer"
-        ],
-        "requiredSlotProfiles": [
-          "home-footwear-outdoor"
         ]
       }
     },
@@ -206,18 +206,6 @@
           "distribution-sponsor"
         ]
       },
-      "distribution-new": {
-        "strategyId": "distribution-new",
-        "role": "small_appliance_electronics_category_section",
-        "allowedProductClasses": [
-          "physical_product",
-          "verified_marketplace_offer",
-          "producer_cooperative_offer"
-        ],
-        "requiredSlotProfiles": [
-          "distribution-new"
-        ]
-      },
       "distribution-special": {
         "strategyId": "distribution-special",
         "role": "apparel_fashion_category_section",
@@ -228,6 +216,30 @@
         ],
         "requiredSlotProfiles": [
           "distribution-special"
+        ]
+      },
+      "distribution-footwear": {
+        "strategyId": "distribution-footwear",
+        "role": "footwear_outdoor_retail",
+        "allowedProductClasses": [
+          "physical_product",
+          "verified_marketplace_offer",
+          "producer_cooperative_offer"
+        ],
+        "requiredSlotProfiles": [
+          "distribution-footwear"
+        ]
+      },
+      "distribution-new": {
+        "strategyId": "distribution-new",
+        "role": "small_appliance_electronics_category_section",
+        "allowedProductClasses": [
+          "physical_product",
+          "verified_marketplace_offer",
+          "producer_cooperative_offer"
+        ],
+        "requiredSlotProfiles": [
+          "distribution-new"
         ]
       },
       "distribution-others": {
@@ -264,18 +276,6 @@
         ],
         "requiredSlotProfiles": [
           "distribution-right-curated"
-        ]
-      },
-      "distribution-footwear": {
-        "strategyId": "distribution-footwear",
-        "role": "footwear_outdoor_retail",
-        "allowedProductClasses": [
-          "physical_product",
-          "verified_marketplace_offer",
-          "producer_cooperative_offer"
-        ],
-        "requiredSlotProfiles": [
-          "distribution-footwear"
         ]
       }
     },

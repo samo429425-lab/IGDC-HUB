@@ -57,7 +57,7 @@ function normalize(row){
 function publicationDestination(row){const c=o(row&&row.candidate);return https(f(c.productUrl,c.externalProductUrl,c.officialProductUrl,c.productPageUrl,c.detailUrl,c.url,c.href,c.link))}
 function publicationKey(row){const r=o(row&&row.publicationRequest),as=o(row&&row.assignment);const page=f(r.page,as.page),section=f(r.section,as.section),country=f(r.country,as.country).toUpperCase(),region=f(r.region,as.region,"NATIONWIDE").toUpperCase()||"NATIONWIDE",url=publicationDestination(row);return [page,section,country,region,url].join("|")}
 function sectionScopeKey(row){const r=o(row&&row.publicationRequest),as=o(row&&row.assignment);return [f(r.page,as.page),f(r.section,as.section),f(r.country,as.country).toUpperCase(),f(r.region,as.region,"NATIONWIDE").toUpperCase()||"NATIONWIDE"].join("|")}
-function sectionCapacity(row){const r=o(row&&row.publicationRequest),as=o(row&&row.assignment),page=f(r.page,as.page),section=f(r.section,as.section);return page==="tour"&&section==="tour"?200:100}
+function sectionCapacity(row){const r=o(row&&row.publicationRequest),as=o(row&&row.assignment),page=f(r.page,as.page),section=f(r.section,as.section);return 200}
 function publicationRank(row){
  const c=o(row&&row.candidate),as=o(row&&row.assignment),rec=o(c.administratorFrontMatchRecord),src=o(c.source),title=t(c.title||c.name),supplier=t(rec.supplierName||c.supplierName||src.name),priority=Number(as.priority),updated=Date.parse(f(as.updatedAt,o(row&&row.publicationRequest).requestedAt))||0;
  const pinned=l(as.state)==="pinned"?1:0,titleQuality=title&&!ProductRanking.isGenericProductName(title)?1:0,supplierQuality=supplier&&!/^(aside menu|menu|home|product|products|item|detail|details|상품|상품 상세|목록|대표이미지|대표 이미지)$/i.test(supplier)?1:0;

@@ -10,7 +10,7 @@ const fail=(message,statusCode=503)=>Object.assign(Error(message),{statusCode});
 const PAGES=['home','distribution','network','social','tour'];
 const TABLE='igdc_front_source_releases_v1';
 const MARKET='KR'; // Existing product price/tax engine is verified for KRW only.
-const SCAN_LIMIT=200, DISPLAY_LIMIT=100;
+const SCAN_LIMIT=200, DISPLAY_LIMIT=200;
 const capacity=section=>section==='tour|tour'?{scan:400,display:200}:{scan:SCAN_LIMIT,display:DISPLAY_LIMIT};
 const keys=Policy.keys;
 const byPage=page=>keys.filter(k=>k.startsWith(page+'|'));

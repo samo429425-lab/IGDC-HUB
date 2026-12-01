@@ -52,12 +52,12 @@
     "label": "스킨케어 / 화장품 / 바디케어"
   },
   {
-    "id": "distribution|distribution-footwear",
-    "label": "유통 · 신발·아웃도어"
-  },
-  {
     "id": "distribution|distribution-special",
     "label": "유통 · 의류·패션"
+  },
+  {
+    "id": "distribution|distribution-footwear",
+    "label": "유통 · 신발·아웃도어"
   },
   {
     "id": "distribution|distribution-new",

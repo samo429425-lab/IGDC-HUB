@@ -23,9 +23,9 @@
   const KEYS_RIGHT = ['home_right_top', 'home_right_middle', 'home_right_bottom'];
   const ALL_KEYS = KEYS_MAIN.concat(KEYS_RIGHT);
 
-  const MAIN_LIMIT = 100;
+  const MAIN_LIMIT = 200;
   const MAIN_BATCH = 6;
-  const RIGHT_LIMIT = 100;
+  const RIGHT_LIMIT = 200;
   const RIGHT_BATCH = 4;
   const FIRST_VIEW_EAGER = 5;
 
@@ -248,13 +248,12 @@
   }
 
   function resolveSlotHref(item) {
-    if (!item) return '';
+    if (!item || item.__igdcFallbackSlot) return '';
     // Administrator-approved exact seller/product detail route is authoritative.
     // Do not detour a valid front card through /content.html when the published
     // snapshot already carries the same product URL that works in Admin.
     const outbound = item && (item.externalProductUrl || item.officialProductUrl || item.productUrl || item.productPageUrl || item.detailUrl || item.checkoutUrl || item.purchaseUrl || item.orderUrl || item.productLink || item.displayUrl || item.sourceUrl || item.targetUrl || item.url || item.href || item.link || item.affiliateOutboundUrl || item.externalOutboundUrl || item.outboundUrl || '');
     if (outbound && !isBadUrl(outbound) && !isExampleUrl(outbound)) return outbound;
-    if (item.__igdcFallbackSlot && item.__igdcRight && item.id) return contentHref(item.id);
     // Internal IGDC detail remains a fallback only when a real published id exists.
     if (item.id && item.__igdcExplicitId !== false) return contentHref(item.id);
     return '';
@@ -343,7 +342,7 @@
     const explicitId = pick(src, ['id', 'contentId', 'productId', 'itemId', 'sku', 'code', 'pid', 'candidateId', 'candidate_id']) || pick(fb, ['id', 'contentId', 'productId', 'itemId', 'sku', 'code', 'pid', 'candidateId', 'candidate_id']);
     const id = makeStableContentId(src, fb, page, section, sourceUrl, priority, order);
     const rightSlot = String(section || '').indexOf('home_right_') === 0;
-    const fallbackSlot = src.__igdcFallbackSlot === true || src.placeholder === true || src.isPlaceholder === true || src.replaceableSlot === true || (!explicitId && (isBadUrl(sourceUrl) || isExampleUrl(sourceUrl)));
+    const fallbackSlot = src.__igdcFallbackSlot === true || src.placeholder === true || src.isPlaceholder === true || src.sample === true || src.isSample === true || src.type === "sample" || src.type === "placeholder" || src.replaceableSlot === true || (!explicitId && (isBadUrl(sourceUrl) || isExampleUrl(sourceUrl)));
 
     return {
       id,
@@ -516,6 +515,7 @@
     applyAnchorDestination(a, item);
     if (item && item.__igdcFallbackSlot) {
       a.setAttribute('data-igdc-slot-placeholder', '1');
+      a.setAttribute('data-igdc-sample', '1');
       a.setAttribute('aria-hidden', 'true');
     }
 
@@ -606,6 +606,7 @@
     applyAnchorDestination(a, item);
     if (item && item.__igdcFallbackSlot) {
       a.setAttribute('data-igdc-slot-placeholder', '1');
+      a.setAttribute('data-igdc-sample', '1');
       a.removeAttribute('aria-hidden');
       a.setAttribute('aria-label', item.title || '준비 중');
     }

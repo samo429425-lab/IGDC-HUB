@@ -394,7 +394,7 @@ function initialDistributionView(bytes, limit, view = "initial", verifiedDoc = n
     const doc = verifiedDoc || JSON.parse(new TextDecoder().decode(bytes));
     const sections = doc && doc.pages && doc.pages.distribution && doc.pages.distribution.sections;
     if (!sections || typeof sections !== "object") return null;
-    const max = Math.max(1, Math.min(100, Number(limit) || 20));
+    const max = Math.max(1, Math.min(200, Number(limit) || 20));
     const nextSections = {};
     for (const [key, value] of Object.entries(sections)) {
       if (Array.isArray(value)) nextSections[key] = value.slice(0, max).map(initialDistributionCard);
@@ -459,12 +459,12 @@ function frontPageView(bytes, page, verifiedDoc = null) {
       if (!sections || typeof sections !== "object") return null;
       const nextSections = {};
       for (const [key,value] of Object.entries(sections)) {
-        if (Array.isArray(value)) nextSections[key] = value.slice(0,100).map(projectedFrontCard);
-        else if (value && typeof value === "object" && Array.isArray(value.slots)) nextSections[key] = Object.assign({}, value, {slots:value.slots.slice(0,100).map(projectedFrontCard)});
+        if (Array.isArray(value)) nextSections[key] = value.slice(0,200).map(projectedFrontCard);
+        else if (value && typeof value === "object" && Array.isArray(value.slots)) nextSections[key] = Object.assign({}, value, {slots:value.slots.slice(0,200).map(projectedFrontCard)});
       }
       out = { pages:{home:{sections:nextSections}}, meta:Object.assign({},doc.meta||{},{deliveryView:"front",deliveryProjection:"home-front-minimal-v1"}) };
     } else if (page === "network" || page === "tour") {
-      const limit = page === "tour" && doc?.meta?.centerSourceSections?.includes("tour|tour") ? 200 : 140;
+      const limit = 200;
       const items = Array.isArray(doc && doc.items) ? doc.items.slice(0,limit).map(projectedFrontCard) : [];
       const slots = Array.isArray(doc && doc.slots) ? doc.slots.slice(0,limit).map(projectedFrontCard) : [];
       if (!items.length && !slots.length) return null;
@@ -498,8 +498,8 @@ function socialRightPanelView(bytes, verifiedDoc = null) {
       return out;
     };
     const rightPanel = Array.isArray(raw)
-      ? list.slice(0, 100).map(project)
-      : Object.assign({}, raw, { slots: list.slice(0, 100).map(project) });
+      ? list.slice(0, 200).map(project)
+      : Object.assign({}, raw, { slots: list.slice(0, 200).map(project) });
     const out = {
       pages: { social: { sections: { rightPanel } } },
       meta: Object.assign({}, doc.meta || {}, { deliveryView: "right-panel", deliveryProjection: "social-right-panel-minimal-v1" })
@@ -589,7 +589,7 @@ export default async function canonicalIpSlotSnapshotRouter(request, context) {
   const wantsSocialRightPanel = page === "social" && requestedView === "right-panel";
   const wantsFrontProjection = ["home","network","tour"].includes(page) && requestedView === "front";
   const projectionType = wantsInitialDistribution ? "initial-20-v1"
-    : wantsDistributionCards ? "cards-100-v1"
+    : wantsDistributionCards ? "cards-200-v2"
     : wantsSocialRightPanel ? "social-right-v1"
     : wantsFrontProjection ? "front-"+page+"-v1" : "";
   if (projectionType) {
@@ -598,7 +598,7 @@ export default async function canonicalIpSlotSnapshotRouter(request, context) {
     let compact = existing;
     if (!compact) {
       if (wantsInitialDistribution) compact = initialDistributionView(sourceBytes, 20, "initial", responseDoc);
-      else if (wantsDistributionCards) compact = initialDistributionView(sourceBytes, 100, "cards", responseDoc);
+      else if (wantsDistributionCards) compact = initialDistributionView(sourceBytes, 200, "cards", responseDoc);
       else if (wantsSocialRightPanel) compact = socialRightPanelView(sourceBytes, responseDoc);
       else compact = frontPageView(sourceBytes, page, responseDoc);
       if (compact && !center) putProjection(projectionKey, compact);

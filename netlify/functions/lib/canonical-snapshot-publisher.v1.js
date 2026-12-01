@@ -734,7 +734,7 @@ function sectionLocalCommerceGroup(group) {
 }
 function sectionSlotCapacity(policy, page, section) {
   const base = Math.max(1, Number(policy && policy.slotCapacityDefault) || 100);
-  return page === "tour" && section === "tour" ? Math.max(base, 200) : base;
+  return productBearingRoute(page, section) ? 200 : base;
 }
 function assignSlots(candidates, ledger, policy) {
   const rejected = [], assigned = [], groups = new Map();

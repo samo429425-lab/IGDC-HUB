@@ -12,7 +12,7 @@
 
   const SNAPSHOT_URL = '/data/networkhub-snapshot.json?view=front'; // Same country-scoped verified product list, compact front projection.
   const FEED_URL = ''; // IP-scoped network market slots never fall back to a generic feed.
-  const LIMIT = 100;
+  const LIMIT = 200;
   const RENDER_BATCH = 12;
 
   const MOBILE_ID = 'nh-mobile-rail-list';
@@ -201,6 +201,7 @@
   }
   function contentHref(id){ return id ? ('/content.html?id=' + encodeURIComponent(id)) : ''; }
   function resolveItemHref(item){
+    if(item && item.sample) return "";
     // Front must use the same exact product/detail route that Admin verified.
     // An IGDC content id may be stale/missing from a public snapshot, so it is
     // only a fallback when no usable seller/detail route survived publication.
@@ -320,6 +321,7 @@
       if (!thumb || !title) continue;
       out.push({
         id: pickId(it),
+        sample: it.sample===true || it.placeholder===true || it.isSample===true || it.type==="placeholder" || it.type==="sample",
         title,
         thumb,
         link: pickLink(it),
