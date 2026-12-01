@@ -4426,6 +4426,11 @@
     }
     var explanation=unmatch?label+'의 기존 프론트 매칭 해제를 요청합니다.':label+'을 현재 전체 상품 후보·배치 관리 목록의 상태로 치환합니다. 선택 범위의 기존 프론트 공개 원장은 현재 관리자 배치 목록과 비교해 오래된 항목을 공개 해제하고, 현재 배치된 상품만 공개 대상으로 다시 확정합니다. 관리자 후보·배치 원장 자체는 절대 수정하지 않으며 빈 슬롯은 기존 샘플 fallback 정책을 유지합니다.';
     if(unmatch&&!window.confirm(explanation+'\n\n현재 공개 중인 상품의 매칭을 해제하시겠습니까?'))return;
+    // A new market review is distinct from merely pressing Front Match.
+    var marketEvidenceReconfirmed=false;
+    if(!unmatch&&targetIds.length&&(sectionMode||candidateMode||candidatesMode)){
+      marketEvidenceReconfirmed=window.confirm(label+' · 기존 판매국 증빙 재확인 (선택 사항)\n\n선택 상품 '+targetIds.length+'건의 실제 상품 주소, 판매처, 해당 국가·지역 배송, 반품·환불 및 고객지원 정보를 직접 재확인하셨습니까?\n\n확인: 재확인 완료한 상품에만 관리자 확인 기록을 남깁니다.\n취소: 날짜 갱신 없이 기존 프론트 매칭만 진행합니다.\n\n아직 확인하지 않았다면 취소를 선택하세요. 신규 해외 판매처의 독립 검증은 이 확인으로 대체하지 않습니다.');
+    }
     productFrontSyncActive=true;
     var state=$('productFrontSyncState'),batchSize=8,maxConcurrent=2,requestTimeout=75000,aggregate={requested:0,queued:0,persisted:0,pendingBuild:0,blocked:0,revalidated:0,remoteChecked:0,freshReused:0,invalid:0,inconclusive:0,withdrawn:0,changedSection:0,items:[],persistedCandidateIds:[],changedCandidateIds:[],preparation:{requested:0,prepared:0,blocked:0},batchErrors:[]},publishPersistedMap={},changedMap={},completed=0,managementCommit={changedCount:0,changedCandidateIds:[],movedCandidateIds:[],releasedCandidateIds:[]};
     if(state){state.className='front-sync-state running';state.textContent=label+' '+(unmatch?'매칭 해제':'프론트 실상품 매칭')+' · '+(verifiedEmptyReplacement?'빈 섹션의 공개 Snapshot을 재구성합니다.':targetIds.length+'건을 처리합니다. 최근 정상 검증은 재사용하고 필요한 상품만 다시 확인합니다.');}
@@ -4441,7 +4446,7 @@
       async function requestFrontBatch(batch){
         var lastError=null;
         for(var attempt=0;attempt<2;attempt++){
-          try{var boardItems=batch.map(function(id){return authoritativeBoardById[id]||null;}).filter(Boolean);return await api(CONTROL,action,'POST',{}, {countryCode:frontMatchCountry,subdivisionCode:frontMatchRegion,mode:'candidates',candidateIds:batch,ledgerMode:'candidate',confirmation:confirmation,deferRelease:true,scopeRefresh:false,compactResponse:true,reuseFreshValidation:true,freshValidationMinutes:720,authoritativeBoardSnapshot:true,authoritativeBoardItems:boardItems},requestTimeout);}
+          try{var boardItems=batch.map(function(id){return authoritativeBoardById[id]||null;}).filter(Boolean);return await api(CONTROL,action,'POST',{}, {countryCode:frontMatchCountry,subdivisionCode:frontMatchRegion,mode:'candidates',candidateIds:batch,ledgerMode:'candidate',confirmation:confirmation,deferRelease:true,scopeRefresh:false,compactResponse:true,reuseFreshValidation:true,freshValidationMinutes:720,authoritativeBoardSnapshot:true,authoritativeBoardItems:boardItems,marketEvidenceReconfirmation:marketEvidenceReconfirmed?"EXISTING_MARKET_REVIEW_CONFIRMED_V1":null},requestTimeout);}
           catch(error){lastError=error;if(!isGatewayDelay(error)||attempt>0)throw error;if(state){state.className='front-sync-state running';state.textContent=label+' · 일시적인 게이트웨이 지연을 감지했습니다. 저장 원장을 버리지 않고 같은 묶음을 1회 재확인합니다.';}await new Promise(function(resolve){setTimeout(resolve,1200);});}
         }
         throw lastError||new Error('front_batch_failed');

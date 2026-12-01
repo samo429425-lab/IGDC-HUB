@@ -58,7 +58,10 @@ function assignmentFrontEnvelope(assignmentInput){
   if(!title||genericProductTitle(title)||!productUrl||/\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)(?:$|[?#])/i.test(productUrl)||!imageUrl) return null;
   const expected=sha256([candidateId,title,productUrl,imageUrl,text(envelope.supplierName),safeUrl(envelope.supplierUrl),String(envelope.price==null?"":envelope.price),text(envelope.priceCurrency),String(envelope.availability==null?"":envelope.availability),page,section,country,region].join("|"));
   if(text(envelope.digest)&&text(envelope.digest)!==expected) return null;
-  return Object.assign({},envelope,{candidateId,title,productUrl,imageUrl,supplierName:text(envelope.supplierName),supplierUrl:safeUrl(envelope.supplierUrl),price:envelope.price==null?null:envelope.price,priceCurrency:text(envelope.priceCurrency),availability:envelope.availability==null?null:envelope.availability,page,section,sectionKey:section,country,region,digest:expected});
+  const confirmation=plain(envelope.marketEvidenceReconfirmation),supplierUrl=safeUrl(envelope.supplierUrl),confirmationTime=Date.parse(confirmation.confirmedAt),requestTime=Date.parse(envelope.requestedAt);
+  const binding=sha256([candidateId,page,section,country,region,productUrl,supplierUrl,confirmation.confirmedAt,confirmation.confirmedBy].join("|"));
+  const validConfirmation=confirmation.schema==="igdc-existing-market-admin-review.v1"&&text(confirmation.confirmedBy)&&confirmation.productUrl===productUrl&&confirmation.supplierUrl===supplierUrl&&confirmation.country===country&&confirmation.region===region&&confirmation.binding===binding&&Number.isFinite(confirmationTime)&&Number.isFinite(requestTime)&&confirmationTime<=requestTime&&confirmationTime<=Date.now()+300000;
+  return Object.assign({},envelope,{candidateId,title,productUrl,imageUrl,supplierName:text(envelope.supplierName),supplierUrl,price:envelope.price==null?null:envelope.price,priceCurrency:text(envelope.priceCurrency),availability:envelope.availability==null?null:envelope.availability,page,section,sectionKey:section,country,region,digest:expected,marketEvidenceReconfirmation:validConfirmation?confirmation:null});
 }
 function requiredEnvPresent(){ return !!(text(process.env.GSLOT_SUPABASE_URL) && text(process.env.GSLOT_SUPABASE_SECRET_KEY||process.env.GSLOT_SUPABASE_SERVICE_ROLE_KEY||process.env.GSLOT_SUPABASE_SERVICE_KEY)); }
 function allowedCandidateStatus(v){ return ["revenue_ready","approval_pending","enrollable"].includes(lower(v)); }
@@ -481,6 +484,24 @@ function marketRecord(candidate, availability, evidenceRows, options){
     evidence:unique([legalBasis,deliveryEvidence].concat(verifiedEvidence))
   };
 }
+// Existing external referral: a genuine, explicitly confirmed administrator review
+// is new evidence of market responsibility, not a rewrite of the historical check.
+// Keep prior timestamp/source for audit and never waive the canonical 30-day gate.
+function applyExistingMarketAdminReview(record,candidate,availability,assignment,envelope,options){
+  const review=plain(envelope&&envelope.marketEvidenceReconfirmation),payload=sourcePayload(candidate),supplier=supplierIdentity(candidate,payload),opts=plain(options);
+  if(!opts.administratorExternalSeller||!opts.trafficOnly||review.schema!=="igdc-existing-market-admin-review.v1"||!text(review.confirmedBy)||!text(review.binding)||!approvedAvailability(availability&&availability.availability_state)||!availabilityMatchesAssignment(availability,assignment))return record;
+  // Synthetic fallback is not existing market evidence; no new foreign gate bypass.
+  if(!opts.existingAvailability||needsNewForeignSafety(candidate,record.country)||plain(payload.foreignSupplierSafety).required===true)return record;
+  const prior=Date.parse(record.verifiedAt),reviewAt=Date.parse(review.confirmedAt),nowMs=Date.now();
+  if(!Number.isFinite(prior)||Date.parse(availability.updated_at)!==prior||!Number.isFinite(reviewAt)||prior>=nowMs-30*86400000||reviewAt<=prior||reviewAt>nowMs+300000||reviewAt<nowMs-30*86400000)return record;
+  if(record.active!==true||!record.shipping?.verified||!record.returns?.verified||!record.support?.verified||!record.sellerResponsibility?.verified||!record.sellerResponsibility.legalEntity)return record;
+  if(safeUrl(exactProductDestination(candidate,payload))!==safeUrl(envelope.productUrl))return record;
+  function host(url){try{return new URL(url).hostname.toLowerCase().replace(/^www\./,"");}catch(_e){return "";}}
+  const sellerHost=host(supplier.url),productHost=host(envelope.productUrl),selectedHost=host(envelope.supplierUrl),supportHost=host(record.sellerResponsibility.supportUrl);
+  if(!sellerHost||sellerHost!==productHost||sellerHost!==selectedHost||sellerHost!==supportHost)return record;
+  if(!record.shipping.evidenceUrl&&!array(record.shipping.evidence).length||!record.returns.evidenceUrl&&!array(record.returns.evidence).length||!record.support.evidenceUrl&&!array(record.support.evidence).length)return record;
+  return Object.assign({},record,{verifiedAt:review.confirmedAt,source:Object.assign({},plain(record.source),{verificationMethod:"explicit_administrator_market_reconfirmation",independentRemoteVerification:false,originalMarketVerifiedAt:record.verifiedAt,reviewBinding:review.binding}),evidence:unique(array(record.evidence).concat(["Administrator explicitly reconfirmed existing product, sale scope, delivery, return/refund and support obligations; external seller remains responsible."]))});
+}
 function unique(values){ return Array.from(new Set((values||[]).map(text).filter(Boolean))); }
 function runtimeTravelOperatorEvidence(candidate,payload,assignment){
   payload=plain(payload); assignment=plain(assignment);
@@ -527,7 +548,7 @@ function compactPayload(candidate, assignment, availabilityRows, revenueRows, ev
   // only the durable first-insert marker differentiates them safely.
   const assignmentCountry=MarketSaleScope.normalizeCountry(assignmentInfo.country_code);
   const newForeignSafety=needsNewForeignSafety(candidate,assignmentCountry) && !existingPublished;
-  const markets=(availabilityRows||[]).map(row=>marketRecord(candidate,row,evidenceRows,{administratorExternalSeller:adminExternalSeller,existingPublished}));
+  const markets=(availabilityRows||[]).map(row=>applyExistingMarketAdminReview(marketRecord(candidate,row,evidenceRows,{administratorExternalSeller:adminExternalSeller,existingPublished}),candidate,row,assignmentInfo,frontEnvelope,{administratorExternalSeller:adminExternalSeller,trafficOnly,existingAvailability:plain(options).existingAvailability===true}));
   const pageMap={home:"home",distribution:"distribution",network:"network",tour:"tour",social:"social"};
   const page=pageMap[first(frontEnvelope&&frontEnvelope.page,assignmentInfo.hub_key)]||text(payload.page);
   // The selected Global Slot assignment is the authoritative publication
@@ -733,8 +754,8 @@ async function syncApprovedCandidates(input){
     ]);
     const assignmentByCandidate=new Map();
     array(assignments).forEach(row=>{ const publicationRequested=administratorPublicationState(row&&row.publication_status); if(!allowedAssignmentState(row.state)&&!publicationRequested)return; if(!assignmentByCandidate.has(row.candidate_id))assignmentByCandidate.set(row.candidate_id,[]); assignmentByCandidate.get(row.candidate_id).push(row); });
-    const avBy=new Map(), rBy=new Map(), eBy=new Map();
-    array(availability).forEach(row=>{ if(!approvedAvailability(row.availability_state)) return; if(!avBy.has(row.candidate_id)) avBy.set(row.candidate_id,[]); avBy.get(row.candidate_id).push(row); });
+    const avBy=new Map(), negativeMarketBy=new Map(), rBy=new Map(), eBy=new Map();
+    array(availability).forEach(row=>{ if(!approvedAvailability(row.availability_state)){if(!negativeMarketBy.has(row.candidate_id))negativeMarketBy.set(row.candidate_id,[]);negativeMarketBy.get(row.candidate_id).push(row);return;} if(!avBy.has(row.candidate_id)) avBy.set(row.candidate_id,[]); avBy.get(row.candidate_id).push(row); });
     array(revenue).forEach(row=>{ if(!rBy.has(row.candidate_id)) rBy.set(row.candidate_id,[]); rBy.get(row.candidate_id).push(row); });
     array(evidence).forEach(row=>{ if(!eBy.has(row.candidate_id)) eBy.set(row.candidate_id,[]); eBy.get(row.candidate_id).push(row); });
     const withdrawalRows=[];
@@ -786,6 +807,7 @@ async function syncApprovedCandidates(input){
       // product before SearchBank/Snapshot generation.
       const publicationMarker=publicationMarkerFromAssignment(candidate,assignment) || marker;
       let avail=(avBy.get(candidate.id)||[]).filter((row)=>availabilityMatchesAssignment(row,assignment));
+      const existingAvailability=avail.length>0&&!(negativeMarketBy.get(candidate.id)||[]).some(row=>availabilityMatchesAssignment(Object.assign({},row,{availability_state:"active"}),assignment));
       if(!avail.length&&publicationMarker&&publicationRequested) avail=syntheticAvailabilityFromMarker(candidate,publicationMarker);
       if(!avail.length){if(publicationRequested)noteProjectionFailure(candidate.id,assignment,"assignment_market_availability_missing");continue;}
       const candidateRevenue=rBy.get(candidate.id)||[];
@@ -804,7 +826,7 @@ async function syncApprovedCandidates(input){
       // project that exact approved record instead of re-running the discovery
       // classifier and silently shrinking the Tour front.
       if(lower(assignment.hub_key)==="tour"&&!publicationRequested&&!tourSameCardPresentation(candidate,sourcePayload(candidate),assignment)) continue;
-      const compact=compactPayload(candidate,assignment,avail,publicationRevenue,verifiedEvidence,ipPolicy,{administratorExternalSeller:explicitAdminReferral});
+      const compact=compactPayload(candidate,assignment,avail,publicationRevenue,verifiedEvidence,ipPolicy,{administratorExternalSeller:explicitAdminReferral,existingAvailability});
       const row=publicationRevenue.find(entry=>approvedRevenue(entry.status))||publicationRevenue[0]||{};
       const type=lower(row.revenue_type)||"external_referral";
       const contract=plain(compact.brokerageContract);
@@ -874,4 +896,4 @@ async function syncApprovedCandidates(input){
   }
 }
 
-module.exports={VERSION,QUEUE_FILE,PRODUCT_RESEARCH_SOURCE_REF,CANDIDATE_REVIEW_SOURCE_REF,syncApprovedCandidates,approvedAvailability,verifiedEvidenceRow,publicationMarkerFromAssignment,assignmentFrontEnvelope,selectAllRows};
+module.exports={VERSION,QUEUE_FILE,PRODUCT_RESEARCH_SOURCE_REF,CANDIDATE_REVIEW_SOURCE_REF,syncApprovedCandidates,approvedAvailability,verifiedEvidenceRow,publicationMarkerFromAssignment,assignmentFrontEnvelope,selectAllRows,applyExistingMarketAdminReview};

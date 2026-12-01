@@ -7001,6 +7001,12 @@ function frontAuthorityEnvelopeNote(candidateId,targetInput,scopeInput,splitInpu
     requestedAt:text(stamp)||iso(),requestedBy:text(actor)||"administrator"
   };
   envelope.digest=sha256([envelope.candidateId,envelope.title,envelope.productUrl,envelope.imageUrl,envelope.supplierName,envelope.supplierUrl,String(envelope.price==null?"":envelope.price),envelope.priceCurrency,String(envelope.availability==null?"":envelope.availability),envelope.page,envelope.sectionKey,envelope.country,envelope.region].join("|"));
+  // Separate administrator-attested review, never a remote/independent verification.
+  // An ordinary rematch cannot advance the review timestamp.
+  const review=plain(target.marketEvidenceReconfirmation);
+  if(review.schema==="igdc-existing-market-admin-review.v1"&&text(review.confirmedAt)&&text(review.confirmedBy)&&review.productUrl===envelope.productUrl&&review.supplierUrl===envelope.supplierUrl&&review.country===envelope.country&&review.region===envelope.region){
+    envelope.marketEvidenceReconfirmation=Object.assign({},review,{binding:sha256([envelope.candidateId,envelope.page,envelope.sectionKey,envelope.country,envelope.region,envelope.productUrl,envelope.supplierUrl,review.confirmedAt,review.confirmedBy].join("|"))});
+  }
   return FRONT_AUTHORITY_NOTE_PREFIX+Buffer.from(JSON.stringify(envelope),"utf8").toString("base64").replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
 }
 function frontSyncAuthoritativeBoardMap(input) {
@@ -7171,6 +7177,17 @@ async function prepareAuthoritativeAdminFrontTargets(actorId,input,targetsInput)
     const split=splitProductSectionKey(sectionKey),rows=array(assignmentByCandidate.get(candidateId));
     const existing=rows.find(row=>text(row&&row.hub_key)===split.page&&text(row&&row.slot_key)===split.sectionKey&&normalizeCountry(row&&row.country_code)===scope.country&&frontSyncExpectedRegion(row,scope.country)===scope.region);
     const assignmentId=text(existing&&existing.id)||frontSyncAssignmentId(candidateId,scope,sectionKey);
+    // Only the authenticated explicit review command may create a new review.
+    // Bind to a real current candidate card and seller, not a caller-supplied URL alone.
+    const adminCard=ProductPipeline.administratorProductRecord(candidate),actualUrl=safeUrl(adminCard&&adminCard.productUrl),actualSeller=safeUrl(adminCard&&adminCard.supplierUrl),selectedSeller=authoritativeRuntimeSupplierUrl(target,productUrl,target.administratorSupplierUrl);
+    const reviewRequested=input&&input.marketEvidenceReconfirmation==="EXISTING_MARKET_REVIEW_CONFIRMED_V1"&&text(actorId)&&text(input.confirmation)==="SITE_PUBLISH";
+    if(reviewRequested&&actualUrl===productUrl&&actualSeller&&selectedSeller&&runtimeSameSellerSite(actualSeller,selectedSeller)&&runtimeSameSellerSite(actualSeller,productUrl)){
+      target.marketEvidenceReconfirmation={schema:"igdc-existing-market-admin-review.v1",confirmedAt:now,confirmedBy:actor,productUrl,supplierUrl:selectedSeller,country:scope.country,region:scope.region};
+    }else if(existing){
+      // Preserve an earlier actual confirmation on ordinary same-card rematches.
+      const prior=require("./commerce-candidate-registry-sync.baseline-1229.v1").assignmentFrontEnvelope(existing),review=plain(prior&&prior.marketEvidenceReconfirmation);
+      if(prior&&review.schema==="igdc-existing-market-admin-review.v1"&&actualUrl===productUrl&&actualSeller&&runtimeSameSellerSite(actualSeller,selectedSeller)&&prior.productUrl===productUrl&&prior.supplierUrl===selectedSeller)target.marketEvidenceReconfirmation=review;
+    }
     for(const old of rows){const oldId=text(old&&old.id),sameScope=normalizeCountry(old&&old.country_code)===scope.country&&frontSyncExpectedRegion(old,scope.country)===scope.region,samePlacement=text(old&&old.hub_key)===split.page&&text(old&&old.slot_key)===split.sectionKey;if(oldId&&sameScope&&!samePlacement&&candidateRuntimePublishedStatus(old&&old.publication_status))staleIds.push(oldId);}
     upserts.push({id:assignmentId,candidate_id:candidateId,hub_key:split.page,country_code:scope.country,region_code:scope.region||"NATIONWIDE",slot_key:split.sectionKey,priority:Math.max(0,Number(target.priority!=null?target.priority:(existing&&existing.priority)||0)),state:existing&&lower(existing.state)==="pinned"?"pinned":"approved",publication_status:"publish_requested",manual_pinned:existing&&existing.manual_pinned===true,decision_note:frontAuthorityEnvelopeNote(candidateId,target,scope,split,actor,now),created_at:text(existing&&existing.created_at)||now,updated_at:now,updated_by:actor});
     preparedCandidateIds.push(candidateId);items.push({candidateId,status:"publish_requested",queued:false,persisted:true,pendingBuild:true,reason:"administrator_board_assignment_prepared",assignmentId,sectionKey,title,productUrl,imageUrl});
