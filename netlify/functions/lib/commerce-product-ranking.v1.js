@@ -38,7 +38,7 @@ const FRONT_SECTION_KEYS = Object.freeze({
   social: Object.freeze(["rightPanel"])
 });
 
-const SECTION_CAPACITY = 200;
+const SECTION_CAPACITY = 400;
 const TOUR_RIGHT_DINING_AUTO_CAP = 2;
 const AI_AUTO_BALANCE_GROUPS = Object.freeze({
   homeMain: Object.freeze(["home|home_1", "home|home_2", "home|home_7", "home|home_3", "home|home_4", "home|home_5"]),

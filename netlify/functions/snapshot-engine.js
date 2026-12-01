@@ -10,6 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const NonPgRevenue = require("./lib/nonpg-revenue-contract.core.v1");
 const PublicSnapshot = require("./lib/public-snapshot-sanitizer.v1");
+const SlotOverlay = require("./lib/sample-slot-overlay.v1");
 const crypto = require("crypto");
 
 const ROOT = process.cwd();
@@ -38,6 +39,7 @@ const SNAPSHOT_ENGINE_VERSION = "snapshot-engine-vNext.3.10-social-reddit-five-s
 const SEARCH_BANK_CONTRACT_VERSION = "sanmaru-searchbank-supply-contract-v1.1";
 const PG_STATUS_PENDING = "pending_pg_approval";
 const SECTION_SLOT_LIMIT = 100;
+const COMMERCE_SLOT_LIMIT = 200;
 const SOCIAL_MANAGED_MAIN_SECTIONS = new Set([
   "social-youtube", "social-instagram", "social-tiktok"
 ]);
@@ -383,7 +385,8 @@ function enforceSocialMainSectionShape(sections) {
 function sectionSlotLimit(pageName, sectionKey, fallback) {
   const page = String(pageName || "").trim().toLowerCase();
   const section = String(sectionKey || "").trim().toLowerCase();
-  const hardLimit = page === "tour" && section === "tour" ? 200 : SECTION_SLOT_LIMIT;
+  const commerce = page === "home" || page === "distribution" || (page === "network" && section === "network-right") || (page === "social" && section === "rightpanel") || (page === "tour" && section === "tour");
+  const hardLimit = commerce ? COMMERCE_SLOT_LIMIT : SECTION_SLOT_LIMIT;
   const n = Number(fallback || hardLimit);
   return Number.isFinite(n) && n > 0 ? Math.min(hardLimit, Math.max(1, Math.trunc(n))) : hardLimit;
 }
@@ -480,7 +483,7 @@ function snapshotIdOf(item, fields) {
 function pushOrReplaceSnapshotSlot(list, card, raw, opts) {
   if (!Array.isArray(list) || !card || typeof card !== "object") return false;
   opts = opts || {};
-  const limit = sectionSlotLimit(opts.pageName, opts.sectionKey, opts.limit || SECTION_SLOT_LIMIT);
+  const limit = sectionSlotLimit(opts.pageName, opts.sectionKey, opts.limit || sectionSlotLimit(opts.pageName, opts.sectionKey));
   const idFields = opts.idFields || ["id"];
   const incomingId = snapshotIdOf(card, idFields);
 
@@ -651,6 +654,27 @@ function resolveLimitSectionKey(pageName, raw, sections) {
   return sections[key] ? key : null;
 }
 
+// Canonical public publishers retain exact approved slot assignments. The
+// intermediate snapshot must also retain full visual capacity when its source
+// bank is empty or contains no eligible product for a section.
+function restoreCommerceSampleSlots(sections, pageName) {
+  const keys = pageName === "home" ? ["home_1", "home_2", "home_7", "home_3", "home_4", "home_5", "home_6", "home_right_top", "home_right_middle", "home_right_bottom"] :
+    pageName === "distribution" ? ["distribution-recommend", "distribution-trending", "distribution-sponsor", "distribution-special", "distribution-footwear", "distribution-new", "distribution-others", "distribution-extra", "distribution-right"] : pageName === "social" ? ["rightPanel"] : [];
+  for (const key of keys) {
+    const list = SlotOverlay.list(sections[key]);
+    const ids = new Set(list.map(row => row && row.id));
+    const occupied = new Set(list.map((row, index) => SlotOverlay.slotOf(row, index + 1)));
+    for (let slot = 1; slot <= COMMERCE_SLOT_LIMIT && list.length < COMMERCE_SLOT_LIMIT; slot++) {
+      if (occupied.has(slot)) continue;
+      let id = "sample-" + key + "-" + String(slot).padStart(3, "0");
+      while (ids.has(id)) id += "-fallback";
+      list.push(SlotOverlay.safeSample({ id, title: "Loading…", thumb: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", page: pageName }, key, slot));
+      ids.add(id);
+    }
+    SlotOverlay.setList(sections, key, list);
+  }
+}
+
 function enforceSnapshotFileLimit(pageName, bankItems) {
   const fileName = SNAPSHOT_FILES[pageName];
   if (!fileName) return;
@@ -694,6 +718,7 @@ function enforceSnapshotFileLimit(pageName, bankItems) {
   }
 
   sanitizeLimitSections(sections, pageName);
+  restoreCommerceSampleSlots(sections, pageName);
   setSnapshotSections(snapshot, pageName, sections);
   writeSnapshotJson(fileName, snapshot);
 }
@@ -1192,7 +1217,7 @@ function handleNetworkSnapshot(bank) {
   snapshot.items = sanitizeSnapshotArray(snapshot.items, "network", "network-right");
   snapshot.items = removeSnapshotIdsFromArray(snapshot.items, authoritativeSnapshotIds(bankItems, "network"));
 
-  const NETWORK_LIMIT = 100;
+  const NETWORK_LIMIT = COMMERCE_SLOT_LIMIT;
 
   if (snapshot.items.length > NETWORK_LIMIT) {
     snapshot.items = snapshot.items.slice(0, NETWORK_LIMIT);
@@ -1245,6 +1270,9 @@ function handleNetworkSnapshot(bank) {
   }
 
   snapshot.items = capSnapshotList(snapshot.items, "network", "network-right");
+  const networkSections = {"network-right": snapshot.items};
+  while(networkSections["network-right"].length < COMMERCE_SLOT_LIMIT){const n=networkSections["network-right"].length+1; networkSections["network-right"].push(SlotOverlay.safeSample({id:"sample-network-right-"+String(n).padStart(3,"0"),title:"Loading…",thumb:"/assets/images/commerce-slot-sample.svg",page:"network"},"network-right",n));}
+  snapshot.items = networkSections["network-right"];
   writeSnapshotJson(fileName, snapshot);
 }
 
@@ -1326,7 +1354,7 @@ REQUIRED_SECTION_KEYS.forEach(key => {
       if (!item) continue;
       if (existingIds.has(item.id)) continue;
 
-      const changed = pushOrReplaceSnapshotSlot(existing, item, raw, { pageName: "distribution", sectionKey, limit: limit || SECTION_SLOT_LIMIT, idFields: ["id", "contentId"] });
+      const changed = pushOrReplaceSnapshotSlot(existing, item, raw, { pageName: "distribution", sectionKey, limit: limit || COMMERCE_SLOT_LIMIT, idFields: ["id", "contentId"] });
       if (changed) existingIds.add(item.id);
 
       if (typeof limit === "number" && existing.length >= limit && !isRealIncomingCandidate(raw)) break;
@@ -1453,37 +1481,37 @@ REQUIRED_SECTION_KEYS.forEach(key => {
     const mapped = MAP[rawSectionKey] || rawSectionKey;
 
     if (mapped && sections[mapped]) {
-      pushUnique(mapped, [raw], 100);
+      pushUnique(mapped, [raw], COMMERCE_SLOT_LIMIT);
       continue;
     }
 
     // 2) fallback
     if (item.sponsor === true) {
-      pushUnique("distribution-sponsor", [raw], 100);
+      pushUnique("distribution-sponsor", [raw], COMMERCE_SLOT_LIMIT);
       continue;
     }
 
     if (item.tag === "special") {
-      pushUnique("distribution-special", [raw], 100);
+      pushUnique("distribution-special", [raw], COMMERCE_SLOT_LIMIT);
       continue;
     }
 
     if (item.createdAt && (now - item.createdAt) < (86400000 * 3)) {
-      pushUnique("distribution-new", [raw], 100);
+      pushUnique("distribution-new", [raw], COMMERCE_SLOT_LIMIT);
       continue;
     }
 
     if (item.views > 1000 || item.score >= 0.6) {
-      pushUnique("distribution-trending", [raw], 100);
+      pushUnique("distribution-trending", [raw], COMMERCE_SLOT_LIMIT);
       continue;
     }
 
     if (item.score >= 0.8 || item.priority >= 0.8) {
-      pushUnique("distribution-recommend", [raw], 100);
+      pushUnique("distribution-recommend", [raw], COMMERCE_SLOT_LIMIT);
       continue;
     }
 
-    pushUnique("distribution-others", [raw], 100);
+    pushUnique("distribution-others", [raw], COMMERCE_SLOT_LIMIT);
   }
 
   // right panel
@@ -1506,7 +1534,7 @@ REQUIRED_SECTION_KEYS.forEach(key => {
     return mapped === "distribution-right";
   });
 
-  pushUnique("distribution-right", rightPool, 100);
+  pushUnique("distribution-right", rightPool, COMMERCE_SLOT_LIMIT);
 
 snapshot.pages.distribution.sections = sections;
 writeSnapshotJson(fileName, snapshot);
@@ -1965,6 +1993,7 @@ function handleTourSnapshot(bank) {
     items = items.slice(0, TOUR_LIMIT);
   }
 
+  while (items.length < COMMERCE_SLOT_LIMIT) { const n=items.length+1;items.push(SlotOverlay.safeSample({id:"sample-tour-"+String(n).padStart(3,"0"),title:"Loading…",thumb:"/assets/images/commerce-slot-sample.svg",page:"tour"},"tour",n)); }
   snapshot.items = items;
   writeSnapshotJson(fileName, snapshot);
 }

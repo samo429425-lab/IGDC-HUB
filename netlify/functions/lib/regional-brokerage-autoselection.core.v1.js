@@ -19,7 +19,7 @@ const {isFootwearOutdoor} = require("./commerce-footwear-category.v1");
 
 const VERSION = "regional-brokerage-autoselection-core-v1.2.0-market-evidence-integrity";
 const MAX_CANDIDATES = 240;
-const MAX_PER_SECTION = 100;
+const MAX_PER_SECTION = 200;
 
 const COUNTRY_NAMES = Object.freeze({
   KR:"South Korea", US:"United States", CA:"Canada", JP:"Japan", GB:"United Kingdom", AU:"Australia", DE:"Germany", FR:"France", IT:"Italy", ES:"Spain", NL:"Netherlands", SE:"Sweden", NO:"Norway", FI:"Finland", DK:"Denmark", BR:"Brazil", MX:"Mexico", AR:"Argentina", CL:"Chile", PE:"Peru", CO:"Colombia", IN:"India", ID:"Indonesia", TH:"Thailand", VN:"Vietnam", PH:"Philippines", MY:"Malaysia", SG:"Singapore", TW:"Taiwan", HK:"Hong Kong", CN:"China", AE:"United Arab Emirates", SA:"Saudi Arabia", TR:"Turkey", ZA:"South Africa", NG:"Nigeria", KE:"Kenya", EG:"Egypt", RU:"Russia", UA:"Ukraine", PL:"Poland", PT:"Portugal", NZ:"New Zealand"

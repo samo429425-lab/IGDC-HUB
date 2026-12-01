@@ -20,7 +20,7 @@
   const MAIN_ROWS = 3;
   const MAIN_LIMIT = 100;
   const MAIN_BATCH = 12; // first-screen content first; remaining slots are painted without geometry changes
-  const RIGHT_LIMIT = 100;
+  const RIGHT_LIMIT = 200;
   const RIGHT_BATCH = 12;
   const MANAGED_MAIN_KEYS = new Set([
     "social-youtube",
@@ -1520,7 +1520,8 @@
 
   function rightUsableItems(items) {
     return (Array.isArray(items) ? items : []).filter(function (it) {
-      if (!it || isPlaceholderItem(it)) return false;
+      if (!it) return false;
+      if (isPlaceholderItem(it)) return true;
       return !!(pickTitle(it).trim() && pickThumb(it).trim() && resolveRightItemUrl(it));
     }).slice(0, RIGHT_LIMIT);
   }
@@ -1600,9 +1601,10 @@
   function paintRightCard(box, it, index) {
     if (!box || !it) return;
     const title = pickTitle(it) || "Item";
-    const url = resolveRightItemUrl(it);
-    const productId = pickProductId(it);
-    const thumb = pickThumb(it).trim();
+    const sample = isPlaceholderItem(it);
+    const url = sample ? "#" : resolveRightItemUrl(it);
+    const productId = sample ? "" : pickProductId(it);
+    const thumb = sample ? "/assets/images/commerce-slot-sample.svg" : pickThumb(it).trim();
     if (!url || !thumb) return;
 
     ensureRightCardCss();
@@ -1623,6 +1625,7 @@
     }
     a.textContent = "";
     a.href = url;
+    if(sample){a.setAttribute("aria-disabled","true");a.setAttribute("data-igdc-sample","1");a.tabIndex=-1;a.addEventListener("click",e=>e.preventDefault());}
     // Both real desktop and mobile right-rail cards must stay in the IGDC page.
     // The verified product destination is kept as href for accessibility and
     // intentional Ctrl/Cmd-click, but ordinary clicks open the contained viewer.

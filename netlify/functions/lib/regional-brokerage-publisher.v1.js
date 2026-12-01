@@ -24,9 +24,9 @@ const CANONICAL_DISTRIBUTION_SECTIONS = Object.freeze([
   "distribution-recommend",
   "distribution-trending",
   "distribution-sponsor",
-  "distribution-new",
   "distribution-special",
   "distribution-footwear",
+  "distribution-new",
   "distribution-others",
   "distribution-extra",
   "distribution-right"
@@ -398,7 +398,7 @@ function distributionTemplateWithSamples(template) {
     if (!Array.isArray(sections[key]) && !(sections[key] && Array.isArray(sections[key].slots))) sections[key] = [];
     const base = SlotOverlay.list(sections[key]);
     // Preserve all committed samples and materialize the full policy slot capacity.
-    SlotOverlay.setList(sections, key, SlotOverlay.overlayList(base, [], key, Math.max(100, base.length)));
+    SlotOverlay.setList(sections, key, SlotOverlay.overlayList(base, [], key, Math.max(200, base.length)));
   }
   doc.pages.distribution.sections = SlotOverlay.overlaySections(sections, new Map());
   doc.meta = Object.assign({}, doc.meta || {}, {

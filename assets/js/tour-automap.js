@@ -24,7 +24,7 @@
 
   const MOBILE_RAIL_ID = "tour-mobile-rail";
   const MOBILE_LIST_SEL = "#tour-mobile-rail .list";
-  const MOBILE_LIMIT = 100;
+  const MOBILE_LIMIT = 200;
 
   const MOBILE_CSS_ID = "tour-mobile-rail-cap-v2";
 
@@ -309,6 +309,7 @@
   }
   function contentHref(id){ return id ? ("/content.html?id=" + encodeURIComponent(id)) : ""; }
   function resolveItemHref(item){
+    if (item && item.__igdcReserve === true) return "";
     // Use the exact booking/product detail URL approved in Admin.  A generated
     // content id can point at a stale or missing snapshot row and must not win.
     if (item && isSpecificTourDestination(item.sourceUrl)) return item.sourceUrl;
@@ -320,6 +321,12 @@
     const out = [];
     for (let index = 0; index < arr.length; index++) {
       const it = arr[index];
+      if (it && !it.canonicalPublication && !it.realProduct && (it.sample===true || it.placeholder===true || it.isSample===true || it.type==='placeholder' || it.type==='sample')) {
+        const slot = Number(it.slot || it.slotId || index+1);
+        out.push({id:'tour-sample-'+slot,title:'Loading '+slot,thumb:'/assets/images/commerce-slot-sample.svg',sourceUrl:'',__igdcReserve:true});
+        if(out.length >= SOURCE_SCAN_LIMIT) break;
+        continue;
+      }
       const title = pick(it, ["title", "name", "label", "caption"]);
       const thumb = pick(it, ["thumb", "image", "imageUrl", "imageOriginalUrl", "thumbnail", "thumbnail_url", "img", "photo", "cover", "coverUrl", "thumbnailUrl"]);
       const sourceUrl = pickProductDestination(it);
@@ -643,7 +650,7 @@
     const panel = byId(RIGHT_PANEL_ID);
     if (!panel) return;
     const list=(items||[]).slice(0,RIGHT_SLOT_COUNT);
-    for(let i=list.length;i<RIGHT_SLOT_COUNT;i++)list.push({id:'tour-reserve-'+(i+1),title:'Loading '+(i+1),thumb:'',sourceUrl:'',__igdcReserve:true});
+    for(let i=list.length;i<RIGHT_SLOT_COUNT;i++)list.push({id:'tour-reserve-'+(i+1),title:'Loading '+(i+1),thumb:'/assets/images/commerce-slot-sample.svg',sourceUrl:'',__igdcReserve:true});
     renderRailBatch(panel, list, RIGHT_SLOT_COUNT, false);
   }
 

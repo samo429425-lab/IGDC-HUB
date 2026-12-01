@@ -81,7 +81,7 @@ const PRODUCT_STAGE_BATCH = 10;
 const PRODUCT_STAGE_CONCURRENCY = 2;
 const PRODUCT_PARTIAL_STAGE_BATCH = 10;
 const PRODUCT_PARTIAL_STAGE_CONCURRENCY = 2;
-const PRODUCT_SECTION_CAPACITY = 200;
+const PRODUCT_SECTION_CAPACITY = 400;
 const PRODUCT_AI_ENRICH_BATCH = 12;
 const MAINTENANCE_STATE_ID = "igdc_global_product_maintenance_state_v2";
 const MAINTENANCE_STATE_SCHEMA = "igdc-global-product-maintenance-state.v2";
@@ -4883,7 +4883,7 @@ async function productCandidateAction(actorId, input) {
     });
     const currentIdentity = ProductRanking.productIdentity(job.products[index]);
     const occupied = array(job.products).filter((row) => lower(row && row.slotDecision) === "slot_candidate" && ProductRanking.productIdentity(row) !== currentIdentity && productPlacementKey(row && (row.approvedPlacement || row.selectedPlacement || row.primaryPlacement)) === selectedKey).length;
-    if (occupied >= PRODUCT_SECTION_CAPACITY) { const error = new Error("선택 섹션은 후보·예비 정원 200개로 가득 찼습니다. AI 랭킹 상위 100 정리 또는 수동 목록 제거 후 다시 지정해 주세요."); error.statusCode = 409; throw error; }
+    if (occupied >= PRODUCT_SECTION_CAPACITY) { const error = new Error("선택 섹션은 후보·예비 정원 400개로 가득 찼습니다. AI 랭킹 상위 200 정리 또는 수동 목록 제거 후 다시 지정해 주세요."); error.statusCode = 409; throw error; }
   }
   const effectiveDecision = decision === "ai_reclassify" ? "undecided" : (decision === "remove_from_list" ? "removed" : decision), current = plain(job.products[index]), now = iso();
   const preservedSettlement = normalizeAffiliateSettlement(current.affiliateSettlement || evaluated.affiliateSettlement, { existing: current.affiliateSettlement || evaluated.affiliateSettlement });
@@ -5645,7 +5645,7 @@ async function productCandidatePsomRankedReplace(actorId,input){
       if(!preferredOption){preferredOption=automaticBalancedPlacement(product,candidateOptions,counts)||candidateOptions.slice().sort((a,b)=>Number(b.score||0)-Number(a.score||0))[0];}
       const section=productPlacementKey(preferredOption);
       if(!validProductSectionKey(section)){results.push({candidateId:id,assigned:false,error:'no_compatible_psom_section'});failed++;continue;}
-      const pool=array(bySection.get(section)),verdict=PSOMRankCompare.choose(row,pool,{sectionKey:section,frontCapacity:section==='tour|tour'?200:100,sectionCapacity:section==='tour|tour'?400:200,relations:relationById,minImprovement:15});
+      const pool=array(bySection.get(section)),verdict=PSOMRankCompare.choose(row,pool,{sectionKey:section,frontCapacity:200,sectionCapacity:400,relations:relationById,minImprovement:15});
       const response={candidateId:id,sectionKey:section,action:verdict.action,incomingScore:verdict.incomingScore,replacementScore:verdict.replacementScore||null,replacementId:verdict.replacementId||null,reason:verdict.reason||null,sectionCount:verdict.sectionCount};
       if(mode==='preview'){
         results.push(Object.assign({assigned:false,preview:true},response));

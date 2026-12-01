@@ -37,7 +37,7 @@ function rank(row){const p=plain(row&&row.source_payload),v=plain(p.valueAssessm
  return Math.round((base+bonus)*100)/100;
 }
 function choose(input,candidates,options={}){
- const key=text(options.sectionKey),frontCap=Math.max(1,Math.floor(Number(options.frontCapacity)||100)),sectionCap=Math.max(frontCap,Math.floor(Number(options.sectionCapacity)||200)),threshold=Number.isFinite(Number(options.minImprovement))?Math.max(1,Number(options.minImprovement)):15;
+ const key=text(options.sectionKey),frontCap=Math.max(1,Math.floor(Number(options.frontCapacity)||200)),sectionCap=Math.max(frontCap,Math.floor(Number(options.sectionCapacity)||400)),threshold=Number.isFinite(Number(options.minImprovement))?Math.max(1,Number(options.minImprovement)):15;
  const eligible=arr(candidates).filter(row=>sectionKey(row)===key&&low(plain(row.source_payload).slotDecision)==='slot_candidate');
  const available=eligible.length<sectionCap,score=rank(input),replacement=eligible.filter(row=>!isProtected(row,plain(options.relations)[text(row.id)])).sort((a,b)=>rank(a)-rank(b)||text(a.id).localeCompare(text(b.id)))[0];
  if(eligible.some(row=>text(row.id)===text(input.id)))return{action:'preserve',reason:'already_in_section',sectionKey:key,sectionCount:eligible.length,incomingScore:score};

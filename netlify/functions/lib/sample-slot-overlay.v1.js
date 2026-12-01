@@ -37,7 +37,13 @@ function slotOf(card, fallback) {
   return fallback;
 }
 function safeSample(card, section, slot) {
-  const output = clone(card || {});
+  // Never inherit the title, photo, price or destination of a withdrawn real
+  // product when constructing the market-independent visual fallback.
+  const publishedSource = !!(card && (card.canonicalPublication || card.administratorFrontMatchAuthority || card.realProduct === true));
+  const output = publishedSource ? {
+    id: "sample-" + section + "-" + String(slot).padStart(3, "0"),
+    title: "Loading…", thumb: "/assets/images/commerce-slot-sample.svg"
+  } : clone(card || {});
   output.type = "placeholder";
   output.sample = true;
   output.placeholder = true;
@@ -50,11 +56,13 @@ function safeSample(card, section, slot) {
   output.bind = Object.assign({}, isObject(output.bind) ? output.bind : {}, { section, slot });
   output.url = "#";
   output.link = "#";
+  output.href = "#";
+  output.replaceableSlot = true;
   output.cta = output.cta || "";
   output.monetization = { enabled: false, model: { type: "sample" }, revenue: { estimated: 0, confirmed: 0, currency: "USD" }, settlement: { status: "not_applicable" } };
   output.directSale = { enabled: false, orderable: false };
   output.commerce = { mode: "sample_only", orderable: false };
-  for (const key of ["externalProductUrl","officialProductUrl","affiliateOutboundUrl","externalOutboundUrl","outboundRoute","affiliate","revenueDestination","blockchainPayment","canonicalPublication","ipSlot","marketScope","productMapping","commerceCandidatePublication"]) delete output[key];
+  for (const key of ["externalProductUrl","officialProductUrl","affiliateOutboundUrl","externalOutboundUrl","outboundRoute","affiliate","revenueDestination","blockchainPayment","canonicalPublication","ipSlot","marketScope","productMapping","commerceCandidatePublication","productUrl","product_url","productPageUrl","detailUrl","checkoutUrl","paymentUrl","purchaseUrl","orderUrl","productLink","displayUrl","sourceUrl","source_url","targetUrl","target_url","outboundUrl","outbound_url","affiliate_outbound_url","external_outbound_url","productRouteSource","productCard","placement","administratorFrontMatchAuthority","candidateId","candidate_id","checkoutEnabled","price","salePrice","inventory","orderable","payment","linkRevenue","revenue","commerceCandidate","searchBankContract","osaiDiscernment","supplyChain","sanmaruTrust","metrics","countrySupply"]) delete output[key];
   return output;
 }
 function safeSampleCard(card) {
@@ -68,12 +76,12 @@ function overlayList(templateRows, realCards, section, capacityInput) {
   const capacity = Math.max(1, Number(capacityInput) || originals.length || 100);
   const rows = [];
   for (let index = 0; index < capacity; index += 1) {
-    const base = originals[index] || { id: "sample-" + section + "-" + String(index + 1).padStart(3, "0"), title: "Loading…", thumb: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" };
+    const base = originals[index] || { id: "sample-" + section + "-" + String(index + 1).padStart(3, "0"), title: "Loading…", thumb: "/assets/images/commerce-slot-sample.svg" };
     rows.push(safeSample(base, section, index + 1));
   }
   const occupied = new Set();
   for (const card of Array.isArray(realCards) ? realCards : []) {
-    if (!canonicalRealCard(card)) continue;
+    if (!canonicalRealCard(card) || card.placement.section !== section) continue;
     const slot = slotOf(card, 0);
     if (!slot || slot > capacity || occupied.has(slot)) continue;
     occupied.add(slot);

@@ -18,7 +18,7 @@
   // Same IP-selected, SHA-verified cards; preserve phase-one render optimizations.
   const STATIC_CARDS_URL=STATIC_SNAPSHOT_URL+'?view=cards';
   const REGIONAL_SNAPSHOT_URL=''; // Edge-routed canonical snapshot is the only source.
-  const LIMIT_MAIN=100, LIMIT_RIGHT=100;
+  const LIMIT_MAIN=200, LIMIT_RIGHT=200;
   const RENDER_BATCH=12;
   const FIRST_VIEW_EAGER=8;
 

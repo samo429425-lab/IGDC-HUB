@@ -7,7 +7,7 @@
   'use strict';
   if(window.__IGDC_DISTRIBUTION_RIGHT_MIRROR_V4__)return;
   window.__IGDC_DISTRIBUTION_RIGHT_MIRROR_V4__=true;
-  var MAX=100, sourceNodes=[], mobileView=window.matchMedia ? window.matchMedia('(max-width:1024px)') : null;
+  var MAX=200, sourceNodes=[], mobileView=window.matchMedia ? window.matchMedia('(max-width:1024px)') : null;
   var scheduled=false, source=null, target=null;
   // Desktop source cards are hidden on mobile, so their image observer never
   // fires. The mobile clone must independently reveal the exact same image.
