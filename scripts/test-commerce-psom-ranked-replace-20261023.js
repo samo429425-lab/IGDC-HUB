@@ -21,7 +21,7 @@ function row(id,market,score,options={}){
  managementControl:{administratorLocked:locked,aiReclassificationAllowed:!locked},frontPublication:options.published?{status:'published'}:{}}
  };
 }
-async function runCase({incomingScore=95,existingScore=40,existingCount=100,locked=false,published=false,assignment=false,changeAfterPreview=false,scope='KR',overrides={}}={}){
+async function runCase({incomingScore=95,existingScore=40,existingCount=200,locked=false,published=false,assignment=false,changeAfterPreview=false,scope='KR',overrides={}}={}){
  const db=new Map(),relations=new Map(),writes=[];
  for(let i=0;i<existingCount;i++)db.set('old-'+i,row('old-'+i,'KR',existingScore+(i%12),{section:true,locked:i===0?locked:false,published:i===0?published:false}));
  db.set('new',row('new','KR',incomingScore));
@@ -34,6 +34,7 @@ async function runCase({incomingScore=95,existingScore=40,existingCount=100,lock
   Object.assign(x,structuredClone(patch));writes.push({id,patch});return [structuredClone(x)];
  }};
  const ctx={
+  manualSupplierRegistry:async()=>({suppliers:[]}),activePinnedManualSupplier:()=>false,first:(...v)=>v.find(x=>x!=null&&String(x).trim())||'',
   SlotStore:store,PSOMRankCompare:impl,ProductDetailQuality:{evaluate:p=>({accepted:!!p.inspectionComplete&&!!p.imageUrl&&!!p.productUrl,reasons:[]})},
   PRODUCT_SOURCE_REF:'country-product-ranking-review',PRODUCT_SECTION_KEYS:['distribution|distribution-extra'],
   researchScope:x=>({country:x.countryCode,region:x.subdivisionCode}),
@@ -66,7 +67,7 @@ async function runCase({incomingScore=95,existingScore=40,existingCount=100,lock
  let c=await runCase();assert.equal(c.preview.results[0].action,'replace');assert.equal(c.result.processed,1);assert.equal(c.result.replaced,1);assert.equal(c.db.get('new').source_payload.slotDecision,'slot_candidate');assert.equal(c.db.get('old-0').source_payload.slotDecision,'undecided');assert.equal(c.writes.length,2);
  c=await runCase({incomingScore:10});assert.notEqual(c.preview.results[0].action,'replace');assert.notEqual(c.db.get('old-0').source_payload.slotDecision,'undecided');
  c=await runCase({existingCount:50});assert.equal(c.preview.results[0].action,'place');assert.equal(c.result.processed,1);assert.equal(c.writes.length,1);
- c=await runCase({existingCount:200,existingScore:100,incomingScore:0});assert.equal(c.preview.results[0].action,'defer');assert.equal(c.writes.length,0);
+ c=await runCase({existingCount:400,existingScore:100,incomingScore:0});assert.equal(c.preview.results[0].action,'defer');assert.equal(c.writes.length,0);
  c=await runCase({locked:true,assignment:true,published:true});assert.equal(c.db.get('old-0').source_payload.slotDecision,'slot_candidate');
  c=await runCase({changeAfterPreview:true});assert.equal(c.db.get('old-0').source_payload.slotDecision,'slot_candidate');
  c=await runCase({scope:'US'});assert.equal(c.preview.results[0].error,'selected_candidate_is_not_unassigned'===c.preview.results[0].error?'selected_candidate_is_not_unassigned':'candidate_not_found_in_selected_market');assert.equal(c.writes.length,0);

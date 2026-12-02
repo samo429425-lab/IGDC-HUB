@@ -11,6 +11,7 @@ const regional = require(path.join(root, "netlify", "functions", "lib", "regiona
 const ipSlots = require(path.join(root, "netlify", "functions", "lib", "ip-slot-snapshot-publisher.v1"));
 const commerceRegistry = require(path.join(root, "netlify", "functions", "lib", "commerce-candidate-registry-sync.v1"));
 const commerceIntake = require(path.join(root, "netlify", "functions", "lib", "commerce-candidate-intake.v1"));
+const publicationDiagnostics = require("../netlify/functions/lib/commerce-publication-diagnostic-checkpoint.v1");
 
 async function publishSocialIndependently(options) {
   const adapterPath = path.join(root, "netlify", "functions", "lib", "social-searchbank-release-adapter.v1");
@@ -1005,6 +1006,7 @@ async function main() {
   if (productionDeployBuild() && !explicitAdminPublicationInBuild && !explicitSocialPublicationInBuild) {
     const carried = await carryForwardPublishedScopedOutputs();
     if (carried.ok) {
+      carried.publicationDiagnostics = await publicationDiagnostics.restore(root, carried.canonicalReleaseId);
       writePreservedBuild("ordinary-production-live-scoped-output-carried-forward", carried);
       return;
     }
@@ -1088,6 +1090,8 @@ async function main() {
       error.code = "SOCIAL_DISTRIBUTION_CARRY_FORWARD_FAILED";
       throw error;
     }
+
+    carriedDistribution.publicationDiagnostics = await publicationDiagnostics.restore(root, carriedDistribution.canonicalReleaseId);
 
     let socialSnapshotReport = null;
     const socialStatus = String(explicitSocialPublication && explicitSocialPublication.status || "").toLowerCase();
@@ -1566,6 +1570,17 @@ async function main() {
   const canonicalIssuesFile = path.join(root,"netlify","functions","data","commerce-publication-canonical-issues.v1.json");
   fs.writeFileSync(canonicalIssuesFile+".tmp",JSON.stringify(canonicalIssues));
   fs.renameSync(canonicalIssuesFile+".tmp",canonicalIssuesFile);
+  // Ordinary deploys carry public artifacts but not private diagnostic files.
+  // Checkpoint only the verified release, without exporting the private queue.
+  const checkpoint = publicationDiagnostics.make(canonicalIssues, commerceRegistrySync.bridge,
+    commerceRegistrySync.releaseAuthorization && commerceRegistrySync.releaseAuthorization.generatedAt);
+  if (checkpoint && checkpoint.safetyCheckpoint) {
+    // Preserve the full canonical report in this deploy; bounded copy is only for later carries.
+    canonicalIssues.safetyCheckpoint = {generatedAt:checkpoint.safetyCheckpoint.generatedAt,rows:recordedSafetyHolds,truncated:false};
+    publicationDiagnostics.materialize(root, canonicalIssues);
+  }
+  const diagnosticCheckpoint = productionDeployBuild() && checkpoint ? await publicationDiagnostics.save(checkpoint) : {ok:false,reason:"not_production_checkpoint"};
+  process.stdout.write("IGDC_PUBLICATION_DIAGNOSTIC_CHECKPOINT "+JSON.stringify(diagnosticCheckpoint)+"\n");
   process.stdout.write("IGDC_CANONICAL_ADMIN_PUBLICATION_ISSUES "+JSON.stringify({count:canonicalIssues.rows.length,releaseId:publication.releaseId})+"\n");
 
   writeBuildReport({

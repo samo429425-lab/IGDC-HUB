@@ -35,7 +35,8 @@
   list.textContent="";
   var info=document.createElement("p");info.style.margin="8px 0";
   info.textContent="조회 항목 "+(doc.issues||[]).length+"건 · "+(dist?"22개 섹션 · 최근 확인된 이상/교체 대기":"3개 SNS · 저장된 근거 기준")+(doc.summary&&doc.summary.partial?" · 조회 일부 미완료":"");list.appendChild(info);
-  if(!(doc.issues||[]).length){var p=document.createElement("p");p.textContent="현재 저장된 점검 기록에 표시할 문제가 없습니다. 최근 조회 범위가 전체 실시간 정상 판정을 의미하지는 않습니다.";list.appendChild(p);return;}
+  if(dist&&doc.summary&&doc.summary.partial){var warning=document.createElement("p");warning.textContent="일부 진단 자료를 읽지 못했습니다. 표시 건수는 확인된 최소 건수이며 미조회 자료는 0건이 아닙니다. ("+(doc.summary.missingSources||[]).join(", ")+")";list.appendChild(warning);}
+  if(!(doc.issues||[]).length){var p=document.createElement("p");p.textContent=doc.summary&&doc.summary.partial?"확인 가능한 자료에 표시할 항목이 없습니다. 미조회 자료 때문에 정상으로 확정할 수 없습니다.":"현재 저장된 점검 기록에 표시할 문제가 없습니다. 최근 조회 범위가 전체 실시간 정상 판정을 의미하지는 않습니다.";list.appendChild(p);return;}
   var outer=document.createElement("div");outer.style.overflowX="auto";var table=document.createElement("table");table.style.cssText="width:100%;border-collapse:collapse;font-size:12px;min-width:650px";
   var head=document.createElement("tr");["섹션","국가·지역","상품/콘텐츠","문제 또는 대체 상태","원본 확인"].forEach(function(t){var th=document.createElement("th");th.textContent=t;th.style.cssText="text-align:left;padding:7px;border-bottom:1px solid #67809d";head.appendChild(th);});table.appendChild(head);
   (doc.issues||[]).forEach(function(it){var tr=document.createElement("tr");addCell(tr,(it.sectionNumber?it.sectionNumber+"번 ":"")+(it.sectionName||it.sectionKey||"미확인"));addCell(tr,dist?[it.country,it.region].filter(Boolean).join(" / "):"GLOBAL / "+(it.publishedInStoredRelease?"저장 릴리스":"후보 원장"));addCell(tr,it.title||it.candidateId);addCell(tr,dist?(it.issueStatus+" · "+((it.issueType==="publication_safety_hold"||it.issueType==="canonical_publication_hold")?(it.reasons||[]):(it.recoveryReason||it.reason||it.reasons||[])).toString()):(it.reasons||[]).join(", "));if(dist&&(it.issueType==="publication_safety_hold"||it.issueType==="canonical_publication_hold")){
@@ -57,7 +58,7 @@
     if(!response.ok||!doc||doc.ok!==true)throw new Error(doc&&doc.message||"점검 서버 HTTP "+response.status);
     report=doc;render(report);dl.disabled=false;
     var lastScan=doc.source&&doc.source.lastScanAt;
-    state.textContent="조회 완료 · "+doc.summary.issues+"건 · "+(new Date(doc.generatedAt)).toLocaleString("ko-KR")+" · 읽기 전용"+(dist?" · 실제 마지막 점검: "+(lastScan?new Date(lastScan).toLocaleString("ko-KR"):"기록 없음")+(doc.source&&doc.source.scanStale?" (오래된 기록 · 현재 상태 미검증)":""):"");
+    state.textContent=(doc.summary.partial?"일부 조회 완료 · 최소 ":"조회 완료 · ")+doc.summary.issues+"건 · "+(new Date(doc.generatedAt)).toLocaleString("ko-KR")+" · 읽기 전용"+(dist?" · 실제 마지막 점검: "+(lastScan?new Date(lastScan).toLocaleString("ko-KR"):"기록 없음")+(doc.source&&doc.source.scanStale?" (오래된 기록 · 현재 상태 미검증)":""):"");
     return;
    }
    throw lastError||new Error("관리자 인증 실패");

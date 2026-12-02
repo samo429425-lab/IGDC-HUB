@@ -17,27 +17,27 @@ const runner=fs.readFileSync(path.join(root,'netlify/functions/commerce-country-
 function row(id,country,category,score,opts={}){return {id,status:opts.status||'approval_pending',source_ref:'country-product-ranking-review',source_payload:{marketScope:{marketCountry:country,marketRegion:'NATIONWIDE'},countrySupply:{country,region:'NATIONWIDE'},slotDecision:opts.locked?'slot_candidate':'undecided',managementControl:{administratorLocked:!!opts.locked},productRanking:{category,score},frontPublication:opts.published?{status:'published'}:{}},official_url:'https://example.com/product/'+id};}
 function incoming(category,score){return {productCategory:category,rankingScore:score,productName:'Premium retail item '+category,productUrl:'https://example.com/product/new-'+category,supplierName:'Brand'};}
 function testReserve(){
- const active=Array.from({length:200},(_,i)=>row('KR-'+i,'KR','beauty_personal_care',40+i/10,{locked:i<70,published:i===70}));
+ const active=Array.from({length:400},(_,i)=>row('KR-'+i,'KR','beauty_personal_care',40+i/10,{locked:i<70,published:i===70}));
  const others=Array.from({length:400},(_,i)=>row('US-'+i,'US','beauty_personal_care',5));
  const pile=active.concat(others);
  const scope={country:'KR',region:'NATIONWIDE'};
- assert.equal(pile.filter(r=>Reserve.scopeMatches(r,scope)).length,200,'other countries cannot consume KR reserve');
- assert.equal(Reserve.reserveCapacity('beauty_personal_care'),200,'100 front to 200 private pool');
+ assert.equal(pile.filter(r=>Reserve.scopeMatches(r,scope)).length,400,'other countries cannot consume KR reserve');
+ assert.equal(Reserve.reserveCapacity('beauty_personal_care'),400,'200 front to 400 private pool');
  assert.equal(Reserve.reserveCapacity('travel_local_services'),400,'200 front to 400 private pool');
  let verdict=Reserve.decision(active,incoming('beauty_personal_care',40));assert.equal(verdict.action,'defer','low score cannot overfill');
  verdict=Reserve.decision(active,incoming('beauty_personal_care',200));assert.equal(verdict.action,'replace','strong new item can replace lower unplaced');
  assert.ok(!Reserve.protectedRow(active.find(r=>r.id===verdict.replacementId)),'no public/manual candidate can be replaced');
  assert.equal(Reserve.protectedRow({...active[80],_supplierRegistryProtected:true}),true,'registered contract supplier cannot be replaced by ordinary ranking');
- assert.equal(Reserve.decision(active.slice(0,199),incoming('beauty_personal_care',10)).action,'admit');
+ assert.equal(Reserve.decision(active.slice(0,399),incoming('beauty_personal_care',10)).action,'admit');
  assert.equal(Reserve.decision(active.filter(r=>Reserve.protectedRow(r)),incoming('beauty_personal_care',999)).action,'admit','protected candidates count toward cap but are immutable');
- const allLocked=Array.from({length:205},(_,i)=>row('LOCK-'+i,'KR','beauty_personal_care',4,{locked:true}));
+ const allLocked=Array.from({length:405},(_,i)=>row('LOCK-'+i,'KR','beauty_personal_care',4,{locked:true}));
  assert.equal(Reserve.decision(allLocked,incoming('beauty_personal_care',999)).action,'defer','full protected pool is untouchable');
  const sources=[...Array.from({length:5},(_,i)=>({supplierName:'Beauty'+i,supplyLane:'beauty_focus',affiliatePriority:0})),...Array.from({length:3},(_,i)=>({supplierName:'Furniture'+i,supplyLane:'home_appliances_living',affiliatePriority:0})),{supplierName:'Travel',supplyLane:'travel_local_services',affiliatePriority:0}];
  const ordered=Reserve.interleaveSuppliers(sources);
  assert.equal(ordered.length,9);
  assert.equal(new Set(ordered.slice(0,3).map(x=>Reserve.interleaveSuppliers([x])[0].supplyLane)).size,3,'early suppliers represent all present categories');
  assert.equal(new Set(ordered.map(x=>x.supplierName)).size,9);
- console.log('PASS market-safe reserve 100→200, 200→400, rank replacement, manual lock, category fairness');
+ console.log('PASS market-safe reserve 200→400, rank replacement, manual lock, category fairness');
 }
 function testQuality(){
  const base={productName:'Luxury 50 ml serum',productUrl:'https://store.example.com/products/serum-50ml',imageUrl:'https://store.example.com/images/serum.jpg',supplierName:'Store',productPageLive:true,inspectionComplete:true,offerPresent:true,price:'35.00',productDetailProof:true};

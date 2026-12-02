@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const Auth = require("./lib/global-slot-console-auth");
 const Store = require("./lib/global-slot-console-supabase");
-const VERSION = "commerce-publication-issues-report-v1.2.1-maintenance-checkpoints";
+const VERSION = "commerce-publication-issues-report-v1.3.0-source-coverage";
 const STATE_ID = "igdc_global_product_maintenance_state_v2";
 const QUEUE_HUB = "global-product-maintenance-replacement";
 const SECTION_KEYS = [
@@ -48,20 +48,28 @@ function item(input,issueType){
 }
 // Packaged private review queue reflects the last materialized registry build,
 // not a live recheck. No raw URLs, credentials or candidate payload are exported.
+// Bundlers may locate included files relative to the task root rather than the JS module.
+// Read only exact private diagnostic paths, never a public snapshot or arbitrary request path.
+function readDiagnostic(name,validate){
+ const paths=[path.join(__dirname,"data",name),path.join(process.cwd(),"netlify","functions","data",name)];
+ let reason="file_missing";
+ for(const file of new Set(paths)){
+  try{const doc=JSON.parse(fs.readFileSync(file,"utf8"));if(validate(doc))return {doc,reason:null};reason="missing_materialized_diagnostic";}
+  catch(error){if(error&&error.code!=="ENOENT")reason=error instanceof SyntaxError?"invalid_json":"read_failed";}
+ }
+ return {doc:null,reason};
+}
 function publicationSafetyHolds(){
- try{
-  const doc=JSON.parse(fs.readFileSync(path.join(__dirname,"data","commerce-candidate-review-queue.v1.json"),"utf8"));
-  const bridge=obj(doc.bridge),rows=arr(bridge.safetyHeld),generatedAt=text(doc.generatedAt)||null;
-  const available=Array.isArray(bridge.safetyHeld)&&bridge.recordedSafetyGateBeforeHandoff===true;
-  return {available,generatedAt,rows:available?rows:[]};
- }catch(_error){return {available:false,generatedAt:null,rows:[]};}
+ const result=readDiagnostic("commerce-candidate-review-queue.v1.json",doc=>Array.isArray(obj(doc.bridge).safetyHeld)&&obj(doc.bridge).recordedSafetyGateBeforeHandoff===true&&!!text(doc.generatedAt));
+ if(result.doc)return {available:true,generatedAt:text(result.doc.generatedAt),reason:null,rows:arr(obj(result.doc.bridge).safetyHeld),truncated:false};
+ const restored=readDiagnostic("commerce-publication-canonical-issues.v1.json",doc=>doc.schema==="igdc-canonical-admin-publication-issues-v1"&&!!text(doc.releaseId)&&Array.isArray(obj(doc.safetyCheckpoint).rows)&&!!text(obj(doc.safetyCheckpoint).generatedAt));
+ if(restored.doc){const safety=restored.doc.safetyCheckpoint;return {available:true,generatedAt:text(safety.generatedAt),reason:null,rows:safety.rows,truncated:safety.truncated===true};}
+ return {available:false,generatedAt:null,reason:result.reason,rows:[],truncated:false};
 }
 function canonicalPublicationIssues(){
- try{
-  const doc=JSON.parse(fs.readFileSync(path.join(__dirname,"data","commerce-publication-canonical-issues.v1.json"),"utf8"));
-  const available=doc.schema==="igdc-canonical-admin-publication-issues-v1"&&!!text(doc.releaseId)&&Array.isArray(doc.rows);
-  return {available,generatedAt:text(doc.generatedAt)||null,releaseId:text(doc.releaseId)||null,rejectedTruncated:doc.rejectedTruncated===true,rows:available?doc.rows:[]};
- }catch(_e){return {available:false,generatedAt:null,releaseId:null,rejectedTruncated:false,rows:[]};}
+ const result=readDiagnostic("commerce-publication-canonical-issues.v1.json",doc=>doc.schema==="igdc-canonical-admin-publication-issues-v1"&&!!text(doc.releaseId)&&Array.isArray(doc.rows));
+ const doc=obj(result.doc);
+ return {available:!!result.doc,reason:result.reason,generatedAt:text(doc.generatedAt)||null,releaseId:text(doc.releaseId)||null,rejectedTruncated:doc.rejectedTruncated===true,rows:arr(doc.rows)};
 }
 async function report(){
  const stateRows=await Store.select("gslot_policies","select=id,rule,updated_at&id=eq."+encodeURIComponent(STATE_ID)+"&limit=1");
@@ -87,17 +95,18 @@ async function report(){
   const issue=item({candidateId:row.candidateId,assignmentId:row.assignmentId,page:row.page,sectionKey:row.section,country:row.country,region:row.region,recoveryReason:"canonical_publication_not_confirmed",reasons:row.reasons,checkedAt:canonicalIssues.generatedAt},"canonical_publication_hold");
   if(issue.candidateId)byKey.set("canonical_publication_hold:"+issue.candidateId+":"+issue.country+":"+issue.region+":"+issue.key,issue);
  }
+ const missingSources=[!stateRow?"maintenance_state":null,!publicationHolds.available?"publication_safety_holds":null,!canonicalIssues.available?"canonical_publication_holds":null,canonicalIssues.rejectedTruncated?"canonical_audit_truncated":null,publicationHolds.truncated?"publication_safety_holds_truncated":null,queueRows.length>=1000?"replacement_queue_truncated":null].filter(Boolean);
  const issues=Array.from(byKey.values()).sort((a,b)=>(a.sectionNumber||999)-(b.sectionNumber||999)||(a.country||"").localeCompare(b.country||"")||a.candidateId.localeCompare(b.candidateId));
- const sections=SECTION_KEYS.map((key,index)=>({sectionNumber:index+1,sectionKey:key,sectionName:SECTION_NAMES[key],issueCount:issues.filter(i=>i.key===key).length}));
+ const sections=SECTION_KEYS.map((key,index)=>({sectionNumber:index+1,sectionKey:key,sectionName:SECTION_NAMES[key],issueCount:issues.filter(i=>i.key===key).length,complete:missingSources.length===0}));
  return {ok:true,reportType:"igdc-distribution-publication-issues",version:VERSION,generatedAt:new Date().toISOString(),
   scope:"249_country_configured_global_research;_22_administrator_sections",readOnly:true,automaticDeployment:false,administratorFrontMatchRequired:true,
   source:{policyTable:"gslot_policies",stateId:STATE_ID,queueHub:QUEUE_HUB,storageStateFound:!!stateRow,
    lastScanAt:text(state.lastLivenessPassAt)||null,lastFullCycleAt:text(state.lastScanCompletedAt)||null,scanCursor:text(state.scanCursor)||null,
    scanStale:!Number.isFinite(Date.parse(state.lastLivenessPassAt))||Date.now()-Date.parse(state.lastLivenessPassAt)>7*86400000,
    lastScanStats:obj(state.lastLivenessPass),lastRecoveryPass:obj(state.lastRecoveryPass),marketReviewDue:{basis:"raw_availability_evidence_timestamp_not_automatic_renewal",sample:arr(state.lastMarketReviewDueSample).slice(-100),sampleLimit:100,canonicalVerificationRequired:true},queueReadLimit:1000,queueReadTruncated:queueRows.length===1000,
-   publicationSafetyHoldSource:{available:publicationHolds.available,generatedAt:publicationHolds.generatedAt,liveRecheck:false},canonicalPublicationIssueSource:{available:canonicalIssues.available,generatedAt:canonicalIssues.generatedAt,releaseId:canonicalIssues.releaseId,rejectedTruncated:canonicalIssues.rejectedTruncated,liveRecheck:false},sampleLimitPerCategory:100,inspectionCoverage:"순차 점검 · 최근 기록/대기열만 표시 · 전체 상품 실시간 전수검사 아님"},
-  summary:{issues:issues.length,unknownSectionIssues:issues.filter(i=>!i.knownSection).length,replacementsPending:issues.filter(i=>i.issueType==="replacement_pending").length,
-   publicationSafetyHolds:issues.filter(i=>i.issueType==="publication_safety_hold").length,canonicalPublicationHolds:issues.filter(i=>i.issueType==="canonical_publication_hold").length,unresolved:issues.filter(i=>i.issueType==="unresolved").length,inconclusive:issues.filter(i=>i.issueType==="inconclusive").length},
+   publicationSafetyHoldSource:{available:publicationHolds.available,generatedAt:publicationHolds.generatedAt,reason:publicationHolds.reason,truncated:publicationHolds.truncated,liveRecheck:false},canonicalPublicationIssueSource:{available:canonicalIssues.available,generatedAt:canonicalIssues.generatedAt,releaseId:canonicalIssues.releaseId,reason:canonicalIssues.reason,rejectedTruncated:canonicalIssues.rejectedTruncated,liveRecheck:false},sampleLimitPerCategory:100,inspectionCoverage:"순차 점검 · 최근 기록/대기열만 표시 · 전체 상품 실시간 전수검사 아님"},
+  summary:{partial:missingSources.length>0,missingSources,issues:issues.length,unknownSectionIssues:issues.filter(i=>!i.knownSection).length,replacementsPending:issues.filter(i=>i.issueType==="replacement_pending").length,
+   publicationSafetyHolds:publicationHolds.available?issues.filter(i=>i.issueType==="publication_safety_hold").length:null,canonicalPublicationHolds:canonicalIssues.available?issues.filter(i=>i.issueType==="canonical_publication_hold").length:null,unresolved:issues.filter(i=>i.issueType==="unresolved").length,inconclusive:issues.filter(i=>i.issueType==="inconclusive").length},
   sections,issues};
 }
 exports.handler=async(event)=>{
@@ -109,4 +118,4 @@ exports.handler=async(event)=>{
   return reply(200,await report());
  }catch(error){return reply(error&&error.statusCode||503,{ok:false,version:VERSION,error:text(error&&error.code)||"maintenance_issue_read_failed",message:text(error&&error.message)||"점검 원장 조회 실패",readOnly:true});}
 };
-exports._test={section,item,report,publicationSafetyHolds};
+exports._test={section,item,report,publicationSafetyHolds,canonicalPublicationIssues,readDiagnostic};

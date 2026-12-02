@@ -2974,7 +2974,7 @@ function publicProductJob(job) {
       settlementReadyProducts: visibleProducts.filter((row) => plain(row.affiliateSettlement).settlementReady === true).length,
       sectionCounts: plain(portfolio.summary && portfolio.summary.sectionCounts),
       primaryPlacementCounts: plain(portfolio.summary && portfolio.summary.primaryPlacementCounts),
-      sectionCapacity: Number(portfolio.summary && portfolio.summary.sectionCapacity || 100),
+      sectionCapacity: Number(portfolio.summary && portfolio.summary.sectionCapacity || PRODUCT_SECTION_CAPACITY),
       sectionCapacityUnassigned: Number(portfolio.summary && portfolio.summary.sectionCapacityUnassigned || 0),
       sectionCapacityOverflow: plain(portfolio.summary && portfolio.summary.sectionCapacityOverflow),
       privateResearchQueueEligible: visibleProducts.filter((row) => ProductPipeline.researchReadiness(row).queueEligible === true).length,

@@ -108,7 +108,8 @@ function testStaticGuards(){
  assert.match(auto,/const PRODUCT_PORTFOLIO_LIMIT = 20000;/);
  assert.doesNotMatch(auto,/counts\[lockedKey\]\s*=\s*Number\(counts\[lockedKey\]/);
  assert.match(auto,/product_media_or_title_incomplete/);
- assert.match(front,/currentLedger\.pipeline\.ledgerLoadComplete!==true/);
+ assert.match(front,/ledgerReadback\.pipeline\.ledgerLoadComplete===true/);
+ assert.match(front,/ledger\.pipeline\.ledgerLoadComplete!==true/);
  assert.match(front,/Math\.min\(250,Number\(options\.maxPages\|\|250\)\)/);
  assert.match(diagnostic,/diagnosticCache=await api\('diagnostic'\)/);
  console.log('PASS Psom preservation, real media gate, bounded research history and front readback');

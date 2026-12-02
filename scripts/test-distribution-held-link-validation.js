@@ -17,7 +17,8 @@ assert.equal(wrong.invalid,true,"script-guarded invalid product must be detected
 // A click on the held thumbnail is an independent direct link, never routed to the recovery action.
 const fs=require('node:fs'),path=require('node:path');
 const client=fs.readFileSync(path.join(__dirname,'../assets/js/admin-commerce-country-control.js'),'utf8');
-assert(client.includes("url||image")&&client.includes("data-review-link=\"1\""));
+assert(client.includes("data-review-link=\"1\""));
+assert.match(client,/href="'\+esc\(url\)\+'" target="_top" data-review-link="1"/);
 assert(client.includes('data-hold-verify-one'));
 assert(client.includes('recoverySuggestions'));
 console.log('PASS: query case preserved; product identity stable; Tonymoly sold-out; Englander invalid script; original click and separate verification UI (7 checks)');
