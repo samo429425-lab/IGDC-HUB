@@ -3,7 +3,7 @@
  const FILES={home:'front.snapshot.json',distribution:'distribution.snapshot.json',network:'networkhub-snapshot.json',social:'social.snapshot.json',tour:'tour-snapshot.json'};
  const PAGE_LABELS={home:'홈',distribution:'유통',network:'네트워크',social:'소셜 우측 상품',tour:'투어'};
  const CAP=200;
- const groups={collection:['discovery_runtime','sources','collection_source_gate','collection_original_result','supplier_live'],archive:['review_archive','products','pricing','business_policy'],direct:['products','business_policy','operations','checkout','front_placement'],resale:['review_archive','products','business_policy','operations','supplier_live','checkout'],front:['front_placement','collection_public_projection','collection_public_market_count'],external:['market_config','category_config','market_live','market_write','finance_db']};
+ const groups={collection:['discovery_runtime','sources','collection_source_gate','collection_original_result','supplier_live'],archive:['review_archive','products','pricing','business_policy'],sales:['review_archive','products','business_policy','operations','supplier_live','checkout'],front:['front_placement','collection_public_projection','collection_public_market_count'],external:['market_config','category_config','market_live','market_write','finance_db']};
  const plain=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{};
  const list=x=>Array.isArray(x)?x:Array.isArray(x?.slots)?x.slots:null;
  const isSample=x=>!!x&&!x.canonicalPublication&&((x.sample===true||x.placeholder===true||x.isSample===true)||['sample','placeholder'].includes(x.type));
