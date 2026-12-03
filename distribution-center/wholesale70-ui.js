@@ -10,7 +10,7 @@
  const panel=el('section',undefined,'dc56-setup');panel.id='dc70-wholesale';anchor.before(panel);
  panel.append(el('h3','1. 국내 도매 공급처 우선 확보'),el('p','공식 자료 확인 목록입니다. 사업자 계정·공급가·재고·판매권·정산 조건은 별도 검증하며, 미확인 상품은 판매 대상으로 자동 등록하지 않습니다.','muted'));
  const choose=el('select');for(const s of C.registry)choose.append(new Option(s.name+' · '+s.category,s.id));const info=el('p'),links=el('div',undefined,'toolbar');
- const openSource=btn('이 공급처 상품 가져오기',()=>{if($('search-country').value!=='KR'){set('country_mismatch','한국 검색 국가를 선택하세요.');return;}const s=C.select(choose.value);$('source-type').value='supplier';$('source-type').dispatchEvent(new Event('change',{bubbles:true}));$('source-query').value=s.name;$('dc31-brand-search').click();});
+ const openSource=btn('이 공급처 상품 가져오기',()=>{if($('search-country').value!=='KR'){set('country_mismatch','한국 검색 국가를 선택하세요.');return;}const s=C.select(choose.value);if(!window.DCenter111OpenSupplier?.(s))set('source_selection_required','먼저 상품 종류를 선택하고 해당 공급처를 다시 선택하세요.');});
  const apiBox=el('details');apiBox.append(el('summary','공식 공급가 API 조회 (스페셜오퍼)'));
  const page=input('페이지','number');page.value='1';page.min='1';const codes=input('선택: 상품코드 최대 10개, 쉼표 구분');const status=el('p','조회 전','muted');status.setAttribute('role','status');const results=el('div',undefined,'feed-grid');
  let epoch=0,rows=[],collected=new Map(),selection=new Set(),excluded=new Set(),observations=[],events=[],last='not_tested',targetOffer=null,bench=null;

@@ -44,6 +44,16 @@
   const gallery=primary?[...primary.querySelectorAll('[itemprop="image"], [data-product-image], [data-product-gallery] img')].slice(0,12):[];
   const photos=[...new Set(gallery.flatMap(im=>[im.getAttribute('content'),im.getAttribute('data-src'),im.currentSrc,im.getAttribute('src')].map(v=>image(v,page)).filter(Boolean)))].slice(0,5);
   if(ids.length===1&&headings.length===1&&photos.length){const row=cleanRow({title:headings[0].textContent,source_url:page,brand:meta.get('product:brand'),model:ids[0],image_url:photos[0],image_urls:photos,description:meta.get('og:description'),retail:price(meta.get('product:price:amount'),meta.get('product:price:currency')),capture_type:'structured_product'},page);if(row&&packet.records.length<limit)packet.records.unshift(row);}
+ }// 도매의신 공개/회원 화면: 상품코드 및 동일 코드가 붙은 실제 원본 사진이 모두 있을 때만 검토 자료.
+ if(root.DCenterSourceProfile?.domesinDetail?.(new URL(page))&&!packet.records.some(p=>p.source_url===page&&p.capture_type==='structured_product'&&p.image_url)){
+  const body=String(doc.body?.innerText||'').slice(0,500000),codes=[...new Set([...body.matchAll(/상품코드\s*:\s*(TS\d{6,12})(?!\d)/gi)].map(x=>x[1].toUpperCase()))];
+  const title=txt(String(doc.title||'').replace(/^도매의신\s*-\s*B2B\s*배송대행\s*도매\s*전문\s*쇼핑몰\s*-\s*/i,''),150);
+  const code=codes.length===1?codes[0]:'';const photos=code?[...new Set([...doc.querySelectorAll('img')].slice(0,2500).flatMap(im=>[im.getAttribute('data-src'),im.getAttribute('data-original'),im.currentSrc,im.getAttribute('src')]).map(v=>image(v,page)).filter(v=>{try{const u=new URL(v);return /^(?:www\.|img\.|shop\.|m\.)?domesin\.com$/i.test(u.hostname)&&new RegExp('^/data/shop/\\d+/(?:TS)?'+code.slice(2)+'(?:[_\\.-]|$)','i').test(u.pathname);}catch{return false;}}))].slice(0,5):[];
+  if(code&&photos.length&&title&&title!==doc.title&&txt(body,500000).includes(title)&&!optionOnly(title)){
+   const brand=txt(/브랜드\s*:\s*([^\n]{1,100}?)(?=\s*모델명\s*:|\n|$)/.exec(body)?.[1],100);
+   const row=cleanRow({title,model:code,brand,source_url:page,image_url:photos[0],image_urls:photos,retail:null,capture_type:'structured_product',identity_review:true},page);
+   if(row){packet.records=packet.records.filter(p=>p.source_url!==page);packet.records.unshift(row);packet.records=packet.records.slice(0,limit);}
+  }
  }return microdataCards(doc,page,catalogEvidence(doc,page,packet));}
  // Phase 58: explicit Product microdata cards (multiple products on a page). Never infer price or brand from unrelated page text.
  function microdataCards(doc,page,packet){const out=new Map(packet.records.map(p=>[recordKey(p),p]));const profile=root.DCenterSourceProfile;
