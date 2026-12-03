@@ -1,6 +1,7 @@
 'use strict';
 // Public offer lookup; only read operations. No customer data or credentials leave the server.
 const DB=require('./lib/distribution-center-db-config'),D=require('./lib/distribution-center-discovery'),Z=require('./lib/distribution-center-zero97'),A=require('./lib/distribution-center-auth'),F=require('./lib/distribution-center-zero-feed97'),X=require('./lib/distribution-center-zero99');
+const Inventory107=require('./lib/distribution-center-inventory107');
 const reply=(statusCode,data)=>({statusCode,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'},body:JSON.stringify({schema:'igdc.zero98/1',country:'KR',...data,...Z.flags})});
 async function read(table,params){const {url,key}=DB.resolve();const r=await fetch(url+'/rest/v1/'+table+'?'+new URLSearchParams({...params,limit:'2'}),{headers:{apikey:key,Authorization:'Bearer '+key},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(4000)});if(!r.ok)throw Error('db_read_failed');return D.boundedJson(r);}
 function one(rows){if(!Array.isArray(rows)||rows.length!==1)throw Error('record_missing_or_duplicate');return rows[0];}
@@ -9,6 +10,7 @@ function makeHandler({db=read,env=process.env,owner=A.requireOwner,now=Date.now,
  const admin=e.httpMethod==='POST';let id;
  if(admin){if(typeof e.body!=='string'||e.body.length>150)return reply(400,Z.held('invalid_request'));let b;try{b=JSON.parse(e.body);}catch{return reply(400,Z.held('invalid_request'));}if(!b||Object.keys(b).length!==1||!Z.uuid(b.product))return reply(400,Z.held('invalid_request'));const m=await owner(e);throttle(m.memberId,'site');id=b.product;}
  else{if(e.httpMethod!=='GET')return reply(405,Z.held('method_not_allowed'));const q=e.queryStringParameters||{};if(Object.keys(q).length!==2||q.country!=='KR'||!Z.uuid(q.product))return reply(400,Z.held('invalid_request'));id=q.product;}
+ if(Inventory107.guard({id,country:'KR'},env))return reply(200,Z.held('cross_channel_inventory_unverified'));
  if(env.DCENTER_ZERO97_ENABLED!=='true')return reply(200,Z.held('disabled'));
  const fc=F.config(env);if(fc.status==='invalid_feed_configuration')return reply(200,Z.held(fc.status));
  const fe=fc.entries.find(x=>x.product===id);let offer,quoteSource='server_attestation';

@@ -1,0 +1,23 @@
+'use strict';
+// Opt-in cross-channel inventory protection. This is NOT a shared reservation ledger.
+// Only an owner-managed, explicitly bound item is held. Missing config preserves legacy behavior;
+// malformed configured KR bindings fail closed. A matching quantity never proves synchronization.
+const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
+const id=v=>typeof v==='string'&&/^[1-9]\d{0,19}$/.test(v);
+const text=(v,max=150)=>typeof v==='string'&&v.length>0&&v.length<=max&&v===v.trim()&&!/[\x00-\x1f\x7f]/.test(v);
+const nat=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000;
+const keys=['local','seller','vendor','product','item','sku','barcode'];
+function parse(raw){
+ if(raw===undefined||raw==='')return {state:'not_configured',rows:[]};
+ try{if(typeof raw!=='string'||raw.length>150000)throw Error();const a=JSON.parse(raw);if(!Array.isArray(a)||a.length>300)throw Error();const remote=new Set(),local=new Set(),owners=new Map(),rows=[];
+ for(const r of a){if(!r||Object.keys(r).length!==keys.length||keys.some(k=>!Object.hasOwn(r,k))||!uuid(r.local)||!text(r.seller,200)||!(/^[A-Z][A-Z0-9]{5,19}$/.test(r.vendor))||!id(r.product)||!id(r.item)||!((r.sku===''||text(r.sku))&&(r.barcode===''||text(r.barcode,80)))||(!r.sku&&!r.barcode))throw Error();
+ const rk=r.vendor+'|'+r.item,lk=JSON.stringify([r.local,r.sku,r.barcode]);if(remote.has(rk)||local.has(lk)||owners.has(r.local)&&owners.get(r.local)!==r.seller||rows.some(x=>x.local===r.local&&((r.sku&&x.sku===r.sku)||(r.barcode&&x.barcode===r.barcode))))throw Error();remote.add(rk);local.add(lk);owners.set(r.local,r.seller);rows.push(Object.freeze({...r}));}
+ return {state:rows.length?'configured':'not_configured',rows};}catch{return {state:'invalid_configuration',rows:[]};}
+}
+const config=(env=process.env)=>parse(env.DCENTER_INVENTORY107_BINDINGS);
+function guard(row,env=process.env){if(row?.country!=='KR')return null;const cfg=config(env);if(cfg.state==='invalid_configuration')return {state:'configuration_invalid',purchase_allowed:false,shared_stock_verified:false};if(cfg.rows.some(b=>b.local===row.id))return {state:'cross_channel_hold',purchase_allowed:false,shared_stock_verified:false};return null;}
+function option(row,b){if(!row||row.id!==b.local||row.seller_id!==b.seller||row.country!=='KR')return null;const v=row.details?.variants;if(v!==undefined&&!Array.isArray(v))return null;const all=v?.length?v:[{sku:row.details?.sku||'',barcode:row.details?.barcode||'',stock:row.stock,enabled:true}];const hits=all.filter(x=>x&&(!b.sku||x.sku===b.sku)&&(!b.barcode||x.barcode===b.barcode));if(hits.length!==1||!nat(hits[0].stock)||typeof hits[0].enabled!=='boolean')return null;return {stock:hits[0].stock,enabled:hits[0].enabled,option_scoped:!!v?.length};}
+function assess(row,b,remote,inventory){const o=option(row,b);if(!o||!remote||remote.seller_product_id!==b.product||!Array.isArray(remote.items)||!inventory||inventory.seller_product_id!==b.product||inventory.vendor_item_id!==b.item||!nat(inventory.stock)||typeof inventory.on_sale!=='boolean')return {state:'identity_unconfirmed',can_stop:false,can_zero:false,shared_stock_verified:false};const hits=remote.items.filter(x=>x&&(!b.sku||x.sku===b.sku)&&(!b.barcode||x.barcode===b.barcode));if(hits.length!==1||hits[0].vendor_item_id!==b.item||remote.items.filter(x=>x?.vendor_item_id===b.item).length!==1)return {state:'identity_unconfirmed',can_stop:false,can_zero:false,shared_stock_verified:false};const unavailable=!o.enabled||o.stock===0||row.status!=='approved'||row.verification_status!=='verified';return {state:unavailable?'local_unavailable':inventory.stock!==o.stock?'stock_mismatch':'same_quantity_unverified',local_stock:o.stock,remote_stock:inventory.stock,remote_on_sale:inventory.on_sale,option_scoped:o.option_scoped,can_stop:inventory.on_sale,can_zero:unavailable,shared_stock_verified:false};}
+// Allocation proposals are review only. No quantity is manufactured from a missing count.
+function allocation(total,allocations){if(!nat(total)||!Array.isArray(allocations)||!allocations.length||allocations.length>6)return {state:'invalid',safe:false};const seen=new Set();let sum=0;for(const a of allocations){if(!a||!['IGDC','쿠팡','당근','G마켓','옥션','기타'].includes(a.channel)||seen.has(a.channel)||!nat(a.quantity))return {state:'invalid',safe:false};seen.add(a.channel);sum+=a.quantity;}return {state:sum>total?'overallocated':'proposal_only',safe:sum<=total,total,allocated:sum,unallocated:Math.max(0,total-sum),shared_stock_verified:false};}
+module.exports={uuid,id,text,nat,parse,config,guard,option,assess,allocation};
