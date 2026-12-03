@@ -1,0 +1,21 @@
+'use strict';
+const DB=require('./lib/distribution-center-db-config'),auth=require('./lib/distribution-center-auth'),access=require('./lib/distribution-center-access'),C=require('./lib/distribution-center-core'),Act=require('./lib/igdc-center-activation.v1'),D=require('./lib/distribution-center-discovery'),R=require('../../distribution-center/wholesale84-core'),T=require('../../distribution-center/wholesale74-core');
+const response=(statusCode,data)=>({statusCode,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'},body:JSON.stringify({schema:'igdc.wholesale84-server/1',read_only:true,order_allowed:false,payment_allowed:false,...data})});
+const Budget=require('./lib/distribution-center-budget88');
+const eq=x=>'eq.'+x;
+async function read(table,params){const {url,key}=DB.resolve();const r=await fetch(url+'/rest/v1/'+table+'?'+new URLSearchParams(params),{headers:{apikey:key,Authorization:'Bearer '+key},redirect:'error',signal:AbortSignal.timeout(5000)});if(!r.ok)throw C.error(503,'db_read_failed');const d=await D.boundedJson(r);if(!Array.isArray(d)||d.length>2)throw C.error(503,'db_response_invalid');return d;}
+function one(rows){if(!Array.isArray(rows)||rows.length>1)throw C.error(503,'duplicate_or_invalid_record');return rows[0]||null;}
+function parse(b){if(!b||!T.uuid(b.product)||!R.channels.has(b.channel)||!['prepay','supplier_direct','postpay','split'].includes(b.mode)||!Number.isSafeInteger(b.quantity)||b.quantity<1||b.quantity>100)throw C.error(400,'request_invalid');return {product:b.product.toLowerCase(),channel:b.channel,mode:b.mode,quantity:b.quantity};}
+function makeHandler({authenticate=auth.authenticateMember,scope=access.scope,db=read,throttle=D.throttle,budget=null}={}){return async e=>{let stage='request';try{
+ if(e.httpMethod!=='POST')return response(405,{stage,status:'method_not_allowed'});if(typeof e.body!=='string'||e.body.length>1000)return response(400,{stage,status:'request_invalid'});let q;try{q=parse(JSON.parse(e.body));}catch{return response(400,{stage,status:'request_invalid'});}
+ stage='authorization';const m=await authenticate(e),g0=auth.headquartersClaim(m)?null:one(await db('dcenter_grants',{member_id:eq(m.memberId),limit:'2'})),g=await scope(e,m,g0,e.headers?.['x-dcenter-country']||e.headers?.['X-DCenter-Country']);if(g.country!=='KR')return response(403,{stage,status:'kr_scope_required'});throttle(m.memberId,'site');
+ stage='country_activation';const a=one(await db(Act.TABLE,{country:eq(g.country),limit:'2',select:'country,enabled,revision'}));const enabled=!!a&&Act.rowValid(a)&&a.country===g.country&&a.enabled===true;
+ stage='product_lookup';const row=one(await db('dcenter_products',{id:eq(q.product),country:eq(g.country),...(g.role==='seller'?{seller_id:eq(m.memberId)}:{}),limit:'2',select:'id,country,seller_id,section,brand,cost,shipping,stock,revision,details'}));if(!row||row.id!==q.product||!C.allowed(g,m,row))return response(404,{stage,status:'authorized_product_not_found'});
+ stage='operator_grant';const grant=one(await db('dcenter_grants',{member_id:eq(row.seller_id),limit:'2'}));
+ stage='trade_policy';const policy=one(await db('igdc_dcenter_trade_policy_v84',{member_id:eq(row.seller_id),country:eq(g.country),limit:'2'}));
+ stage='review';const result=R.review({row,grant,policy,enabled,activationRevision:a?.revision,channel:q.channel,mode:q.mode,quantity:q.quantity});
+ // Only the server-selected product owner can determine which budget to read.
+ if(q.mode==='prepay'&&result.status==='policy_review_only'&&budget){let snapshot=null;try{snapshot=await budget({member:row.seller_id,country:g.country,grantRevision:grant.scope_revision,activationRevision:a.revision});}catch{}const assessment=Budget.evaluate(snapshot,result.estimated_cost);result.budget_review=assessment;result.remaining_budget_verified=assessment.remaining_budget_verified;if(!assessment.estimate_within_limit){result.status='held';result.reasons=[...result.reasons,assessment.status];}}
+ return response(200,{stage,country:g.country,...result});
+ }catch(err){return response(err.statusCode||503,{stage,status:'request_failed'});}};}
+exports.parse=parse;exports.makeHandler=makeHandler;exports.handler=makeHandler({budget:Budget.read});
