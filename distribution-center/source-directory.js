@@ -23,6 +23,7 @@ rows.push(...marketSources.filter(x=>x[4]==='supplier').map(([name,origin,host,c
 rows.push({name:'도매장터',origin:'KR',url:'https://www.domaejangteo.com/',category:'도매 특가·재고처분 (최소 매입 수량 확인)',type:'shop',discountWholesale:true});
 // Domestic wholesale discovery references; no approval or price claim.
 for(const r of window.DCenterWholesale70?.registry||[]){if(!rows.some(x=>x.name===r.name&&x.type==='supplier'))rows.push({name:r.name,origin:'KR',url:r.url,type:'supplier',category:'도매·B2B'});}
+for(const r of window.DCenter131?.registry||[]){if(r.route==='catalog'&&!rows.some(x=>x.name===r.name))rows.push({name:r.name,origin:'KR',url:r.url,type:'supplier',category:'도매·B2B',managementGroups:r.groups});}
 const localKey='igdc-dcenter-demo-sources-v1';
 const extras=[];let selected=null,managementGroup='';window.DCenter103CollectionGroup=()=>managementGroup;
 function addRows(list,temporary=false){for(const r of list){if(!r||typeof r.name!=='string'||!['brand','manufacturer','supplier','shop'].includes(r.type)||!window.DCenterCatalog.countries.some(c=>c.code===r.origin))continue;try{const u=new URL(r.url);if(u.protocol!=='https:'||u.username||u.password)continue;}catch{continue;}if(!rows.some(x=>x.name===r.name&&x.origin===r.origin&&x.type===r.type)){const x={name:r.name,origin:r.origin,type:r.type,url:r.url,category:'직접 등록',id:r.id,managementGroups:Array.isArray(r.managementGroups)?r.managementGroups.filter(G.valid):[],temporary};rows.push(x);if(!temporary)extras.push(x);}}}
