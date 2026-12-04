@@ -2,3 +2,5 @@
 
 /* 127: a single compact work area, no repeated search controls. */
 #dc105-collection>.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}#dc105-collection>.toolbar>select,#dc105-collection>.toolbar>label:first-child{flex:1 1 100%;max-width:100%}#dc105-collection>.toolbar>button{width:auto;flex:0 1 auto;margin:0}#dc127-filter{flex:1 1 100%;margin:0;border:0;padding:3px 0;font-size:13px}#dc127-filter input{width:100%;margin-top:6px}#dc105-collection>small{display:block;font-size:12px;line-height:1.5;color:#52677a}#dc105-collection>.dc66-grid{margin:8px 0}#dc105-collection>.dc66-grid:empty{display:none}#dc105-collection>.toolbar>input:not([type=checkbox]){flex:1 1 100%}#dc105-collection button:focus-visible{outline:2px solid #23567d;outline-offset:2px}
+
+#dc105-collection>.toolbar>#dc130-brand,#dc105-collection>.toolbar>#dc130-supplier{flex:1 1 min(100%,240px);min-width:0}#dc105-collection>.toolbar>#dc130-batch-size{flex:0 1 auto;min-width:120px}
