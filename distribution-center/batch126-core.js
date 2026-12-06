@@ -23,18 +23,20 @@
   function add(s,query,brandQuery=''){const address=P.browserPage({...s,country},query,group);if(!address||!cap.same(address,s.url)||P.blockedPath(new URL(address)))return;const k=address;if(seen.has(k))return;seen.add(k);jobs.push({url:address,source:s,query,brandQuery});}
   // First pass covers all eligible providers and all primary brand queries before aliases.
   // Never substitute a supplier home page for a brand query multiple times.
-  if(mode==='brand'){
+  if(String(keyword).trim()){
+   for(const s of preferred){const queries=C.productQueries(term,mode==='brand'?brand:'',country);for(const q of queries)add(s,q,mode==='brand'&&brand?B.canonical(brand):'');}
+  }else if(mode==='brand'){
    for(const s of preferred){const b=brandNames[0],q=b?B.searchTerms(b,country)[0]:term;const specific=P.browserPage({...s,country},q,group),generic=P.browserPage({...s,country},term,group);if(b&&specific!==generic)add(s,q,b);else add(s,term);}
    for(const b of brandNames)for(const s of preferred){const q=B.searchTerms(b,country)[0],generic=P.browserPage({...s,country},term,group),specific=P.browserPage({...s,country},q,group);if(specific!==generic)add(s,q,b);}
    for(const s of preferred)add(s,term);
    for(const b of brandNames)for(const s of preferred)for(const q of B.searchTerms(b,country).slice(1)){const address=P.browserPage({...s,country},q,group);if(address!==P.browserPage({...s,country},term,group))add(s,q,b);}
   }else for(const s of preferred)add(s,term);
-  return {jobs,brands:brandNames,supplier_count:preferred.length};
+  return {jobs,brands:keyword&&mode==='brand'&&!brand?[]:brandNames,supplier_count:preferred.length};
  }
- function map(packet,job,group,brands,mode){
+ function map(packet,job,group,brands,mode,keyword=''){
   if(!job||!packet||!Array.isArray(packet.records)||packet.management_group!==group||!cap.same(packet.page_url,job.url))throw Error('수집 출처 또는 상품군 불일치');
   const checked=cap.validate(packet,job.source.url);const rows=[];
-  for(const row of checked.rows){if(['OutOfStock','SoldOut'].includes(row.availability)||!P.detailPath(new URL(row.source_url))||(typeof module==='object'&&module.exports?require('./catalog155-core'):root.DCenterCatalog155)?.decide(row,group).ok!==true)continue;const hits=mode==='brand'?matches(brands,row):[];
+  for(const row of checked.rows){if(['OutOfStock','SoldOut'].includes(row.availability)||!P.detailPath(new URL(row.source_url))||(typeof module==='object'&&module.exports?require('./catalog155-core'):root.DCenterCatalog155)?.decide(row,group).ok!==true)continue;const K=typeof module==='object'&&module.exports?require('./catalog155-core'):root.DCenterCatalog155;if(keyword&&!K.accept(row,group,job.brandQuery||'',keyword).ok)continue;const hits=mode==='brand'?matches(brands,row):[];
    // Preserve unclassified brand candidates as review evidence, not falsely assign the search term.
    if(mode==='brand'&&hits.length!==1)continue;
    const source={...job.source,...(hits.length===1?{brandQuery:hits[0]}:{})};
