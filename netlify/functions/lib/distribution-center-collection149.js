@@ -19,14 +19,14 @@ function pageResult(s,data,q,now){
  const p=C.page({...data,country:'KR',read_only:true},q.provider,q.group,q.keyword,{page:s.page,cursor:s.cursor},now);
  if(p.code==='response_limit'||p.code==='response_unverified')return {...s,state:'held',code:p.code};
  const map=new Map(s.rows.map(r=>[r.id,r]));const K=require('../../../distribution-center/catalog155-core');const originals=new Map(data.rows.map(o=>[o.id,o]));
- for(const r of p.rows){if(!cleanId(r.id))continue;map.set(r.id,{id:r.id,title:r.title,cost:r.cost,shipping:r.shipping,stock:r.stock,moq:r.moq,kind:r.kind,observed_at:r.observed_at,source_status:r.source_status,option_stock_total:r.option_stock_total,record:K.officialResult(originals.get(r.id),q.group,'',q.keyword)?.record||null});}
+ for(const r of p.rows){if(!cleanId(r.id))continue;const candidate=K.officialResult(originals.get(r.id),q.group,'',q.keyword);map.set(r.id,{id:r.id,title:r.title,cost:r.cost,shipping:r.shipping,stock:r.stock,moq:r.moq,kind:r.kind,observed_at:r.observed_at,source_status:r.source_status,option_stock_total:r.option_stock_total,record:candidate?.record||null,preview_images:candidate?.preview_images||[],review_only:candidate?.review_only===true});}
  if(map.size>maxRows||Buffer.byteLength(JSON.stringify([...map.values()]))>3500000)return {...s,state:'held',code:'review_capacity_reached'}; // do not silently drop a page
- const next=p.next,more=data.has_more===true;
+ const next=p.next,more=data.has_more===true,failedOnly=(Array.isArray(data.rejected)?data.rejected:[]).filter(x=>!originals.has(x.id)).length;
  let state='ready',resultCode=code;
  if(more&&(!next||next.cursor&&s.cursors.includes(next.cursor))){state='held';resultCode='pagination_unverified';}
  else if(!more)state='complete';
  else if(s.pages+1>=maxPages||map.size>=maxRows){state='held';resultCode='review_capacity_reached';}
- return {...s,state,code:resultCode,pages:s.pages+1,raw:s.raw+p.raw_count+(Array.isArray(data.rejected)?data.rejected.length:0),rejected:s.rejected+p.rejected+(Array.isArray(data.rejected)?data.rejected.length:0),rows:[...map.values()],page:next?.page??s.page,cursor:next?.cursor??null,cursors:next?.cursor?[...s.cursors,next.cursor]:s.cursors,attempt:0};
+ return {...s,state,code:resultCode,pages:s.pages+1,raw:s.raw+p.raw_count+failedOnly,rejected:s.rejected+p.rejected+failedOnly,rows:[...map.values()],page:next?.page??s.page,cursor:next?.cursor??null,cursors:next?.cursor?[...s.cursors,next.cursor]:s.cursors,attempt:0};
 }
 async function run(q,{owner,env=process.env,store,now=Date.now(),read=S.read,authorize=async()=>true}={}){
  if(!owner||!store)throw Error('storage_or_owner_required');const k=key(q,owner,env),old=await store.getWithMetadata(k,{type:'json',consistency:'strong'}),s=old?.data||initial();
@@ -36,7 +36,7 @@ async function run(q,{owner,env=process.env,store,now=Date.now(),read=S.read,aut
  if(s.attempt>=3){const held={...s,state:'held',code:'retry_limit',updated:now};const r=await store.setJSON(k,held,old?{onlyIfMatch:old.etag}:{onlyIfNew:true});return r?.modified?publicResult(held):{...publicResult(s),state:'concurrent_update'};}
  const route=S.routes(env)[q.provider];if(q.provider==='specialoffer'&&route==='configured_not_tested'&&((new Date(now).getUTCHours()+9)%24<1||(new Date(now).getUTCHours()+9)%24>=6))return {...publicResult(s),state:'configuration_required',code:'provider_collection_window_required',can_continue:false};if(route!=='configured_not_tested')return {...publicResult(s),state:'configuration_required',code:route,can_continue:false};
  const claim={...s,state:'running',attempt:s.attempt+1,lease_until:now+leaseMs,updated:now};const lock=await store.setJSON(k,claim,old?{onlyIfMatch:old.etag}:{onlyIfNew:true});if(!lock?.modified||!lock.etag)return {...publicResult(s),state:'concurrent_update'};
- let result;try{if(!await authorize())result={...claim,state:'retry',code:'authorization_changed'};else result=pageResult(claim,await read(q.provider,q.keyword,{env,now,page:s.page,cursor:s.cursor}),q,now);}catch{result={...claim,state:'retry',code:'request_failed'};}
+ let result;try{if(!await authorize())result={...claim,state:'retry',code:'authorization_changed'};else result=pageResult(claim,await read(q.provider,q.keyword,{env,now,page:s.page,cursor:s.cursor,group:q.group}),q,now);}catch{result={...claim,state:'retry',code:'request_failed'};}
  result.updated=now;delete result.lease_until;if(result.state==='retry'){result.retry_after=now+60000; if(result.attempt>=3)result.state='held';}else delete result.retry_after;
  const saved=await store.setJSON(k,result,{onlyIfMatch:lock.etag});return saved?.modified?publicResult(result):{...publicResult(s),state:'concurrent_update'};
 }

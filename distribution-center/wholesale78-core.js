@@ -51,7 +51,7 @@
   if(!/^\d{1,15}$/.test(id)||!['domeme','domeggook'].includes(channel))throw Error('supplier_request_invalid');
   const x=payload?.basis?payload:payload?.domeggook?.basis?payload.domeggook:null;
   if(!x||String(x.basis.no)!==id||!text(x.basis.title,150))throw Error('supplier_identity_mismatch');
-  if(x.basis.adult!==false)throw Error('supplier_adult_status_unconfirmed');
+  if(x.basis.adult!==false&&x.basis.adult!=='false')throw Error('supplier_adult_status_unconfirmed');
   const cost=integer(channel==='domeme'?x.price?.supply:x.price?.dome,1); // quantity-discount string not a single-item price
   const option_titles=[],options=[];let option_rows_truncated=false,optionsKnown=false;
   if(typeof x.selectOpt==='string'&&x.selectOpt.length<=300000){try{const opt=JSON.parse(x.selectOpt);if(opt?.type==='combination'&&opt.data&&typeof opt.data==='object'&&!Array.isArray(opt.data)){

@@ -12,7 +12,7 @@
   return list.filter(x=>{try{return G.sourceMatch(group,x)&&(!supplier||x.type==='brand'||sourceKey(x)===supplier)&&(!brand||x.type!=='brand'||B.canonical(x.name)===B.canonical(brand));}catch{return false;}});
  }
  function brands(sources,group,country){return B.plan(sources,group,country,'').brands;}
- function matches(brands,row){return [...new Set(brands.filter(b=>B.matches(b,row)).map(B.canonical))];}
+ function matches(brands,row){const K=typeof module==='object'&&module.exports?require('./catalog155-core'):root.DCenterCatalog155;return [...new Set(brands.filter(b=>K?K.brandOK(b,row):B.matches(b,row)).map(B.canonical))];}
  function chunk(jobs,offset,size=40){return jobs.slice(offset,offset+(Number(size)===20?20:40));}
  function plan(sources,group,country,mode,keyword='',brand='',supplier=''){
   if(!['brand','all'].includes(mode)||!G.valid(group)||!/^[A-Z]{2}$/.test(country))throw Error('검색 조건 확인');
@@ -34,7 +34,7 @@
  function map(packet,job,group,brands,mode){
   if(!job||!packet||!Array.isArray(packet.records)||packet.management_group!==group||!cap.same(packet.page_url,job.url))throw Error('수집 출처 또는 상품군 불일치');
   const checked=cap.validate(packet,job.source.url);const rows=[];
-  for(const row of checked.rows){if(['OutOfStock','SoldOut'].includes(row.availability)||!P.detailPath(new URL(row.source_url))||G.classify(row.title)!==group)continue;const hits=mode==='brand'?matches(brands,row):[];
+  for(const row of checked.rows){if(['OutOfStock','SoldOut'].includes(row.availability)||!P.detailPath(new URL(row.source_url))||(typeof module==='object'&&module.exports?require('./catalog155-core'):root.DCenterCatalog155)?.decide(row,group).ok!==true)continue;const hits=mode==='brand'?matches(brands,row):[];
    // Preserve unclassified brand candidates as review evidence, not falsely assign the search term.
    if(mode==='brand'&&hits.length!==1)continue;
    const source={...job.source,...(hits.length===1?{brandQuery:hits[0]}:{})};
