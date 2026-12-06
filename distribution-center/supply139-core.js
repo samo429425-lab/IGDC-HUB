@@ -33,7 +33,7 @@
  function observation(o,id,group,keyword,now=Date.now()){
   if(!o||o.provider!==id||!providers.some(p=>p.id===id)||!txt(o.id,80)||!txt(o.title,300)||!G.valid(group))return null;
   // Exact filter: no home page or unrelated category becomes a quote.
-  if(G.classify(o.title)!==group||keyword&&!norm([o.title,o.brand,o.model].filter(Boolean).join(' ')).includes(norm(keyword))&&!B.matches(keyword,o))return null;
+  const K=common?require('./catalog155-core'):root.DCenterCatalog155;if(!K||!K.accept(o,group,'',keyword).ok)return null;
   const cost=W.num(o.supply_price??o.member_supply_price??o.reported_price,1),ship=W.num(o.shipping),stock=W.num(o.stock,0,1e6),moq=W.num(o.moq,1,1e6),url=safeURL(o.url),reasons=[];
   if(!fresh(o.observed_at,now,600000))reasons.push('observation_stale');if(cost===null)reasons.push('supplier_price_missing');if(ship===null)reasons.push('shipping_unknown');if(stock===null||stock<1)reasons.push('stock_unknown_or_empty');if(moq!==1)reasons.push('single_unit_unconfirmed');if(o.active===false||/^(?:SOLD_OUT|soldout|sold_out|품절|단종|판매종료)$/i.test(o.source_status||''))reasons.push('not_active');if(!url)reasons.push('source_url_unconfirmed');
   const single=['domeme','domeggook'].includes(id)&&o.quote_eligible===true&&o.option_free===true&&o.unit===1&&o.active===true&&Array.isArray(o.reasons)&&!o.reasons.length&&!reasons.length;

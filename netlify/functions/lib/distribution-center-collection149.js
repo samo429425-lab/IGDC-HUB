@@ -18,9 +18,9 @@ function pageResult(s,data,q,now){
  if(!Array.isArray(data.rows)||typeof data.has_more!=='boolean'||data.provider&&data.provider!==q.provider)return {...s,state:'retry',code:'response_unverified'};
  const p=C.page({...data,country:'KR',read_only:true},q.provider,q.group,q.keyword,{page:s.page,cursor:s.cursor},now);
  if(p.code==='response_limit'||p.code==='response_unverified')return {...s,state:'held',code:p.code};
- const map=new Map(s.rows.map(r=>[r.id,r]));
- for(const r of p.rows){if(!cleanId(r.id))continue;map.set(r.id,{id:r.id,title:r.title,cost:r.cost,shipping:r.shipping,stock:r.stock,moq:r.moq,kind:r.kind,observed_at:r.observed_at,source_status:r.source_status,option_stock_total:r.option_stock_total});}
- if(map.size>maxRows)return {...s,state:'held',code:'review_capacity_reached'}; // do not silently drop a page
+ const map=new Map(s.rows.map(r=>[r.id,r]));const K=require('../../../distribution-center/catalog155-core');const originals=new Map(data.rows.map(o=>[o.id,o]));
+ for(const r of p.rows){if(!cleanId(r.id))continue;map.set(r.id,{id:r.id,title:r.title,cost:r.cost,shipping:r.shipping,stock:r.stock,moq:r.moq,kind:r.kind,observed_at:r.observed_at,source_status:r.source_status,option_stock_total:r.option_stock_total,record:K.officialResult(originals.get(r.id),q.group,'',q.keyword)?.record||null});}
+ if(map.size>maxRows||Buffer.byteLength(JSON.stringify([...map.values()]))>3500000)return {...s,state:'held',code:'review_capacity_reached'}; // do not silently drop a page
  const next=p.next,more=data.has_more===true;
  let state='ready',resultCode=code;
  if(more&&(!next||next.cursor&&s.cursors.includes(next.cursor))){state='held';resultCode='pagination_unverified';}
