@@ -20,7 +20,7 @@
   {name:'국민클럽비투비',groups:['beauty','fashion','outdoor','digital','daily','food','living','other'],url:'https://kmclubb2b.com/home/landing/qna.php',route:'폐쇄몰 및 공동구매 전용 · 쿠팡 등 오픈마켓 판매 부적합 · 별도 서면 승인 필요'},
   {name:'공구비 09B',groups:['beauty','fashion','outdoor','digital','daily','food','living','other'],url:'https://09b.kr/m/',route:'공동구매 공급사 매칭 · 직접배송·정산·외부 판매 허용 확인'}
  ];
- function channelsFor(group){return channels.filter(x=>x.groups.includes(group));}
+ function channelsFor(group){const A=common?require('./supplier172-core'):root.DCenter172;return [...channels.filter(x=>!A?.byURL(x)),...(A?.providers||[]).map(p=>({name:p.name,groups:p.groups,url:p.url,docs:p.docs,route:p.next+' · '+A.labels[p.api]}))].filter(x=>x.groups.includes(group));}
  const txt=(v,n=150)=>typeof v==='string'&&v.trim()&&v.length<=n&&!/[\x00-\x1f\x7f]/.test(v)?v.trim():'';
  const norm=v=>txt(v,300).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
  const exact=v=>txt(v,300).normalize('NFKC').toLowerCase().replace(/\s+/g,' ');

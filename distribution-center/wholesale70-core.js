@@ -11,6 +11,9 @@ const registry=[
  ['dometopia','도매토피아','https://dometopia.com/','https://dometopia.com/page/index?tpl=etc%2Fonline_info.html','생활·주방·잡화','candidate','배송대행·이미지 이용 조건 확인'],
  ['sellermatch','셀러매치','https://www.sellermatch.co.kr/','https://www.sellermatch.co.kr/','공급사 발굴·전문 도매','candidate','개별 공급사 거래 조건 확인'],
  ['onlyumall','온리유몰','https://onlyumall.co.kr/','https://onlyumall.co.kr/company','농수축산·식품·생활용품','candidate','사업자 도매; 공급가·재고·배송·판매권 개별 확인'],
+ ['dome4u','도매포유','https://www.dome4u.co.kr/','https://www.dome4u.co.kr/home/customer/','생활·종합 도매·위탁배송','candidate','유료 API 제외 · 무료 DB 검토'],
+ ['wholesaledepot','도매창고','https://www.wholesaledepot.co.kr/','https://www.wholesaledepot.co.kr/join','종합 도매·위탁배송','candidate','판매회원 승인 대기 · 무료 DB 안내'],
+ ['sellerfriend','셀러프렌드','https://www.sellerfriend.co.kr/','https://www.sellerfriend.co.kr/','생활·종합 도매','candidate','사업자 회원 승인 대기 · 상품 DB 안내'],
  ['sellstar','셀스타','https://sellstar.kr/','https://sellstar.kr/','직접 정산형 후보','candidate','외부 마켓 및 IGDC 직접 연동 미확인']
 ].map(([id,name,url,docs,category,api,note])=>Object.freeze({id,name,url,docs,category,api,note,country:'KR',terms:'unverified',funding:'unverified'}));
 Object.freeze(registry);

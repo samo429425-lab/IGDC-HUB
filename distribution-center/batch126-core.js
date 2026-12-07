@@ -8,7 +8,7 @@
  const LIMIT=40, SESSION_LIMIT=200;
  const sourceKey=x=>JSON.stringify([x.type,x.name,x.origin,x.url]);
  function scoped(sources,group,country,brand='',supplier=''){
-  const list=Array.isArray(sources)?sources:[];
+  const A=typeof module==='object'&&module.exports?require('./supplier172-core'):root.DCenter172;const list=(Array.isArray(sources)?sources:[]).filter(s=>!A||A.automatic(s));
   return list.filter(x=>{try{return G.sourceMatch(group,x)&&(!supplier||x.type==='brand'||sourceKey(x)===supplier)&&(!brand||x.type!=='brand'||B.canonical(x.name)===B.canonical(brand));}catch{return false;}});
  }
  function brands(sources,group,country){return B.plan(sources,group,country,'').brands;}
