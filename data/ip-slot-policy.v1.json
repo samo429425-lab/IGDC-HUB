@@ -244,7 +244,7 @@
       },
       "distribution-others": {
         "strategyId": "distribution-others",
-        "role": "household_essentials_living_category_section",
+        "role": "daily_essentials_kitchenware_category_section",
         "allowedProductClasses": [
           "physical_product",
           "verified_marketplace_offer",
@@ -256,7 +256,7 @@
       },
       "distribution-extra": {
         "strategyId": "distribution-extra",
-        "role": "other_packaged_food",
+        "role": "packaged_food_grocery",
         "allowedProductClasses": [
           "physical_product",
           "verified_marketplace_offer",
@@ -276,6 +276,18 @@
         ],
         "requiredSlotProfiles": [
           "distribution-right-curated"
+        ]
+      },
+      "distribution-misc": {
+        "strategyId": "distribution-misc",
+        "role": "other_verified_physical_goods",
+        "allowedProductClasses": [
+          "physical_product",
+          "verified_marketplace_offer",
+          "producer_cooperative_offer"
+        ],
+        "requiredSlotProfiles": [
+          "distribution-misc"
         ]
       }
     },

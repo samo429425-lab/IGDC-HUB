@@ -22,6 +22,7 @@
   if(/인형옷|인형\s*(?:의류|용)|미니어처|키링|열쇠고리|key\s*ring|keychain|figurine|doll\s*(?:clothes|clothing)/.test(t))return 'other';
   if(apparel.test(t)&&/프린트|프린팅|캐릭터|무늬|패턴/.test(t)&&!/완구|장난감|피규어/.test(t))return 'fashion';
   if(/피규어|인형|장난감|doll/.test(t))return 'other';
+  if(/주방용품|조리도구|프라이팬|후라이팬|냄비|도마|식기|그릇|접시|커피잔|찻잔|머그잔|텀블러|밀폐용기|키친툴|kitchenware|cookware|tableware|frying\s*pan|cutting\s*board|coffee\s*cup|food\s*container/.test(t))return G.classify(t);
   if(/라면|과자|김치|즉석밥|컵밥|식품|생수|음료|\bfood\b|\bsnack\b/.test(t)&&!/라면\s*(?:용기|그릇|냄비)|과자\s*(?:봉지|보관|통)|식품\s*(?:용기|보관|밀폐)/.test(t))return 'food';
   if(apparel.test(t))return 'fashion';
   if(/하이라이터|아이섀도|아이쉐도|립틴트|틴트|마스카라|쿠션\s*하이라이터|비비\s*로션|bb\s*cream|\bampoule\b|\bhighlighter\b/.test(t))return 'beauty';

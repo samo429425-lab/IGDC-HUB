@@ -1100,7 +1100,8 @@ a[id*="qna"]{
 #sec-special .thumb-scroller > .thumb-card,
 #sec-footwear .thumb-scroller > .thumb-card,
 #sec-others .thumb-scroller > .thumb-card,
-#sec-extra .thumb-scroller > .thumb-card{
+#sec-extra .thumb-scroller > .thumb-card,
+#sec-misc .thumb-scroller > .thumb-card{
   height:auto !important;
   min-height:0 !important;
   max-height:none !important;
@@ -1119,7 +1120,8 @@ a[id*="qna"]{
 #sec-special .thumb-card .thumb-img,
 #sec-footwear .thumb-card .thumb-img,
 #sec-others .thumb-card .thumb-img,
-#sec-extra .thumb-card .thumb-img{
+#sec-extra .thumb-card .thumb-img,
+#sec-misc .thumb-card .thumb-img{
   width:100% !important;
   height:auto !important;
   min-height:0 !important;
@@ -1135,7 +1137,8 @@ a[id*="qna"]{
 #sec-special .thumb-card .thumb-body,
 #sec-footwear .thumb-card .thumb-body,
 #sec-others .thumb-card .thumb-body,
-#sec-extra .thumb-card .thumb-body{
+#sec-extra .thumb-card .thumb-body,
+#sec-misc .thumb-card .thumb-body{
   padding:10px 12px !important;
   gap:7px !important;
 }
@@ -1147,7 +1150,8 @@ a[id*="qna"]{
 #sec-special .thumb-card > .thumb-title,
 #sec-footwear .thumb-card > .thumb-title,
 #sec-others .thumb-card > .thumb-title,
-#sec-extra .thumb-card > .thumb-title{
+#sec-extra .thumb-card > .thumb-title,
+#sec-misc .thumb-card > .thumb-title{
   padding:8px 9px 4px !important;
   line-height:1.35 !important;
 }
@@ -1159,7 +1163,8 @@ a[id*="qna"]{
 #sec-special .thumb-card > .thumb-meta,
 #sec-footwear .thumb-card > .thumb-meta,
 #sec-others .thumb-card > .thumb-meta,
-#sec-extra .thumb-card > .thumb-meta{
+#sec-extra .thumb-card > .thumb-meta,
+#sec-misc .thumb-card > .thumb-meta{
   padding:0 9px 8px !important;
 }
 </style>
@@ -1173,7 +1178,8 @@ a[id*="qna"]{
 #sec-special .thumb-scroller > .thumb-card,
 #sec-footwear .thumb-scroller > .thumb-card,
 #sec-others .thumb-scroller > .thumb-card,
-#sec-extra .thumb-scroller > .thumb-card{
+#sec-extra .thumb-scroller > .thumb-card,
+#sec-misc .thumb-scroller > .thumb-card{
   display:grid !important;
   grid-template-rows:minmax(0,1fr) auto auto !important;
   height:auto !important;
@@ -1191,7 +1197,8 @@ a[id*="qna"]{
 #sec-special .thumb-card .thumb-img,
 #sec-footwear .thumb-card .thumb-img,
 #sec-others .thumb-card .thumb-img,
-#sec-extra .thumb-card .thumb-img{
+#sec-extra .thumb-card .thumb-img,
+#sec-misc .thumb-card .thumb-img{
   width:100% !important;
   height:100% !important;
   min-height:0 !important;
@@ -1208,7 +1215,8 @@ a[id*="qna"]{
 #sec-special .thumb-card > .thumb-title,
 #sec-footwear .thumb-card > .thumb-title,
 #sec-others .thumb-card > .thumb-title,
-#sec-extra .thumb-card > .thumb-title{
+#sec-extra .thumb-card > .thumb-title,
+#sec-misc .thumb-card > .thumb-title{
   margin:0 !important;
   padding:9px 9px 5px !important;
   line-height:1.35 !important;
@@ -1223,7 +1231,8 @@ a[id*="qna"]{
 #sec-special .thumb-card > .thumb-meta,
 #sec-footwear .thumb-card > .thumb-meta,
 #sec-others .thumb-card > .thumb-meta,
-#sec-extra .thumb-card > .thumb-meta{
+#sec-extra .thumb-card > .thumb-meta,
+#sec-misc .thumb-card > .thumb-meta{
   margin:0 !important;
   padding:0 9px 9px !important;
   min-height:0 !important;
@@ -1245,6 +1254,7 @@ a[id*="qna"]{
   #sec-footwear .thumb-scroller,
   #sec-others .thumb-scroller,
   #sec-extra .thumb-scroller,
+  #sec-misc .thumb-scroller,
   #mobile-ad-rail-list,
   .brand-rail[data-mobile-in-main="1"] .thumb-grid[data-psom-key="distribution-right"]{
     overflow-x:auto !important;
@@ -1263,6 +1273,7 @@ a[id*="qna"]{
   #sec-footwear .thumb-scroller > *,
   #sec-others .thumb-scroller > *,
   #sec-extra .thumb-scroller > *,
+  #sec-misc .thumb-scroller > *,
   #mobile-ad-rail-list > *,
   .brand-rail[data-mobile-in-main="1"] .thumb-grid[data-psom-key="distribution-right"] > *{
     scroll-snap-stop:normal !important;
@@ -1278,6 +1289,7 @@ a[id*="qna"]{
   #sec-footwear .thumb-scroller,
   #sec-others .thumb-scroller,
   #sec-extra .thumb-scroller,
+  #sec-misc .thumb-scroller,
   #mobile-ad-rail-list,
   .brand-rail[data-mobile-in-main="1"] .thumb-grid[data-psom-key="distribution-right"]{
     scroll-snap-type:none !important;
@@ -1295,7 +1307,8 @@ a[id*="qna"]{
 #sec-special .thumb-scroller > .thumb-card,
 #sec-footwear .thumb-scroller > .thumb-card,
 #sec-others .thumb-scroller > .thumb-card,
-#sec-extra .thumb-scroller > .thumb-card{
+#sec-extra .thumb-scroller > .thumb-card,
+#sec-misc .thumb-scroller > .thumb-card{
   display:grid !important;
   grid-template-rows:minmax(0,1fr) auto auto !important;
   align-items:stretch !important;
@@ -1307,7 +1320,8 @@ a[id*="qna"]{
 #sec-special .thumb-card > .thumb-title,
 #sec-footwear .thumb-card > .thumb-title,
 #sec-others .thumb-card > .thumb-title,
-#sec-extra .thumb-card > .thumb-title{
+#sec-extra .thumb-card > .thumb-title,
+#sec-misc .thumb-card > .thumb-title{
   min-height:48px !important;
   max-height:none !important;
   margin:0 !important;
@@ -1332,7 +1346,8 @@ a[id*="qna"]{
 #sec-special .thumb-card > .thumb-meta:empty,
 #sec-footwear .thumb-card > .thumb-meta:empty,
 #sec-others .thumb-card > .thumb-meta:empty,
-#sec-extra .thumb-card > .thumb-meta:empty{
+#sec-extra .thumb-card > .thumb-meta:empty,
+#sec-misc .thumb-card > .thumb-meta:empty{
   display:none !important;
 }
 /* Distribution right rail: match the 14px lower-caption pattern used by the other hubs. */
@@ -1428,7 +1443,7 @@ a[id*="qna"]{
 <div class="scroller-wrap"><div class="thumb-grid thumb-scroller thumb-list" data-psom-key="distribution-new"></div><button aria-label="向左滚动" class="rscroll left" type="button">‹</button><button aria-label="向右滚动" class="rscroll right" type="button">›</button></div>
 </section>
 <section class="content-box" id="sec-others">
-<h3>🧺 生活必需品 · 日用</h3>
+<h3>🧺 生活必需品 · 厨房用品</h3>
 <div class="scroller-wrap">
 <div class="thumb-grid thumb-scroller thumb-list" data-psom-key="distribution-others"></div>
 <button aria-label="向左滚动" class="rscroll left" type="button">‹</button>
@@ -1436,9 +1451,17 @@ a[id*="qna"]{
 </div>
 </section>
 <section class="content-box" id="sec-extra">
-<h3>📦 其他 · 食品</h3>
+<h3>🍎 食品 · 食材</h3>
 <div class="scroller-wrap">
 <div class="thumb-grid thumb-scroller thumb-list" data-psom-key="distribution-extra"></div>
+<button aria-label="向左滚动" class="rscroll left" type="button">‹</button>
+<button aria-label="向右滚动" class="rscroll right" type="button">›</button>
+</div>
+</section>
+<section class="content-box" id="sec-misc">
+<h3>📦 其他商品</h3>
+<div class="scroller-wrap">
+<div class="thumb-grid thumb-scroller thumb-list" data-psom-key="distribution-misc"></div>
 <button aria-label="向左滚动" class="rscroll left" type="button">‹</button>
 <button aria-label="向右滚动" class="rscroll right" type="button">›</button>
 </div>
@@ -3523,7 +3546,7 @@ window.addEventListener("message",function(ev){
 </script>
 <script defer="" src="/assets/js/placeholder-sweeper.js"></script>
 <script defer="" src="/assets/js/thumbnail-loader.compat.min.js?v=20261127-sections22"></script>
-<script defer="" src="/assets/js/distribution-products-automap.v3.js?v=20261127-sections22"></script>
+<script defer="" src="/assets/js/distribution-products-automap.v3.js?v=20261209-section23"></script>
 <script id="igdc-distribution-right-100-sync-v4" src="/assets/js/distribution-right-rail-mirror.v4.js" defer></script>
 </body>
 </html>

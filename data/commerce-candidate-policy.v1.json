@@ -603,17 +603,25 @@
           "욕실",
           "주방도구",
           "가정용 공구",
-          "생활용품"
+          "생활용품",
+          "생필품",
+          "주방용품",
+          "조리도구",
+          "식기",
+          "냄비",
+          "밀폐용기"
         ]
       },
       "distribution|distribution-extra": {
-        "intent": "other_packaged_food",
+        "intent": "packaged_food_grocery",
         "keywordsKo": [
-          "기타 상품",
+          "식품",
           "식재료",
           "농산물",
           "수산물",
-          "포장 식품"
+          "포장 식품",
+          "간편식",
+          "음료"
         ]
       },
       "distribution|distribution-right": {
@@ -679,6 +687,20 @@
           "등산복",
           "아웃도어 재킷",
           "트레킹 용품"
+        ]
+      },
+      "distribution|distribution-misc": {
+        "intent": "other_verified_physical_goods",
+        "keywordsKo": [
+          "기타 상품",
+          "반려동물용품",
+          "완구",
+          "장난감",
+          "취미용품",
+          "문구",
+          "사무용품",
+          "자동차용품",
+          "공예용품"
         ]
       }
     },

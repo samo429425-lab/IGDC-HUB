@@ -35,7 +35,7 @@
   const INITIAL_SEED_PER_SECTION=8;
   const STATIC_TIMEOUT=12000;
   const REGIONAL_TIMEOUT=8500;
-  const CACHE_PREFIX='igdc:distribution:instant-render:v5:';
+  const CACHE_PREFIX='igdc:distribution:instant-render:v6:';
 
   const SECTION_MAP=[
     {key:'distribution-recommend',selector:'[data-psom-key="distribution-recommend"]',limit:LIMIT_MAIN,label:'Recommend Item'},
@@ -45,7 +45,8 @@
     {key:'distribution-footwear',selector:'[data-psom-key="distribution-footwear"]',limit:LIMIT_MAIN,label:'Footwear Outdoor Item'},
     {key:'distribution-new',selector:'[data-psom-key="distribution-new"]',limit:LIMIT_MAIN,label:'New Item'},
     {key:'distribution-others',selector:'[data-psom-key="distribution-others"]',limit:LIMIT_MAIN,label:'Product Item'},
-    {key:'distribution-extra',selector:'[data-psom-key="distribution-extra"]',limit:LIMIT_MAIN,label:'Other Food Item'},
+    {key:'distribution-extra',selector:'[data-psom-key="distribution-extra"]',limit:LIMIT_MAIN,label:'Food Item'},
+    {key:'distribution-misc',selector:'[data-psom-key="distribution-misc"]',limit:LIMIT_MAIN,label:'Other Product Item'},
     {key:'distribution-right',selector:'[data-psom-key="distribution-right"]',limit:LIMIT_RIGHT,label:'Recommended Brand'}
   ];
   const ALIAS={

@@ -34,7 +34,7 @@
  function render(doc){
   list.textContent="";
   var info=document.createElement("p");info.style.margin="8px 0";
-  info.textContent="조회 항목 "+(doc.issues||[]).length+"건 · "+(dist?"22개 섹션 · 최근 확인된 이상/교체 대기":"3개 SNS · 저장된 근거 기준")+(doc.summary&&doc.summary.partial?" · 조회 일부 미완료":"");list.appendChild(info);
+  info.textContent="조회 항목 "+(doc.issues||[]).length+"건 · "+(dist?"23개 섹션 · 최근 확인된 이상/교체 대기":"3개 SNS · 저장된 근거 기준")+(doc.summary&&doc.summary.partial?" · 조회 일부 미완료":"");list.appendChild(info);
   if(dist&&doc.summary&&doc.summary.partial){var warning=document.createElement("p");warning.textContent="일부 진단 자료를 읽지 못했습니다. 표시 건수는 확인된 최소 건수이며 미조회 자료는 0건이 아닙니다. ("+(doc.summary.missingSources||[]).join(", ")+")";list.appendChild(warning);}
   if(!(doc.issues||[]).length){var p=document.createElement("p");p.textContent=doc.summary&&doc.summary.partial?"확인 가능한 자료에 표시할 항목이 없습니다. 미조회 자료 때문에 정상으로 확정할 수 없습니다.":"현재 저장된 점검 기록에 표시할 문제가 없습니다. 최근 조회 범위가 전체 실시간 정상 판정을 의미하지는 않습니다.";list.appendChild(p);return;}
   var outer=document.createElement("div");outer.style.overflowX="auto";var table=document.createElement("table");table.style.cssText="width:100%;border-collapse:collapse;font-size:12px;min-width:650px";

@@ -30,7 +30,7 @@ function ok(name,fn){return Promise.resolve().then(fn).then(()=>{passed++;consol
  try{
  fs.readFileSync=function(file,...args){if(String(file).endsWith('commerce-publication-canonical-issues.v1.json')||String(file).endsWith('commerce-candidate-review-queue.v1.json')){if(diagnostic&&String(file).endsWith('commerce-publication-canonical-issues.v1.json'))return JSON.stringify(diagnostic);const e=Error('fixture missing');e.code='ENOENT';throw e;}return oldRead.call(this,file,...args);};
  Store.select=async(_t,q)=>q.includes('scope_hub=eq.')?[]:state?[{id:'state',rule:{}}]:[];
- await ok('missing diagnostics displayed as partial with null totals',async()=>{const r=await report.report();assert.equal(r.summary.partial,true);assert.equal(r.summary.publicationSafetyHolds,null);assert.equal(r.summary.canonicalPublicationHolds,null);assert.equal(r.sections.length,22);assert.ok(r.sections.every(x=>x.complete===false));});
+ await ok('missing diagnostics displayed as partial with null totals',async()=>{const r=await report.report();assert.equal(r.summary.partial,true);assert.equal(r.summary.publicationSafetyHolds,null);assert.equal(r.summary.canonicalPublicationHolds,null);assert.equal(r.sections.length,23);assert.ok(r.sections.every(x=>x.complete===false));});
  diagnostic=doc;
  await ok('restored exact release supplies both issue categories',async()=>{const r=await report.report();assert.equal(r.summary.partial,false);assert.equal(r.summary.publicationSafetyHolds,1);assert.equal(r.summary.canonicalPublicationHolds,1);assert.equal(r.sections[0].issueCount,2);});
  diagnostic={...doc,rejectedTruncated:true};

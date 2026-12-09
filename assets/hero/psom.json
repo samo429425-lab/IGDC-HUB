@@ -113,6 +113,7 @@
         "new",
         "etc",
         "extra",
+        "distribution-misc",
         "right_panel"
       ]
     },
@@ -206,6 +207,7 @@
       "new",
       "etc",
       "extra",
+      "distribution-misc",
       "right_panel"
     ],
     "social": [
@@ -272,15 +274,16 @@
       "popular": "실시간 인기",
       "new": "신규 등록 상품",
       "special": "특별 상품",
-      "etc": "기타 상품",
+      "etc": "생필품·주방용품",
       "right_panel": "우측",
-      "extra": "기타·식품",
+      "extra": "푸드·식품",
       "distribution-footwear": "신발·아웃도어",
       "distribution-sponsor": "뷰티",
       "distribution-new": "소형가전",
       "distribution-special": "의류·패션",
-      "distribution-others": "생필품·생활",
-      "distribution-extra": "기타·식품"
+      "distribution-others": "생필품·주방용품",
+      "distribution-extra": "푸드·식품",
+      "distribution-misc": "기타 상품"
     },
     "social": {
       "social-maru": "social-maru",
@@ -332,11 +335,13 @@
     "sponsor": "뷰티",
     "new": "소형가전",
     "special": "의류·패션",
-    "etc": "생필품·생활",
-    "extra": "기타·아웃도어·식품",
+    "etc": "생필품·주방용품",
+    "extra": "푸드·식품",
     "right_panel": "브랜드 추천",
     "home_6": "잡화·생필품·생활용품",
-    "distribution-extra": "기타·아웃도어·식품"
+    "distribution-extra": "푸드·식품",
+    "distribution-others": "생필품·주방용품",
+    "distribution-misc": "기타 상품"
   },
   "items": [
     {
@@ -6097,14 +6102,63 @@
       "id": "distribution-extra-001",
       "page": "distribution",
       "section": "extra",
-      "title": "Other · Outdoor · Food Item 1",
+      "title": "Food Item 1",
+      "category": "distribution",
+      "type": "thumbnail",
+      "url": "#",
+      "keywords": [
+        "food",
+        "grocery"
+      ],
+      "weight": 1,
+      "enabled": true,
+      "order": 1,
+      "lang": [
+        "ko",
+        "en",
+        "ja",
+        "zh",
+        "zht",
+        "de",
+        "fr",
+        "es",
+        "pt",
+        "ru",
+        "it",
+        "nl",
+        "sv",
+        "pl",
+        "tr",
+        "ar",
+        "th",
+        "vi",
+        "bn",
+        "fa",
+        "hi",
+        "hu",
+        "id",
+        "ms",
+        "sw",
+        "ta",
+        "tl",
+        "uk",
+        "ur",
+        "uz"
+      ],
+      "version": "2.0",
+      "updated": "2026-10-01"
+    },
+    {
+      "id": "distribution-misc-001",
+      "page": "distribution",
+      "section": "distribution-misc",
+      "title": "Other Product Item 1",
       "category": "distribution",
       "type": "thumbnail",
       "url": "#",
       "keywords": [
         "other",
-        "outdoor",
-        "food"
+        "misc"
       ],
       "weight": 1,
       "enabled": true,
@@ -6247,7 +6301,7 @@
     "social-maru": "social-instagram"
   },
   "commercePlacementPolicy": {
-    "version": "commerce-20-section-policy-2026-10-17-v1",
+    "version": "commerce-23-section-policy-2026-12-09-v1",
     "authority": "administrator-ledger-first",
     "manualPlacementPriority": true,
     "frontSnapshotReverseWrite": false,
@@ -6550,11 +6604,19 @@
           "new_products"
         ],
         "searchbankKeywordsKo": [
-          "관리자 추천",
-          "AI 추천",
-          "핫한 의류",
-          "신상 뷰티",
-          "화장품"
+          "추천 상품",
+          "신상품",
+          "화장품",
+          "의류",
+          "신발",
+          "소형가전",
+          "생필품",
+          "주방용품",
+          "식품",
+          "반려동물용품",
+          "완구",
+          "문구",
+          "가구"
         ],
         "existingAssignmentImmutable": true,
         "reclassifyOnlyUndecided": true
@@ -6568,10 +6630,19 @@
           "beauty"
         ],
         "searchbankKeywordsKo": [
-          "검증된 인기",
-          "명품 의류",
-          "뷰티 화장품",
-          "실제 인기도"
+          "인기 상품",
+          "판매 인기 상품",
+          "화장품 인기",
+          "의류 인기",
+          "신발 인기",
+          "소형가전 인기",
+          "생필품 인기",
+          "주방용품 인기",
+          "식품 인기",
+          "반려동물용품 인기",
+          "완구 인기",
+          "문구 인기",
+          "가구 인기"
         ],
         "existingAssignmentImmutable": true,
         "reclassifyOnlyUndecided": true
@@ -6608,7 +6679,8 @@
           "일반 의류",
           "란제리",
           "브랜드 의류",
-          "스카프"
+          "스카프",
+          "아웃도어 의류"
         ],
         "existingAssignmentImmutable": true,
         "reclassifyOnlyUndecided": true
@@ -6674,25 +6746,36 @@
           "욕실",
           "주방도구",
           "가정용 공구",
-          "생활용품"
+          "생활용품",
+          "생필품",
+          "주방용품",
+          "조리도구",
+          "식기",
+          "냄비",
+          "밀폐용기"
         ],
         "existingAssignmentImmutable": true,
         "reclassifyOnlyUndecided": true
       },
       "distribution|distribution-extra": {
-        "intent": "other_packaged_food",
+        "intent": "packaged_food_grocery",
         "categoryFamilies": [
-          "other",
+          "packaged_food",
           "ingredients",
           "farm",
-          "seafood"
+          "seafood",
+          "grocery",
+          "agriculture",
+          "beverage"
         ],
         "searchbankKeywordsKo": [
-          "기타 상품",
+          "식품",
           "식재료",
           "농산물",
           "수산물",
-          "포장 식품"
+          "포장 식품",
+          "간편식",
+          "음료"
         ],
         "existingAssignmentImmutable": true,
         "reclassifyOnlyUndecided": true
@@ -6774,6 +6857,33 @@
           "입장권",
           "교통",
           "예약권"
+        ],
+        "existingAssignmentImmutable": true,
+        "reclassifyOnlyUndecided": true
+      },
+      "distribution|distribution-misc": {
+        "intent": "other_verified_physical_goods",
+        "categoryFamilies": [
+          "other",
+          "misc",
+          "pet_supplies",
+          "toys",
+          "hobbies",
+          "stationery",
+          "office_supplies",
+          "automotive_accessories",
+          "crafts"
+        ],
+        "searchbankKeywordsKo": [
+          "기타 상품",
+          "반려동물용품",
+          "완구",
+          "장난감",
+          "취미용품",
+          "문구",
+          "사무용품",
+          "자동차용품",
+          "공예용품"
         ],
         "existingAssignmentImmutable": true,
         "reclassifyOnlyUndecided": true
@@ -7014,11 +7124,19 @@
             "new_products"
           ],
           "researchKeywordsKo": [
-            "관리자 추천",
-            "AI 추천",
-            "핫한 의류",
-            "신상 뷰티",
-            "화장품"
+            "추천 상품",
+            "신상품",
+            "화장품",
+            "의류",
+            "신발",
+            "소형가전",
+            "생필품",
+            "주방용품",
+            "식품",
+            "반려동물용품",
+            "완구",
+            "문구",
+            "가구"
           ],
           "suggestionOnly": true,
           "requiresVerifiedDirectProductUrl": true
@@ -7032,10 +7150,19 @@
             "beauty"
           ],
           "researchKeywordsKo": [
-            "검증된 인기",
-            "명품 의류",
-            "뷰티 화장품",
-            "실제 인기도"
+            "인기 상품",
+            "판매 인기 상품",
+            "화장품 인기",
+            "의류 인기",
+            "신발 인기",
+            "소형가전 인기",
+            "생필품 인기",
+            "주방용품 인기",
+            "식품 인기",
+            "반려동물용품 인기",
+            "완구 인기",
+            "문구 인기",
+            "가구 인기"
           ],
           "suggestionOnly": true,
           "requiresVerifiedDirectProductUrl": true
@@ -7095,9 +7222,9 @@
           "researchKeywordsKo": [
             "일반 의류",
             "란제리",
-            "아웃도어 의류",
             "브랜드 의류",
-            "스카프"
+            "스카프",
+            "아웃도어 의류"
           ],
           "suggestionOnly": true,
           "requiresVerifiedDirectProductUrl": true
@@ -7120,31 +7247,36 @@
             "욕실",
             "주방도구",
             "가정용 공구",
-            "생활용품"
+            "생활용품",
+            "생필품",
+            "주방용품",
+            "조리도구",
+            "식기",
+            "냄비",
+            "밀폐용기"
           ],
           "suggestionOnly": true,
           "requiresVerifiedDirectProductUrl": true
         },
         "distribution|distribution-extra": {
-          "intent": "outdoor_and_packaged_food",
+          "intent": "packaged_food_grocery",
           "families": [
-            "outdoor",
-            "garden",
-            "shoes",
-            "hiking_boots",
+            "packaged_food",
             "ingredients",
             "farm",
-            "seafood"
+            "seafood",
+            "grocery",
+            "agriculture",
+            "beverage"
           ],
           "researchKeywordsKo": [
-            "정원",
-            "아웃도어",
-            "신발",
-            "등산화",
+            "식품",
             "식재료",
             "농산물",
             "수산물",
-            "굴비 선물세트"
+            "포장 식품",
+            "간편식",
+            "음료"
           ],
           "suggestionOnly": true,
           "requiresVerifiedDirectProductUrl": true
@@ -7226,6 +7358,53 @@
             "입장권",
             "교통",
             "예약권"
+          ],
+          "suggestionOnly": true,
+          "requiresVerifiedDirectProductUrl": true
+        },
+        "distribution|distribution-misc": {
+          "intent": "other_verified_physical_goods",
+          "families": [
+            "other",
+            "misc",
+            "pet_supplies",
+            "toys",
+            "hobbies",
+            "stationery",
+            "office_supplies",
+            "automotive_accessories",
+            "crafts"
+          ],
+          "researchKeywordsKo": [
+            "기타 상품",
+            "반려동물용품",
+            "완구",
+            "장난감",
+            "취미용품",
+            "문구",
+            "사무용품",
+            "자동차용품",
+            "공예용품"
+          ],
+          "suggestionOnly": true,
+          "requiresVerifiedDirectProductUrl": true
+        },
+        "distribution|distribution-footwear": {
+          "intent": "footwear_outdoor_retail",
+          "families": [
+            "shoes",
+            "footwear",
+            "hiking_boots",
+            "outdoor_wear",
+            "outdoor"
+          ],
+          "researchKeywordsKo": [
+            "운동화",
+            "신발",
+            "등산화",
+            "등산복",
+            "아웃도어 재킷",
+            "트레킹 용품"
           ],
           "suggestionOnly": true,
           "requiresVerifiedDirectProductUrl": true

@@ -65,11 +65,15 @@
   },
   {
     "id": "distribution|distribution-others",
-    "label": "화장지 / 키친타월 / 청소"
+    "label": "유통 · 생필품·주방용품"
   },
   {
     "id": "distribution|distribution-extra",
-    "label": "유통 · 기타·식품"
+    "label": "유통 · 푸드·식품"
+  },
+  {
+    "id": "distribution|distribution-misc",
+    "label": "유통 · 기타 상품"
   },
   {
     "id": "distribution|distribution-right",

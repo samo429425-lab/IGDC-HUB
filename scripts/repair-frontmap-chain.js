@@ -213,7 +213,7 @@ function patchReviewApi() {
   result = replaceOnceOrAlready(
     source,
     `distribution:new Set(["distribution-recommend","distribution-sponsor","distribution-trending","distribution-special","distribution-footwear","distribution-new","distribution-others","distribution-right"])`,
-    `distribution:new Set(["distribution-recommend","distribution-sponsor","distribution-trending","distribution-special","distribution-footwear","distribution-new","distribution-others","distribution-extra","distribution-right"])`,
+    `distribution:new Set(["distribution-recommend","distribution-sponsor","distribution-trending","distribution-special","distribution-footwear","distribution-new","distribution-others","distribution-extra","distribution-misc","distribution-right"])`,
     "admin review distribution-extra whitelist"
   );
   source = result.source;
@@ -361,19 +361,40 @@ function validateExistingChain() {
   mustContain(home, `const KEYS_MAIN = ['home_1', 'home_2', 'home_7', 'home_3', 'home_4', 'home_5', 'home_6'];`, "Home AutoMap main keys");
   mustContain(home, `const KEYS_RIGHT = ['home_right_top', 'home_right_middle', 'home_right_bottom'];`, "Home AutoMap right keys");
 
+  // Verify the complete distribution section contract on every build, not only a few legacy routes.
+  const route = require(path.join(ROOT,"netlify/functions/lib/distribution-research-route.v1.js"));
+  const psom = JSON.parse(read(path.join(ROOT,"data/psom.json")));
+  const front = JSON.parse(read(path.join(ROOT,"data/front.snapshot.json")));
+  const distribution = JSON.parse(read(path.join(ROOT,"data/distribution.snapshot.json")));
+  const langs = psom.global.lang;
+  for(const key of route.keys){
+    if(!psom.pages.distribution.sections.includes(key)) throw new Error("PSOM missing "+key);
+    if(!Array.isArray(front.pages.distribution.sections[key])) throw new Error("Front snapshot missing "+key);
+    if(!Array.isArray(distribution.pages.distribution.sections[key])) throw new Error("Distribution snapshot missing "+key);
+    if(!route.researchTerms(key,"ko").length || !route.researchTerms(key,"en").length) throw new Error("Research terms missing "+key);
+    mustContain(read(DIST_AUTOMAP), `{key:'${key}'`, "Distribution AutoMap "+key);
+    for(const lang of langs){
+      const file=lang==="ko"?DIST_HTML:path.join(ROOT,lang,`distributionhub_${lang}.html`);
+      mustContain(read(file), `data-psom-key="${key}"`, lang+" Distribution section "+key);
+    }
+  }
   const dist = read(DIST_AUTOMAP);
-  mustContain(dist, `{key:'distribution-extra'`, "Distribution AutoMap extra section");
+  mustContain(dist, `{key:'distribution-extra'`, "Distribution AutoMap food section");
+  mustContain(dist, `{key:'distribution-misc'`, "Distribution AutoMap misc section");
 
   const html = read(DIST_HTML);
-  mustContain(html, `data-psom-key="distribution-extra"`, "Distribution page extra DOM slot");
+  mustContain(html, `data-psom-key="distribution-extra"`, "Distribution page food DOM slot");
+  mustContain(html, `data-psom-key="distribution-misc"`, "Distribution page misc DOM slot");
 
   const bank = read(SEARCHBANK_ENGINE);
   mustContain(bank, `distribution-extra`, "SearchBank distribution-extra route");
+  mustContain(bank, `distribution-misc`, "SearchBank distribution-misc route");
   mustContain(bank, `home_right_top`, "SearchBank home_right_top route");
   mustContain(bank, `home_3`, "SearchBank home_3 route");
 
   const publisher = read(CANONICAL_PUBLISHER);
   mustContain(publisher, `distribution-extra`, "Canonical publisher distribution-extra route");
+  mustContain(publisher, `distribution-misc`, "Canonical publisher distribution-misc route");
   mustContain(publisher, `home_right_top`, "Canonical publisher home_right_top route");
   mustContain(publisher, `home_3`, "Canonical publisher home_3 route");
 }
@@ -389,7 +410,7 @@ try {
     "IGDC FrontMap repair OK" +
     " · snapshotEngine=" + (snapshotChanged ? "patched" : "ready") +
     " · adminReview=" + (reviewChanged ? "patched" : "ready") +
-    " · routes=home_3,home_right_top,distribution-extra" +
+    " · routes=home_3,home_right_top,all-distribution-sections" +
     " · FrontMatchLock="+(frontControlChanged?"patched":"ready")+
     " · FrontMatchPaint="+(paintChanged?"patched":"ready")+
     " · AdminJsFingerprint="+(cacheChanged?"updated":"current")+
