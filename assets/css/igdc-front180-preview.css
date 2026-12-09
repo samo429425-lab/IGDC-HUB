@@ -1,0 +1,6 @@
+/* Applied only to explicit administrator front preview HTML. */
+html[data-igdc-front180] body{padding-top:72px!important;}
+html[data-igdc-front180]:not([data-igdc-front180-ready]) body{visibility:hidden!important;}
+#igdc-front180-bar{visibility:visible!important;position:fixed!important;inset:0 0 auto 0!important;z-index:2147483647!important;background:#142b45!important;color:#fff!important;padding:12px 16px!important;font:14px/1.4 system-ui,sans-serif!important;box-sizing:border-box!important;box-shadow:0 2px 12px #0004!important;display:flex!important;gap:8px 16px!important;align-items:center!important;flex-wrap:wrap!important;}
+#igdc-front180-bar a{color:#fff!important;text-decoration:underline!important;font:inherit!important;}
+html[data-igdc-front180]:not([data-igdc-front180-ready]) #igdc-front180-bar{min-height:100vh!important;align-content:center!important;justify-content:center!important;}

@@ -11,6 +11,12 @@ async function ownerScope(event,member,requested){await auth.requireOwner(event)
 function makeScope({headquarters=auth.requireHeadquarters,db=activation.store}={}){return async function scope(event,member,grant,requested){
  if(auth.headquartersClaim(member)){const m=await headquarters(event,member);if(!m||m.memberId!==member.memberId||!['owner','admin'].includes(m.headquartersRole))throw c.error(403,'본사 권한 확인 필요');return headquartersScope(member,requested,m.headquartersRole);}
  const g=c.scope(member,grant,requested);
+ // Phase 179: a national manager/director operates only their primary assigned market.
+ // Preserve the existing explicitly approved multi-country seller policy.
+ if(['manager','director'].includes(g.role)){
+  if(g.country!==grant.country)throw c.error(403,'국가센터 관리자는 자신의 담당 국가만 관리할 수 있습니다.');
+  g.countries=[grant.country];
+ }
  return {...await activation.filterScope(g,requested,db),owner:false,headquarters:false};
 };}
 const scope=makeScope();

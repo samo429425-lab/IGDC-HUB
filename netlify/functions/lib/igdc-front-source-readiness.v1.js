@@ -17,6 +17,7 @@ function pageParams(section,after){
 }
 function holdsFor(row,grant,country){
  const reasons=[];
+ if(row?.details?.front_board178!==undefined&&row.details.front_board178!=='shown')reasons.push('front_match_required');
  if(!grant||grant.member_id!==row.seller_id||!Center.sellerActive(grant,country)||!['seller','manager','director'].includes(grant?.role))reasons.push('seller_inactive');
  if(!Number.isSafeInteger(row.stock)||row.stock<=0||row.stock>1000000)reasons.push('stock_unavailable');
  if(!safeHttps(row.image_url))reasons.push('image_missing');
