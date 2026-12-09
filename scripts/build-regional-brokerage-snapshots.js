@@ -1178,10 +1178,18 @@ async function main() {
       throw error;
     }
   }
+  // A failed authoritative read is not a missing mirror. Do not let an
+  // explicit publication proceed on stale mirrors, even if they exist.
+  if (explicitAdminPublicationInBuild && (!commerceRegistrySync || commerceRegistrySync.ok !== true)) {
+    const detail = { registry: commerceRegistrySync || null, operation: incomingCommerceIntent.operation, candidateCount: incomingCommerceIntent.candidateCount };
+    const error = new Error("Authoritative commerce registry read failed; previous deployment preserved: " + JSON.stringify(detail));
+    error.code = "ADMIN_FRONT_REGISTRY_READ_FAILED";
+    throw error;
+  }
   const upstream = loadConfirmedUpstream(commerceRegistrySync);
   if (!upstream.ok) {
     if (incomingCommerceIntent.explicit === true && incomingCommerceIntent.operation === "publish") {
-      throw new Error("Explicit administrator Front Match reached the Netlify build, but the authoritative Global Slot publication queue could not be loaded: " + upstream.reason + " | " + JSON.stringify({commerceRegistrySync,incomingCommerceIntent}));
+      throw new Error("Explicit administrator Front Match reached the Netlify build, but the authoritative Global Slot publication queue could not be loaded: " + upstream.reason + " | " + JSON.stringify({commerceRegistrySync,incomingCommerceIntent:verboseBuildLogs()?incomingCommerceIntent:{explicit:incomingCommerceIntent.explicit,operation:incomingCommerceIntent.operation,authorizationKind:incomingCommerceIntent.authorizationKind,candidateCount:incomingCommerceIntent.candidateCount}}));
     }
     preserveOrFail(upstream.reason, { commerceRegistrySync, mirrors: upstream.mirrors, incomingCommerceIntent });
     return;

@@ -16,7 +16,7 @@ const IpSlotPolicy = require("./ip-slot-policy.v1");
 const ProductRanking = require("./commerce-product-ranking.v1");
 const ProductPipeline = require("./commerce-product-pipeline-state.v1");
 
-const VERSION = "commerce-candidate-registry-sync-v1.15.3-stable-authoritative-ledger";
+const VERSION = "commerce-candidate-registry-sync-v1.15.4-bounded-authoritative-read";
 const QUEUE_FILE = "commerce-candidate-review-queue.v1.json";
 const PRODUCT_RESEARCH_SOURCE_REF = "country-product-ranking-review";
 const CANDIDATE_REVIEW_SOURCE_REF = "commerce-candidate-review-api";
@@ -711,29 +711,76 @@ function currentAdministratorAssignmentMatches(candidate,row){
 // Immutable ID cursor: timestamps are often identical within a prepared batch
 // and can change while a deploy reads. Keep the old newest-first semantics
 // after reading all rows, without relying on mutable timestamp offsets.
-async function selectAllRows(sb,table,selectClause,orderClause,pageSize){
-  const size=Math.max(100,Math.min(1000,Number(pageSize)||1000)),out=[];
-  const hasId=/^select=id(?:,|$)/.test(selectClause),seen=new Set();
-  let cursor="",offset=0,previousPageDigest="";
+// Retry only read-only transient failures, at the SAME cursor/offset. Do not
+// retry invalid queries or authorization failures, and never publish partial data.
+function retryableRead(error){
+  const code=String(error&&error.dbCode||error&&error.code||""),status=Number(error&&error.statusCode||0);
+  if([400,401,403,404,422].includes(status)&&code!=="57014")return false;
+  return /^(57014|55P03|40P01|53300|57P0[123]|08\w{3})$/.test(code)||[429,500,502,503,504].includes(status)||/statement timeout|lock timeout|fetch failed|connection reset|ECONNRESET|ETIMEDOUT|AbortError|TimeoutError/i.test(String(error&&error.name||"")+" "+String(error&&error.message||error));
+}
+async function selectAllRows(sb,table,selectClause,orderClause,pageSize,options={}){
+  let size=Math.max(25,Math.min(1000,Number(pageSize)||200));
+  const out=[],hasId=/^select=id(?:,|$)/.test(selectClause),seen=new Set();
+  const stats=options.stats||{pages:0,retries:0,rows:0};
+  const delay=options.delay||((ms)=>new Promise(resolve=>setTimeout(resolve,ms)));
+  let cursor="",offset=0,previousPageDigest="",page=0;
   for(;;){
     const order=hasId?"order=id.asc":orderClause+",candidate_id.asc,country_code.asc,region_code.asc";
     const filter=hasId?(cursor?"&id=gt."+encodeURIComponent(cursor):""):"&offset="+offset;
-    const rows=await sb.select(table,selectClause+"&"+order+"&limit="+size+filter);
+    let rows;
+    for(let attempt=1;;attempt++){
+      try{
+        rows=await sb.select(table,selectClause+"&"+order+"&limit="+size+filter+(options.filter||""));
+        stats.pages++; break;
+      }catch(error){
+        const context={table,page:page+1,offset:hasId?null:offset,cursor:hasId?cursor:null,limit:size,attempt,dbCode:error&&error.dbCode||null,httpStatus:error&&error.statusCode||null};
+        if(attempt>=4||!retryableRead(error)){
+          const e=new Error("registry_read_failed:"+table+": "+String(error&&error.message||error));e.registryRead=context;throw e;
+        }
+        stats.retries++;console.warn("IGDC_REGISTRY_READ_RETRY "+JSON.stringify(context));
+        size=Math.max(25,Math.floor(size/2));await delay(500*2**(attempt-1));
+      }
+    }
     if(!Array.isArray(rows)||rows.length>size)throw new Error("registry_invalid_page:"+table);
     if(!rows.length)break;
     if(!hasId){const digest=sha256(rows);if(digest===previousPageDigest)throw new Error("registry_offset_stalled:"+table);previousPageDigest=digest;}
     for(const row of rows){
       if(!row||typeof row!=="object")throw new Error("registry_invalid_row:"+table);
+      if(options.allowedIds&&!options.allowedIds.has(text(row.candidate_id)))throw new Error("registry_related_scope_mismatch:"+table);
       if(hasId){const id=text(row.id);if(!id||seen.has(id))throw new Error("registry_duplicate_or_missing_id:"+table);seen.add(id);}
       out.push(row);
     }
     if(hasId){const next=text(rows[rows.length-1].id);if(!next||next===cursor)throw new Error("registry_cursor_stalled:"+table);cursor=next;}
     else offset+=rows.length;
-    // Do not assume the API's effective row cap equals our requested limit.
-    // A shorter nonempty response is not proof of end-of-table.
+    page++;stats.rows+=rows.length;
+    // Even a short page can be the server's configured row cap. Read to empty.
   }
   if(hasId){const field=orderClause.includes("created_at")?"created_at":"updated_at";
     out.sort((a,b)=>(Date.parse(b[field])||0)-(Date.parse(a[field])||0)||text(a.id).localeCompare(text(b.id)));}
+  return out;
+}
+// Complete global publication universe, NOT the candidateIds of the clicked
+// button. Legacy durable markers and existing publications remain eligible.
+function relatedCandidateIds(candidates,assignmentByCandidate){
+  return unique(candidates.filter(candidate=>{
+    const rows=assignmentByCandidate.get(candidate.id)||[];
+    if(rows.some(row=>administratorPublicationState(row.publication_status)))return true;
+    return allowedCandidateStatus(candidate.status)&&[PRODUCT_RESEARCH_SOURCE_REF,CANDIDATE_REVIEW_SOURCE_REF].includes(text(candidate.source_ref))&&!!frontPublicationMarker(candidate);
+  }).map(row=>text(row.id)));
+}
+function postgrestLiteral(value){return '"'+String(value).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';}
+async function readRelatedRows(sb,table,selectClause,orderClause,ids,stats){
+  const out=[],seen=new Set();
+  for(let i=0;i<ids.length;){
+    // Keep REST URL bounded even if IDs are longer than ordinary product IDs.
+    const batch=[];let chars=0;
+    while(i<ids.length&&batch.length<100){const n=encodeURIComponent(postgrestLiteral(ids[i])).length+3;if(batch.length&&chars+n>4500)break;batch.push(ids[i++]);chars+=n;}
+    const filter="&candidate_id=in."+encodeURIComponent("("+batch.map(postgrestLiteral).join(",")+")");
+    const rows=await selectAllRows(sb,table,selectClause,orderClause,200,{filter,allowedIds:new Set(batch),stats});
+    for(const row of rows){if(row.id!=null){const id=text(row.id);if(seen.has(id))throw new Error("registry_related_duplicate_id:"+table);seen.add(id);}out.push(row);}
+  }
+  // Each candidate appears in exactly one batch; its original within-candidate
+  // ordering is unchanged. The projection never compares unrelated candidates.
   return out;
 }
 async function syncApprovedCandidates(input){
@@ -745,15 +792,22 @@ async function syncApprovedCandidates(input){
   try {
     const ipPolicy=IpSlotPolicy.load(root);
     if(!ipPolicy.ok) return {ok:false,status:"blocked",version:VERSION,wrote:false,file,reason:"ip-slot-policy-invalid",problems:ipPolicy.problems||[]};
-    const [candidates,assignments,availability,revenue,evidence]=await Promise.all([
-      selectAllRows(sb,"gslot_candidates","select=id,kind,title,official_url,status,source_ref,thumbnail_url,description,source_payload,updated_at,created_at","order=updated_at.desc",1000),
-      selectAllRows(sb,"gslot_slot_assignments","select=id,candidate_id,hub_key,country_code,region_code,slot_key,priority,state,publication_status,manual_pinned,decision_note,updated_at,updated_by","order=updated_at.desc",1000),
-      selectAllRows(sb,"gslot_candidate_availability","select=candidate_id,country_code,region_code,availability_state,legal_basis,delivery_or_access,updated_at,updated_by","order=updated_at.desc",1000),
-      selectAllRows(sb,"gslot_candidate_revenue","select=id,candidate_id,revenue_type,status,affiliate_url,provider_name,currency,note,updated_at","order=updated_at.desc",1000),
-      selectAllRows(sb,"gslot_candidate_evidence","select=id,candidate_id,evidence_type,evidence_url,note,verified,created_at","order=created_at.desc",1000)
-    ]);
+    const readStats={};
+    const stats=table=>readStats[table]||(readStats[table]={pages:0,retries:0,rows:0});
+    // Read the complete authoritative candidate and assignment ledgers, one at
+    // a time. No five-way database burst alongside scheduled research.
+    const candidates=await selectAllRows(sb,"gslot_candidates","select=id,kind,title,official_url,status,source_ref,thumbnail_url,description,source_payload,updated_at,created_at","order=updated_at.desc",200,{stats:stats("gslot_candidates")});
+    const assignments=await selectAllRows(sb,"gslot_slot_assignments","select=id,candidate_id,hub_key,country_code,region_code,slot_key,priority,state,publication_status,manual_pinned,decision_note,updated_at,updated_by","order=updated_at.desc",200,{stats:stats("gslot_slot_assignments")});
     const assignmentByCandidate=new Map();
     array(assignments).forEach(row=>{ const publicationRequested=administratorPublicationState(row&&row.publication_status); if(!allowedAssignmentState(row.state)&&!publicationRequested)return; if(!assignmentByCandidate.has(row.candidate_id))assignmentByCandidate.set(row.candidate_id,[]); assignmentByCandidate.get(row.candidate_id).push(row); });
+    const relatedIds=relatedCandidateIds(candidates,assignmentByCandidate);
+    // Related proof is required only for records that can enter the existing
+    // publication projection. Include ALL their rows, including negative market
+    // evidence, and never use a partial result if any related read fails.
+    const availability=await readRelatedRows(sb,"gslot_candidate_availability","select=candidate_id,country_code,region_code,availability_state,legal_basis,delivery_or_access,updated_at,updated_by","order=updated_at.desc",relatedIds,stats("gslot_candidate_availability"));
+    const revenue=await readRelatedRows(sb,"gslot_candidate_revenue","select=id,candidate_id,revenue_type,status,affiliate_url,provider_name,currency,note,updated_at","order=updated_at.desc",relatedIds,stats("gslot_candidate_revenue"));
+    const evidence=await readRelatedRows(sb,"gslot_candidate_evidence","select=id,candidate_id,evidence_type,evidence_url,note,verified,created_at","order=created_at.desc",relatedIds,stats("gslot_candidate_evidence"));
+    console.log("IGDC_REGISTRY_READ_COMPLETE "+JSON.stringify({relatedCandidates:relatedIds.length,tables:readStats}));
     const avBy=new Map(), negativeMarketBy=new Map(), rBy=new Map(), eBy=new Map();
     array(availability).forEach(row=>{ if(!approvedAvailability(row.availability_state)){if(!negativeMarketBy.has(row.candidate_id))negativeMarketBy.set(row.candidate_id,[]);negativeMarketBy.get(row.candidate_id).push(row);return;} if(!avBy.has(row.candidate_id)) avBy.set(row.candidate_id,[]); avBy.get(row.candidate_id).push(row); });
     array(revenue).forEach(row=>{ if(!rBy.has(row.candidate_id)) rBy.set(row.candidate_id,[]); rBy.get(row.candidate_id).push(row); });
@@ -890,9 +944,9 @@ async function syncApprovedCandidates(input){
     };
     const doc={schema:"commerce-candidate-review-queue.v1",version:VERSION,generatedAt:now(),expiresAt:expires,source:"global-slot-console-approved-candidates",sourceDigest:sha256({candidates,assignments,availability,revenue,evidence}),authoritative,mode,explicitAdminRequest,explicitAdminWithdrawal,requestedCount:requestedRows.length,withdrawnCount:withdrawalRows.length,scopeKeys,withdrawalScopeKeys,releaseAuthorization,items:output};
     const digest=atomicWrite(file,doc);
-    return {ok:true,status:"synchronized",version:VERSION,wrote:true,file,digest,count:output.length,requestedCount:requestedRows.length,withdrawnCount:withdrawalRows.length,scopeKeys,withdrawalScopeKeys,authoritative,releaseAuthorization,expiresAt:expires,projectionFailures};
+    return {ok:true,status:"synchronized",version:VERSION,wrote:true,file,digest,count:output.length,requestedCount:requestedRows.length,withdrawnCount:withdrawalRows.length,scopeKeys,withdrawalScopeKeys,authoritative,releaseAuthorization,expiresAt:expires,projectionFailures,registryRead:{relatedCandidates:relatedIds.length,tables:readStats}};
   } catch(error){
-    return {ok:false,status:"blocked",version:VERSION,wrote:false,file,reason:"registry-sync-failed-existing-queue-preserved",error:String(error&&error.message||error)};
+    return {ok:false,status:"blocked",version:VERSION,wrote:false,file,reason:"registry-sync-failed-existing-queue-preserved",error:String(error&&error.message||error),registryRead:error&&error.registryRead||null};
   }
 }
 
