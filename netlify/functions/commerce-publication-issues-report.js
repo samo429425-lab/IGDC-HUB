@@ -1,5 +1,5 @@
 "use strict";
-/** Read-only administrator report: global 22-section published-product health. */
+/** Read-only administrator report: global 23-section published-product health. */
 const fs = require("fs");
 const path = require("path");
 const Auth = require("./lib/global-slot-console-auth");
@@ -11,7 +11,7 @@ const SECTION_KEYS = [
  "home|home_1","home|home_2","home|home_7","home|home_3","home|home_4","home|home_5","home|home_6",
  "home|home_right_top","home|home_right_middle","home|home_right_bottom",
  "distribution|distribution-recommend","distribution|distribution-trending",
- "distribution|distribution-sponsor","distribution|distribution-special","distribution|distribution-footwear","distribution|distribution-new", "distribution|distribution-others","distribution|distribution-extra","distribution|distribution-right",
+ "distribution|distribution-sponsor","distribution|distribution-special","distribution|distribution-footwear","distribution|distribution-new", "distribution|distribution-others","distribution|distribution-extra","distribution|distribution-misc","distribution|distribution-right",
  "network|network-right","social|rightPanel","tour|tour"
 ];
 // Stable IDs, never positional labels from the old 20-section contract.
@@ -22,7 +22,7 @@ const SECTION_NAMES = Object.freeze({
  "distribution|distribution-recommend":"유통 오늘의 추천", "distribution|distribution-trending":"유통 실시간 인기",
  "distribution|distribution-sponsor":"유통 뷰티", "distribution|distribution-special":"유통 의류·패션",
  "distribution|distribution-footwear":"유통 신발·아웃도어", "distribution|distribution-new":"유통 소형가전",
- "distribution|distribution-others":"유통 생필품·생활", "distribution|distribution-extra":"유통 기타·식품", "distribution|distribution-right":"유통 브랜드 추천",
+ "distribution|distribution-others":"유통 생필품·주방용품", "distribution|distribution-extra":"유통 푸드·식품", "distribution|distribution-misc":"유통 기타 상품", "distribution|distribution-right":"유통 브랜드 추천",
  "network|network-right":"네트워크 우측", "social|rightPanel":"소셜 우측", "tour|tour":"투어 우측"
 });
 const ROLES = new Set(["owner","admin","super_admin","site_manager","site_manager_director","director","commerce_manager"]);

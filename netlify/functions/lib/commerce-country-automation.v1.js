@@ -96,7 +96,7 @@ const PRODUCT_SECTION_KEYS = Object.freeze([
   "home|home_1", "home|home_2", "home|home_7", "home|home_3", "home|home_4", "home|home_5", "home|home_6",
   "home|home_right_top", "home|home_right_middle", "home|home_right_bottom",
   "distribution|distribution-recommend", "distribution|distribution-trending",
-  "distribution|distribution-sponsor", "distribution|distribution-special", "distribution|distribution-footwear", "distribution|distribution-new", "distribution|distribution-others", "distribution|distribution-extra",
+  "distribution|distribution-sponsor", "distribution|distribution-special", "distribution|distribution-footwear", "distribution|distribution-new", "distribution|distribution-others", "distribution|distribution-extra", "distribution|distribution-misc",
   "distribution|distribution-right", "network|network-right", "social|rightPanel", "tour|tour"
 ]);
 const AI_AUTO_BALANCE_GROUPS = ProductRanking.AI_AUTO_BALANCE_GROUPS || Object.freeze({
@@ -4241,7 +4241,7 @@ function privateReviewFallbackAssignments(rowInput) {
     "home|home_right_top":122, "home|home_right_middle":126, "home|home_right_bottom":124,
     "distribution|distribution-recommend":112, "distribution|distribution-trending":114,
     "distribution|distribution-sponsor":126, "distribution|distribution-new":126, "distribution|distribution-special":126,
-    "distribution|distribution-footwear":130, "distribution|distribution-others":124, "distribution|distribution-extra":124, "distribution|distribution-right":128,
+    "distribution|distribution-footwear":130, "distribution|distribution-others":124, "distribution|distribution-extra":124, "distribution|distribution-misc":124, "distribution|distribution-right":128,
     "network|network-right":116, "social|rightPanel":108
   };
   return array(strict.keys).filter(validProductSectionKey).map((key) => {
@@ -4870,7 +4870,7 @@ async function productCandidateAction(actorId, input) {
     const eligibleAssignments = array(evaluated.sectionAssignments).concat(privateReviewFallbackAssignments(evaluated)).filter((row) => row && (row.approvalEligible === true || row.reviewEligible === true));
     const fallbackKey = productPlacementKey(evaluated.approvedPlacement || evaluated.primaryPlacement || eligibleAssignments[0]);
     const selectedKey = requestedKey || fallbackKey;
-    if (!selectedKey) { const error = new Error("선택 가능한 배치 섹션이 없습니다. 22개 섹션 드롭다운에서 대상을 지정해 주세요."); error.statusCode = 409; throw error; }
+    if (!selectedKey) { const error = new Error("선택 가능한 배치 섹션이 없습니다. 23개 섹션 드롭다운에서 대상을 지정해 주세요."); error.statusCode = 409; throw error; }
     const split = splitProductSectionKey(selectedKey), selectedAssignment = eligibleAssignments.find((row) => productPlacementKey(row) === selectedKey);
     const placementWarnings = Array.from(new Set(array(privateReview.warnings).concat(array(manualReview.warnings)).concat(privateReview.eligible ? [] : [privateReview.reason]).filter(Boolean)));
     approvedPlacement = Object.assign({}, selectedAssignment || {
@@ -5014,7 +5014,7 @@ async function productCandidateLedgerAction(actorId, input) {
   if (decision === "slot_candidate") {
     const key = text(input && input.placementKey), sourcePlacement = array(payload.proposedPlacements).find((item) => productPlacementKey(item) === key) || { key };
     placement = candidateLedgerPlacementRecord(scope, sourcePlacement, actor, "administrator");
-    if (!placement) { const error = new Error("지정할 22개 섹션을 확인하세요."); error.statusCode = 400; throw error; }
+    if (!placement) { const error = new Error("지정할 23개 섹션을 확인하세요."); error.statusCode = 400; throw error; }
     payload.slotDecision = "slot_candidate"; payload.approvedPlacement = placement; payload.placement = placement; payload.page = placement.page; payload.channel = placement.page; payload.section = placement.sectionKey; payload.psom_key = placement.sectionKey; status = checkedCandidateStatus(row);
     payload.queueControl = Object.assign({}, plain(payload.queueControl), { hiddenFromCountryQueue:false, permanentExcluded:false, action:"section_selected", restoredAt:now, restoredBy:actor });
     payload.managementControl = Object.assign({}, plain(payload.managementControl), { schema: "igdc-product-management-control.v1", source: "administrator", administratorLocked: true, aiReclassificationAllowed: false, decidedAt: now, decidedBy: actor });
@@ -5223,7 +5223,7 @@ function candidateRuntimeDraftPolicyOptions(productInput, categoryInput, tourPro
 
   // Physical outdoor/sports goods are retail products. Only travel/booking services are Tour-exclusive.
   if (automotiveFit || outdoorFit) add("home|home_right_middle", 124, automotiveFit?"자동차 용품 홈 우측 중단":"아웃도어 홈 우측 중단", "psom_home_right_automotive_outdoor");
-  if (outdoorFit && !footwearOutdoorFit) add("distribution|distribution-extra", 112, "유통 기타 상품", "psom_distribution_outdoor");
+  if (outdoorFit && !footwearOutdoorFit) add("distribution|distribution-footwear", 112, "유통 신발·아웃도어", "psom_distribution_outdoor");
   if (furnitureFit) { add("home|home_5",116,"홈 5 소형 리빙·가구","psom_home5_living"); add("home|home_right_bottom", 122, "가구·리빙 홈 우측 하단", "psom_home_right_living"); }
   if (bookFit) { add("home|home_right_bottom", 108, "책방·리빙 우측 하단", "psom_home_right_books"); }
   if (healthKnowledgeFit || /(헬스케어|건강식품|영양제|보충제|wellness|healthcare|supplement)/i.test(hay)) add("home|home_right_top", 118, "지식·건강·생활 우측 상단", "psom_home_right_health_knowledge");
@@ -5259,11 +5259,10 @@ function candidateRuntimeDraftPolicyOptions(productInput, categoryInput, tourPro
   // Unknown-but-real product candidates are still allowed into a private
   // pre-front placement so hundreds of rows do not require hand assignment.
   // Final Front Match keeps the strict live/evidence/revenue safety gates.
-  if (!options.length) {
-    add("distribution|distribution-extra", 86, "분류 보강이 필요한 일반 상품은 전용 미배치 검토", "psom_general_distribution_review");
-    add("distribution|distribution-extra", 78, "분류 보강이 필요한 기타 상품의 유통 기타 비공개 후보", "psom_general_distribution_extra");
-  }
-  return options;
+  const strict = ProductRanking.strictPlacementSectionKeys(product);
+  if (strict.keys.includes("distribution|distribution-misc")) add("distribution|distribution-misc", 122, "유통 기타 상품 비공개 후보", "psom_distribution_misc");
+  // A product without positive category evidence stays unassigned.
+  return options.filter(row => !row.key.startsWith("distribution|") || strict.keys.includes(row.key));
 }
 function candidateRuntimePlacementOptions(productInput, payloadInput, marketCountryInput) {
   const product = plain(productInput), payload = plain(payloadInput), category = ProductRanking.classifyCategory(product), tourProfile = ProductRanking.tourRightProfile(product);
@@ -5608,7 +5607,7 @@ async function productCandidatePsomRankedReplace(actorId,input){
   const preferred=validProductSectionKey(input&&input.preferredSectionKey)?text(input.preferredSectionKey):'';
   const ids=Array.from(new Set(array(input&&input.candidateIds).map(text).filter(Boolean))).slice(0,8);
   if(!ids.length){const e=new Error('AI 랭킹 비교할 미배치 상품을 선택하세요.');e.statusCode=400;throw e;}
-  if(input&&input.preferredSectionKey&&!preferred){const e=new Error('22개 섹션 중 올바른 섹션을 선택하세요.');e.statusCode=400;throw e;}
+  if(input&&input.preferredSectionKey&&!preferred){const e=new Error('23개 섹션 중 올바른 섹션을 선택하세요.');e.statusCode=400;throw e;}
   const selected=await frontSyncSelectCandidates(ids),byId=new Map(selected.map(row=>[text(row.id),row]));
   // Scope-local across 249 country ledgers. Never use browser-provided counts.
   const scopedRows=await readResearchReserveRows(scope),bySection=new Map();
@@ -6747,7 +6746,7 @@ async function productAiAutomation(actorId, input) {
   });
   const placementOnly = requestedMode === "placement", placementBatch = requestedMode === "placement_batch", selectedProductIds = new Set(array(input && input.productIds).map((id) => text(id)).filter(Boolean)), selectionOnly = requestedMode === "products" || placementBatch, repairOnly = requestedMode === "repair", mode = requestedMode === "section" ? "section" : (repairOnly ? "repair" : (requestedMode === "products" ? "products" : "all")), sectionKey = text(input && input.sectionKey);
   const deferQueueSync=placementBatch&&input&&input.deferQueueSync===true,aiRunToken=placementBatch?text(input&&input.aiRunToken)||("ai_draft_"+sha256(iso()+"|"+scope.country+"|"+scope.region+"|"+Math.random()).slice(0,20)):"";
-  if (mode === "section" && !validProductSectionKey(sectionKey)) { const error = new Error("AI 자동 관리할 22개 섹션을 확인하세요."); error.statusCode = 400; throw error; }
+  if (mode === "section" && !validProductSectionKey(sectionKey)) { const error = new Error("AI 자동 관리할 23개 섹션을 확인하세요."); error.statusCode = 400; throw error; }
   if (selectionOnly && !selectedProductIds.size) { const error = new Error("AI 자동 배치할 선택 후보를 확인하세요."); error.statusCode = 400; throw error; }
   const unassignedPlacementOnly = placementOnly || placementBatch || (mode === "all" && array(job.products).some((row) =>
     lower(row && row.slotDecision || "undecided") === "undecided" && !productAdministratorLocked(row)
@@ -7533,7 +7532,7 @@ async function productFrontSyncTargets(input, jobInput) {
   const requestedSectionKeys = Array.from(new Set(array(input && input.sectionKeys).map(text).filter(validProductSectionKey))).slice(0, PRODUCT_SECTION_KEYS.length);
   const requestedProductIds = Array.from(new Set(array(input && input.productIds).map(text).filter(Boolean))).slice(0, 500);
   const requestedCandidateIds = Array.from(new Set(array(input && input.candidateIds).map(text).filter(Boolean))).slice(0, 500);
-  if (mode === "section" && !validProductSectionKey(sectionKey)) { const error = new Error("프론트에 매칭할 22개 섹션을 확인하세요."); error.statusCode = 400; throw error; }
+  if (mode === "section" && !validProductSectionKey(sectionKey)) { const error = new Error("프론트에 매칭할 23개 섹션을 확인하세요."); error.statusCode = 400; throw error; }
   if (mode === "sections" && !requestedSectionKeys.length) { const error = new Error("프론트에 매칭할 섹션을 하나 이상 선택하세요."); error.statusCode = 400; throw error; }
   if (mode === "candidate" && !requestedProductId && !requestedCandidateId) { const error = new Error("프론트에 매칭할 상품 한 건을 선택하세요."); error.statusCode = 400; throw error; }
   if (mode === "candidates" && !requestedProductIds.length && !requestedCandidateIds.length) { const error = new Error("프론트에 매칭할 상품을 하나 이상 선택하세요."); error.statusCode = 400; throw error; }

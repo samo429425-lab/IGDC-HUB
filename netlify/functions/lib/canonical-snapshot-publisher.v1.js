@@ -71,7 +71,7 @@ const SECTION_ALIASES = Object.freeze({
   distribution: {
     recommend: "distribution-recommend", today: "distribution-recommend", sponsored: "distribution-sponsor", sponsor: "distribution-sponsor",
     trending: "distribution-trending", popular: "distribution-trending", new: "distribution-new", special: "distribution-special",
-    others: "distribution-others", etc: "distribution-others", extra: "distribution-extra", "distribution-footwear": "distribution-footwear", outdoor_food: "distribution-extra", "distribution-extra": "distribution-extra", right_panel: "distribution-right", rightpanel: "distribution-right"
+    others: "distribution-others", etc: "distribution-others", extra: "distribution-extra", "distribution-footwear": "distribution-footwear", outdoor_food: "distribution-extra", "distribution-extra": "distribution-extra", "distribution-misc": "distribution-misc", right_panel: "distribution-right", rightpanel: "distribution-right"
   },
   social: {
     maru: "social-maru", youtube: "social-youtube", instagram: "social-instagram", tiktok: "social-tiktok", facebook: "social-facebook",

@@ -636,6 +636,7 @@ function resolveLimitSectionKey(pageName, raw, sections) {
       "distribution6": "distribution-others",
       "distribution-others": "distribution-others",
       "distribution-extra": "distribution-extra",
+      "distribution-misc": "distribution-misc",
       "distribution-footwear": "distribution-footwear",
       "dist_8": "distribution-extra",
       "dist8": "distribution-extra",
@@ -659,7 +660,7 @@ function resolveLimitSectionKey(pageName, raw, sections) {
 // bank is empty or contains no eligible product for a section.
 function restoreCommerceSampleSlots(sections, pageName) {
   const keys = pageName === "home" ? ["home_1", "home_2", "home_7", "home_3", "home_4", "home_5", "home_6", "home_right_top", "home_right_middle", "home_right_bottom"] :
-    pageName === "distribution" ? ["distribution-recommend", "distribution-trending", "distribution-sponsor", "distribution-special", "distribution-footwear", "distribution-new", "distribution-others", "distribution-extra", "distribution-right"] : pageName === "social" ? ["rightPanel"] : [];
+    pageName === "distribution" ? ["distribution-recommend", "distribution-trending", "distribution-sponsor", "distribution-special", "distribution-footwear", "distribution-new", "distribution-others", "distribution-extra", "distribution-misc", "distribution-right"] : pageName === "social" ? ["rightPanel"] : [];
   for (const key of keys) {
     const list = SlotOverlay.list(sections[key]);
     const ids = new Set(list.map(row => row && row.id));
@@ -1305,6 +1306,7 @@ const REQUIRED_SECTION_KEYS = [
   "distribution-footwear",
   "distribution-others",
   "distribution-extra",
+  "distribution-misc",
   "distribution-right"
 ];
 
@@ -1390,6 +1392,7 @@ REQUIRED_SECTION_KEYS.forEach(key => {
       "dist_5": "distribution-special", "dist5": "distribution-special", "distribution_5": "distribution-special", "distribution5": "distribution-special", "distribution-sponsor": "distribution-sponsor",
       "dist_6": "distribution-others", "dist6": "distribution-others", "distribution_6": "distribution-others", "distribution6": "distribution-others", "distribution-others": "distribution-others",
       "distribution-extra": "distribution-extra",
+      "distribution-misc": "distribution-misc",
       "distribution-footwear": "distribution-footwear",
       "dist_8": "distribution-extra",
       "dist8": "distribution-extra",
@@ -1464,6 +1467,7 @@ REQUIRED_SECTION_KEYS.forEach(key => {
 
   // ===== extra / outdoor / food =====
   "distribution-extra": "distribution-extra",
+      "distribution-misc": "distribution-misc",
       "distribution-footwear": "distribution-footwear",
   "dist_8": "distribution-extra",
   "dist8": "distribution-extra",

@@ -3314,7 +3314,9 @@ function sanmaruFrontPageHintFromSection(v){
   if(/^academic(?:-|$)|^literature(?:-|$)|arts|humanities/.test(k)) return "literature_academic";
   return "";
 }
+const DistributionResearchRoute = require("./lib/distribution-research-route.v1");
 const SANMARU_FRONT_SECTION_ALIAS_PAIRS = [
+  ...DistributionResearchRoute.aliases,
   ["dist1", "distribution-recommend"], ["dist2", "distribution-sponsor"],
   ["dist3", "distribution-trending"], ["dist4", "distribution-new"],
   ["dist5", "distribution-special"], ["dist6", "distribution-others"], ["dist7", "distribution-right"],
@@ -3393,6 +3395,7 @@ function sanmaruFrontItemRouteSets(item){
 }
 function sanmaruFrontTargetBucket(item, target){
   if(!target || !target.hasTarget) return "global";
+  if(DistributionResearchRoute.section(target.section)) return DistributionResearchRoute.exact(item,target.section) ? "exact" : "global-fallback";
   const routes = sanmaruFrontItemRouteSets(item);
   const sectionMatch = target.hasSection && sanmaruSetIntersects(routes.sectionAliases, target.sectionAliases);
   const pageMatch = target.hasPage && sanmaruSetIntersects(routes.pageAliases, target.pageAliases);
@@ -3442,6 +3445,7 @@ function sanmaruCallIndexFrontSupply(q, opts, target, requestedLimit){
       psom_key:firstNonEmpty(opts.psom_key, opts.psomKey, opts.section, opts.slot, opts.slotKey),
       slot:firstNonEmpty(opts.slot, opts.slotKey, opts.section, opts.psom_key),
       limit:requestedLimit,
+      strictSectionOnly: !!DistributionResearchRoute.section(target && target.section) || truthy(opts.strictSectionOnly || opts.exactOnly || opts.noFallback),
       frontSupply:"1",
       slotSupply:"1",
       includeFrontSupply:"1",
@@ -3863,7 +3867,9 @@ function buildSanmaruFrontSupplyPackage(q, opts){
   // so the snapshot router can safely fall back to the country/global view.
   const regionalBrokerageRequested = opts.regionalBrokerageSupply === true || String(opts.regionalBrokerageSupply || "").toLowerCase() === "true";
 
-  if(selected.length < targetCount && !regionalBrokerageRequested){
+  const exactOnly = !!DistributionResearchRoute.section(target.section) || truthy(opts.strictSectionOnly || opts.exactOnly || opts.noFallback);
+  if(exactOnly) selected = selected.filter(item => sanmaruFrontTargetBucket(item, target) === "exact");
+  if(selected.length < targetCount && !regionalBrokerageRequested && !exactOnly){
     fallbackPack = buildSanmaruInstantOsPackage(query, Object.assign({}, opts, {
       reason: opts.reason || "front-slot-supply-resident-fallback",
       frontSupply: true,
@@ -3915,7 +3921,7 @@ function buildSanmaruFrontSupplyPackage(q, opts){
       slotSupply:true,
       frontSupplyMode:true,
       policy:"front-slot-index-first-section-isolated-osai-preserved",
-      supplyOrder: regionalBrokerageRequested ? "regional-brokerage-index-only-no-global-backfill" : "searchbank-index-exact-first-page-fallback-second-resident-only-on-shortage",
+      supplyOrder: exactOnly ? "exact-section-only-no-cross-section-backfill" : regionalBrokerageRequested ? "regional-brokerage-index-only-no-global-backfill" : "searchbank-index-exact-first-page-fallback-second-resident-only-on-shortage",
       searchBankIndex:{
         status:indexPack.status,
         version:indexPack.raw && indexPack.raw.version,

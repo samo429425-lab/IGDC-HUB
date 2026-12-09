@@ -3441,7 +3441,7 @@ function addBundle(bundle, fallbackSource, collected, sourceState){
   return items.length;
 }
 
-async function orchestrateSearch({ event, q, limit, start, lang, deep, externalOff, externalMode, noMedia, searchType, sanmaruRouteContext }){
+async function orchestrateSearch({ event, q, limit, start, lang, deep, externalOff, externalMode, noMedia, searchType, sanmaruRouteContext, skipSearchBank = false }){
   limit = clampInt(limit, DEFAULT_LIMIT, 1, MAX_LIMIT);
 
   globalThis.__MARU_CACHE = globalThis.__MARU_CACHE || new Map();
@@ -3449,7 +3449,7 @@ async function orchestrateSearch({ event, q, limit, start, lang, deep, externalO
 
   const mode = externalMode || (externalOff ? 'off' : 'auto');
   const viewType = normalizeSearchType(searchType);
-  const cacheKey = [q, limit, start, lang || '', deep ? 'deep' : 'normal', mode, noMedia ? 'no-media' : 'media', viewType].join('::');
+  const cacheKey = [q, limit, start, lang || '', deep ? 'deep' : 'normal', mode, noMedia ? 'no-media' : 'media', viewType, skipSearchBank ? 'no-bank' : 'normal-bank'].join('::');
   const cached = globalThis.__MARU_CACHE.get(cacheKey);
   if(cached && Date.now() - cached.t < MARU_GATEWAY_CACHE_TTL_MS) return cached.v;
 
@@ -3863,8 +3863,10 @@ async function orchestrateSearch({ event, q, limit, start, lang, deep, externalO
     }
 
     const publicSearchSurface = isPublicSearchRequest((event && event.queryStringParameters) || {});
-    const internalCount = publicSearchSurface ? 0 : await pullFromSearchBank();
-    if(publicSearchSurface){
+    const internalCount = (publicSearchSurface || skipSearchBank) ? 0 : await pullFromSearchBank();
+    if(skipSearchBank){
+      record('search-bank', 'skipped-recursion-guard', 0, { reason:'SearchBank caller owns internal memory retrieval' });
+    } else if(publicSearchSurface){
       record('search-bank', 'skipped-public-search-boundary', 0, {
         reason:'Search Bank Engine / snapshot raw are front-page slot supply only'
       });
@@ -6393,6 +6395,7 @@ exports.runEngine = async function(event, params){
   params = params || {};
   return await orchestrateSearch({
     event: event || {},
+    skipSearchBank: truthy(params.skipSearchBank) || truthy(params.noSearchBank) || safeString(params.from).toLowerCase() === "search-bank",
     q: safeString(params.q || params.query || '').trim(),
     limit: params.limit || DEFAULT_LIMIT,
     start: params.start || 1,

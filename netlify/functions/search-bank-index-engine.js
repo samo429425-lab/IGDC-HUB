@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const VERSION = "search-bank-index-engine-v2.6.3.1-front-route-isolated-regional-brokerage-hook";
+const VERSION = "search-bank-index-engine-v2.6.3.2-distribution-section-route-175";
 const ENGINE_NAME = "search-bank-index";
 
 const DEFAULT_LIMIT = 1000;
@@ -582,7 +582,9 @@ function addFrontAlias(set, v){
   set.add(k.replace(/-/g, "_"));
   set.add(k.replace(/_/g, "-"));
 }
+const DistributionResearchRoute = require("./lib/distribution-research-route.v1");
 const SECTION_ALIAS_PAIRS = [
+  ...DistributionResearchRoute.aliases,
   ["dist1", "distribution-recommend"], ["dist2", "distribution-sponsor"],
   ["dist3", "distribution-trending"], ["dist4", "distribution-new"],
   ["dist5", "distribution-special"], ["dist6", "distribution-others"], ["dist7", "distribution-right"],
@@ -676,6 +678,7 @@ function setIntersects(a, b){
 }
 function frontTargetBucket(item, target){
   if(!target || !target.hasTarget) return "global";
+  if(DistributionResearchRoute.section(target.section)) return DistributionResearchRoute.exact(item,target.section) ? "exact" : "global-fallback";
   const routes = frontItemRouteSets(item);
   const sectionMatch = target.hasSection && setIntersects(routes.sectionAliases, target.sectionAliases);
   const pageMatch = target.hasPage && setIntersects(routes.pageAliases, target.pageAliases);
@@ -740,8 +743,9 @@ function buildFrontSupplyPool(params){
   const defaultTarget = wantsReservoir ? FRONT_RESERVOIR_TARGET : FRONT_REAL_ITEM_FLOOR;
   const target = clampInt(requestedTarget, defaultTarget, 1, FRONT_RESERVOIR_HARD_LIMIT);
   const targetRoute = requestedFrontTarget(params);
-  const allowGlobalFallback = !targetRoute.hasTarget || !truthy(params.strictSectionOnly || params.exactOnly || params.noFallback);
-  const allowPageFallback = !targetRoute.hasTarget || !truthy(params.strictSectionOnly || params.exactOnly);
+  const distributionExact = !!DistributionResearchRoute.section(targetRoute.section);
+  const allowGlobalFallback = !distributionExact && (!targetRoute.hasTarget || !truthy(params.strictSectionOnly || params.exactOnly || params.noFallback));
+  const allowPageFallback = !distributionExact && (!targetRoute.hasTarget || !truthy(params.strictSectionOnly || params.exactOnly || params.noFallback));
   const idx = loadIndex(false);
   ensureRuntime(idx);
   const base = Array.isArray(idx && idx.items) ? idx.items : [];
@@ -831,7 +835,7 @@ function buildFrontSupplyPool(params){
     for(const item of regionalBrokerage.items.slice(0, target)) items.push(item);
   }
 
-  const realActiveCount = activePool.length;
+  const realActiveCount = distributionExact ? exactPool.filter(item=>item._frontRole==="active-real-content").length : activePool.length;
   const reservoirCandidateCount = reservoirPool.length;
   const exactCandidateCount = exactPool.length;
   const pageFallbackCandidateCount = pageFallbackPool.length;
@@ -860,7 +864,7 @@ function buildFrontSupplyPool(params){
       floor:FRONT_REAL_ITEM_FLOOR, softTarget:FRONT_REAL_ITEM_SOFT_TARGET, reservoirTarget:FRONT_RESERVOIR_TARGET,
       hardLimit:FRONT_RESERVOIR_HARD_LIMIT, futureExpansionTarget:FRONT_FUTURE_EXPANSION_TARGET,
       shortage:Math.max(0, target - items.length), shortageBeforeReplacement:Math.max(0, target - beforeReplacementCount),
-      autoReplacementEnabled:true, autoReplacementPolicy:"exact-section-first-page-fallback-second-global-fallback-only-on-shortage",
+      autoReplacementEnabled:!distributionExact, autoReplacementPolicy:distributionExact ? "exact-distribution-section-only" : "exact-section-first-page-fallback-second-global-fallback-only-on-shortage",
       replacementCandidateCount:replacementPool.length, replacementReturnedCount, shortageFilledByReplacement:replacementReturnedCount,
       realActiveCount, activeReturnedCount, activeFloorShortage:Math.max(0, FRONT_REAL_ITEM_FLOOR - realActiveCount),
       activeSoftShortage:Math.max(0, FRONT_REAL_ITEM_SOFT_TARGET - realActiveCount), reservoirCandidateCount,

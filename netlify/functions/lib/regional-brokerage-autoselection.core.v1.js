@@ -16,6 +16,7 @@ const path = require("path");
 const crypto = require("crypto");
 const MarketSaleScope = require("./market-sale-scope.v1");
 const {isFootwearOutdoor} = require("./commerce-footwear-category.v1");
+const Ranking = require("./commerce-product-ranking.v1");
 
 const VERSION = "regional-brokerage-autoselection-core-v1.2.0-market-evidence-integrity";
 const MAX_CANDIDATES = 240;
@@ -297,7 +298,11 @@ function sectionKeys(template){
 }
 function sectionFor(entry,keys,index){
   const item=entry.item||{}; const textValue=lower([item.category,item.section,item.psom_key,item.title,item.summary,Array.isArray(item.tags)?item.tags.join(" "):""].join(" "));
-  if(isFootwearOutdoor(item) && keys.includes("distribution-footwear")) return "distribution-footwear";
+  const profile=Ranking.strictPlacementSectionKeys(item);
+  if(profile.family==="food" && keys.includes("distribution-extra")) return "distribution-extra";
+  if(profile.keys.includes("distribution|distribution-misc") && keys.includes("distribution-misc")) return "distribution-misc";
+  if((isFootwearOutdoor(item)||profile.family==="outdoor") && keys.includes("distribution-footwear")) return "distribution-footwear";
+  if(profile.family==="kitchenware" && keys.includes("distribution-others")) return "distribution-others";
   if(entry.managedPriority && keys.includes("distribution-sponsor")) return "distribution-sponsor";
   if(/new|latest|recent|신규|새로운/.test(textValue)&&keys.includes("distribution-new")) return "distribution-new";
   if(/trend|popular|best|인기|추천/.test(textValue)&&keys.includes("distribution-trending")) return "distribution-trending";
@@ -340,6 +345,7 @@ function buildSnapshot(template,selected,target,meta){
   const sections=doc&&doc.pages&&doc.pages.distribution&&doc.pages.distribution.sections;
   if(!sections || typeof sections!=="object") return null;
   if (!Array.isArray(sections["distribution-footwear"])) sections["distribution-footwear"]=[];
+  if (!Array.isArray(sections["distribution-misc"])) sections["distribution-misc"]=[];
   const keys=sectionKeys(doc);
   for(const key of keys){ const value=sections[key]; if(Array.isArray(value)) sections[key]=[]; else if(value&&Array.isArray(value.slots)) value.slots=[]; }
   let count=0; const seen=new Set();

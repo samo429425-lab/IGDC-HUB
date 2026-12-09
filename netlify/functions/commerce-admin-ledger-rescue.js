@@ -15,7 +15,7 @@ const SECTIONS=new Set([
  "home|home_right_top","home|home_right_middle","home|home_right_bottom",
  "distribution|distribution-recommend","distribution|distribution-trending","distribution|distribution-sponsor",
  "distribution|distribution-special","distribution|distribution-footwear","distribution|distribution-new","distribution|distribution-others",
- "distribution|distribution-extra","distribution|distribution-right","network|network-right","social|rightPanel","tour|tour"
+ "distribution|distribution-extra","distribution|distribution-misc","distribution|distribution-right","network|network-right","social|rightPanel","tour|tour"
 ]);
 function text(v){return String(v==null?"":v).trim();}
 function lower(v){return text(v).toLowerCase();}

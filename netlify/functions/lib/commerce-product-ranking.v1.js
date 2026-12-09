@@ -32,7 +32,7 @@ const CATEGORY_KEYS = Object.freeze([
 
 const FRONT_SECTION_KEYS = Object.freeze({
   home: Object.freeze(["home_1", "home_2", "home_7", "home_3", "home_4", "home_5", "home_6", "home_right_top", "home_right_middle", "home_right_bottom"]),
-  distribution: Object.freeze(["distribution-recommend", "distribution-trending", "distribution-sponsor", "distribution-special", "distribution-footwear", "distribution-new", "distribution-others", "distribution-extra", "distribution-right"]),
+  distribution: Object.freeze(["distribution-recommend", "distribution-trending", "distribution-sponsor", "distribution-special", "distribution-footwear", "distribution-new", "distribution-others", "distribution-extra", "distribution-misc", "distribution-right"]),
   network: Object.freeze(["network-right"]),
   tour: Object.freeze(["tour"]),
   social: Object.freeze(["rightPanel"])
@@ -47,7 +47,7 @@ const AI_AUTO_BALANCE_GROUPS = Object.freeze({
     "distribution|distribution-recommend", "distribution|distribution-trending",
     "distribution|distribution-sponsor", "distribution|distribution-special", "distribution|distribution-footwear",
     "distribution|distribution-new", "distribution|distribution-others",
-    "distribution|distribution-extra"
+    "distribution|distribution-extra", "distribution|distribution-misc"
   ])
 });
 const SECTION_ORDER = Object.freeze([
@@ -55,7 +55,7 @@ const SECTION_ORDER = Object.freeze([
   "home|home_right_top", "home|home_right_middle", "home|home_right_bottom",
   "distribution|distribution-recommend", "distribution|distribution-trending",
   "distribution|distribution-sponsor", "distribution|distribution-special", "distribution|distribution-footwear",
-  "distribution|distribution-new", "distribution|distribution-others", "distribution|distribution-extra",
+  "distribution|distribution-new", "distribution|distribution-others", "distribution|distribution-extra", "distribution|distribution-misc",
   "distribution|distribution-right", "network|network-right", "social|rightPanel", "tour|tour"
 ]);
 
@@ -140,7 +140,8 @@ const POLICY = Object.freeze({
     apparelFashion: "distribution-special legacy key now serves apparel_fashion category",
     essentialsLiving: "distribution-others legacy key now serves household_essentials_and_daily_living category",
     footwear: "distribution-footwear serves footwear_outdoor_retail category",
-    extra: "distribution-extra serves other_food category",
+    extra: "distribution-extra serves food and grocery category",
+    misc: "distribution-misc serves verified miscellaneous physical goods",
     right: "brand_furniture_and_apparel_first; verified_brand_beauty_secondary",
     legacyStatusFlags: "sponsor_new_special_are_priority_attributes_not_visible_section_meanings",
     distributionRule: "category_fit_first; recommend_and_trending_may_overlap; category_sections_are_not_interchangeable; administrator_pins_preserved"
@@ -603,6 +604,7 @@ function strictPlacementFamily(rowInput) {
   if (tour.service === true || /(숙박|호텔|리조트|관광|투어|입장권|여행\s*티켓|여행\s*패키지|항공권|렌터카|교통패스|철도패스|크루즈|페리|예약\s*서비스|hotel|resort|tour\b|ticket|travel\s*(?:package|booking)|flight|rental\s*car|rail\s*pass|cruise|ferry|booking)/i.test(hay)) return { family:"travel_service", premiumBrand, trending, confidence:100 };
   if (tour.diningAuxiliary === true || /(레스토랑|맛집|카페|다이닝|식당\s*예약|restaurant|dining|cafe\s*reservation)/i.test(hay)) return { family:"local_dining", premiumBrand, trending, confidence:92 };
 
+  if (/(반려동물|강아지|고양이|애견|애묘|반려견|반려묘|펫용품|완구|장난감|보드게임|퍼즐|취미용품|공예용품|모형\s*키트|pet\s*(?:supplies|food|clothes|clothing|toys?)|dog\s*(?:food|clothes|toys?)|cat\s*(?:food|litter|toys?)|\btoys?\b|board\s*game|puzzle|craft\s*kit|hobby\s*kit)/i.test([row.productName,row.title,row.sourceTitle].map(text).join(" "))) return { family:"other_goods", premiumBrand, trending, confidence:95 };
   if (/(?:신발장|shoe\s*(?:rack|cabinet))/i.test([row.productName,row.title].join(" "))) return { family:"furniture_living", premiumBrand, trending, confidence:98 };
   if (isFootwearOutdoor(row)) return { family:"footwear_outdoor", premiumBrand, trending, confidence:98 };
 
@@ -622,7 +624,7 @@ function strictPlacementFamily(rowInput) {
   // Specific appliance/electronics nouns outrank food words such as "coffee".
   if (/(소형가전|전기장판|전기매트|온열매트|전기요|전기이불|이어폰|이어버드|헤드폰|스피커|태블릿|웹캠|카메라|캠코더|짐벌|마이크|스마트워치|프로젝터|선풍기|손선풍기|써큘레이터|가습기|제습기|공기청정기|청소기|전기포트|토스터|블렌더|믹서|커피머신|커피메이커|충전기|보조배터리|키보드|무선\s*키보드|마우스|프린터|노트북\s*거치대|태블릿\s*받침대|거치대|휴대용\s*선풍기|keyboard|mouse|printer|tablet\s*stand|laptop\s*stand|USB\s*(?:허브|메모리|케이블|어댑터)|블루투스|small\s*appliance|electric\s*(?:blanket|mat)|heated\s*(?:blanket|mat)|earbud|earphone|headphone|speaker|tablet|webcam|camera|camcorder|gimbal|microphone|smartwatch|projector|fan|handheld\s*fan|circulator|humidifier|dehumidifier|air\s*purifier|vacuum|electric\s*kettle|toaster|blender|mixer|coffee\s*(?:machine|maker)|charger|power\s*bank|usb\s*(?:hub|drive|cable|adapter)|bluetooth)/i.test(hay)) return { family:"small_appliance", premiumBrand, trending, confidence:96 };
 
-  if (/(주방용품|조리도구|프라이팬|후라이팬|냄비|칼세트|도마|식기|그릇|접시|컵|텀블러|밀폐용기|키친툴|kitchenware|cookware|frying\s*pan|pan\b|pot\b|knife\s*set|cutting\s*board|tableware|dishware|plate|cup|tumbler|food\s*container)/i.test(hay)) return { family:"kitchenware", premiumBrand, trending, confidence:94 };
+  if (/(주방용품|조리도구|프라이팬|후라이팬|냄비|칼세트|도마|식기|그릇|접시|커피잔|찻잔|머그잔|컵|텀블러|밀폐용기|키친툴|kitchenware|cookware|frying\s*pan|pan\b|pot\b|knife\s*set|cutting\s*board|tableware|dishware|plate|cup|tumbler|food\s*container)/i.test(hay)) return { family:"kitchenware", premiumBrand, trending, confidence:94 };
 
   if (/(가구|소파|의자|테이블|책상|수납장|침대|매트리스|침구|조명|인테리어|리빙가구|furniture|sofa|chair|table|desk|cabinet|bed|mattress|bedding|lighting|interior)/i.test(hay)) return { family:"furniture_living", premiumBrand, trending, confidence:94 };
 
@@ -647,7 +649,7 @@ function strictPlacementSectionKeys(rowInput) {
   switch (profile.family) {
     case "travel_service": add("tour|tour"); break;
     case "local_dining": add("social|rightPanel"); add("tour|tour"); break;
-    case "automotive": add("home|home_right_middle"); if (profile.premiumBrand) add("distribution|distribution-right"); break;
+    case "automotive": add("home|home_right_middle"); add("distribution|distribution-misc"); if (profile.premiumBrand) add("distribution|distribution-right"); break;
     case "books": add("home|home_right_bottom"); break;
     case "beauty":
       add("home|home_1"); add("distribution|distribution-sponsor"); add("distribution|distribution-recommend");
@@ -666,13 +668,14 @@ function strictPlacementSectionKeys(rowInput) {
       if (profile.trending) add("distribution|distribution-trending"); break;
     case "kitchenware": add("home|home_5"); add("distribution|distribution-others"); add("network|network-right"); break;
     case "furniture_living": add("home|home_5"); add("home|home_right_bottom"); add("distribution|distribution-others"); if (profile.premiumBrand) add("distribution|distribution-right"); break;
-    case "outdoor": add("home|home_right_middle"); add("distribution|distribution-extra"); if (profile.premiumBrand) add("distribution|distribution-right"); break;
+    case "outdoor": add("home|home_right_middle"); add("distribution|distribution-footwear"); if (profile.premiumBrand) add("distribution|distribution-right"); break;
     case "food": add("home|home_4"); add("distribution|distribution-extra"); add("network|network-right"); break;
     case "household": add("home|home_6"); add("home|home_5"); add("distribution|distribution-others"); add("network|network-right"); break;
     case "health_knowledge": add("home|home_right_top"); break;
     case "industrial": if (profile.premiumBrand) add("distribution|distribution-right"); break;
-    case "stationery": add("home|home_3"); break;
-    case "misc": add("home|home_6"); break;
+    case "stationery": add("home|home_3"); add("distribution|distribution-misc"); break;
+    case "other_goods": add("distribution|distribution-misc"); break;
+    case "misc": add("home|home_6"); add("distribution|distribution-misc"); break;
     default: break;
   }
   // Network Hub right rail is a market/popularity showcase, not a product-category bucket.
@@ -1303,8 +1306,9 @@ function proposedSections(rowInput, category, risk, commercial, supplierInput, v
   const apparelFashionDistributionFit = category.primary === "fashion" || /(패션|의류|옷|자켓|재킷|코트|셔츠|블라우스|원피스|팬츠|청바지|정장|캐주얼|빈티지|스니커즈|신발|가방|아웃도어 의류|등산복|fashion|apparel|clothing|jacket|coat|shirt|blouse|dress|pants|jeans|suit|casual|vintage|sneaker|shoes|bag|outdoor wear|hiking wear)/i.test(hay);
   const distributionProductText = lower([row.productName, row.title, row.description, row.summary].map(text).join(" "));
   const explicitFoodDistributionFit = /(식재료|식료품|조미료|간편식|음료|농산물|수산물|축산물|건강식품|과자|커피|차\b|grocery|ingredient|seasoning|meal|beverage|produce|seafood|food|health food|snack|coffee|tea\b)/i.test(distributionProductText);
-  const essentialsLivingDistributionFit = !explicitFoodDistributionFit && (householdEssentialHomeFit || furnitureLivingFit);
-  const distributionExtraFit = (!footwearOutdoorFit && outdoorProductFit) || explicitFoodDistributionFit || category.primary === "agriculture_fishery_forestry";
+  const essentialsLivingDistributionFit = strictPlacement.family === "kitchenware" || (!explicitFoodDistributionFit && (householdEssentialHomeFit || furnitureLivingFit));
+  const distributionExtraFit = strictPlacement.family === "food";
+  const distributionMiscFit = ["other_goods","stationery","automotive","misc"].includes(strictPlacement.family);
   const distributionCoreHotFit = beautyDistributionFit || smallApplianceDistributionFit || apparelFashionDistributionFit;
   const explicitBrandText = lower(first(row.brandName, row.brand, row.manufacturerName, row.manufacturer, supplier.brandName, supplier.brand, supplier.companyName));
   const premiumBrandSignal = /(프리미엄|명품|럭셔리|고급|하이엔드|밍크|모피|디자이너|premium|luxury|high[- ]?end|mink|fur|designer|flagship)/i.test(hay);
@@ -1323,7 +1327,13 @@ function proposedSections(rowInput, category, risk, commercial, supplierInput, v
   // Category rails. Keep the old technical keys so SearchBank/Snapshot/Admin
   // contracts remain compatible while the visible semantics become explicit.
   if (risk.gatePassed === true) {
-    if (footwearOutdoorFit) {
+    if (distributionMiscFit) {
+      add("distribution", "distribution-misc", baseScore + 6 + statusAttributeBoost, "검증된 기타 상품 전용 섹션", "distribution_misc_category", []);
+    } else if (distributionExtraFit) {
+      add("distribution", "distribution-extra", baseScore + 6 + statusAttributeBoost, "푸드·식품 전용 섹션", "distribution_food_category", []);
+    } else if (strictPlacement.family === "kitchenware") {
+      add("distribution", "distribution-others", baseScore + 6 + statusAttributeBoost, "생필품·주방용품 전용 섹션", "distribution_kitchenware_category", []);
+    } else if (footwearOutdoorFit || strictPlacement.family === "outdoor") {
       add("distribution", "distribution-footwear", baseScore + 9 + statusAttributeBoost, "신발·아웃도어 전용 섹션", "distribution_footwear_outdoor", []);
     } else if (beautyDistributionFit) {
       add("distribution", "distribution-sponsor", baseScore + 7 + statusAttributeBoost, "뷰티 전용 섹션", "distribution_beauty_category", []);
@@ -1334,7 +1344,7 @@ function proposedSections(rowInput, category, risk, commercial, supplierInput, v
     } else if (essentialsLivingDistributionFit) {
       add("distribution", "distribution-others", baseScore + 6 + statusAttributeBoost, "생필품·생활용품 중심 생활 섹션", "distribution_essentials_living_category", []);
     } else if (distributionExtraFit) {
-      add("distribution", "distribution-extra", baseScore + 6 + statusAttributeBoost, "기타·아웃도어·식품 전용 섹션", "distribution_extra_outdoor_food_category", []);
+      add("distribution", "distribution-extra", baseScore + 6 + statusAttributeBoost, "푸드·식품 전용 섹션", "distribution_food_category", []);
     }
   }
 
@@ -1385,7 +1395,7 @@ function proposedSections(rowInput, category, risk, commercial, supplierInput, v
     else if (apparelFashionDistributionFit) add("distribution", "distribution-special", baseScore, "검증 완료 의류·패션 상품의 비공개 카테고리 검토 배치", "private_review_apparel_distribution_fit", []);
     else if (essentialsLivingDistributionFit) add("distribution", "distribution-others", baseScore, "검증 완료 생필품·생활 상품의 비공개 카테고리 검토 배치", "private_review_essentials_distribution_fit", []);
     else if (distributionExtraFit) add("distribution", "distribution-extra", baseScore, "검증 완료 기타·아웃도어·식품 상품의 비공개 카테고리 검토 배치", "private_review_distribution_extra_fit", []);
-    else add("distribution", "distribution-extra", baseScore - 4, "카테고리 재확인이 필요한 검증 완료 상품의 비공개 검토 배치", "private_review_uncategorized_distribution_extra", []);
+    else if (distributionMiscFit) add("distribution", "distribution-misc", baseScore, "검증 완료 기타 상품의 비공개 검토 배치", "private_review_distribution_misc_fit", []);
   }
 
   const pageOrder = { home: 0, distribution: 1, network: 2, tour: 3, social: 4 };

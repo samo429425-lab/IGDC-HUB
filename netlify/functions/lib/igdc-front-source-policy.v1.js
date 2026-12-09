@@ -12,7 +12,7 @@ function policy(input){
  const arr=input.centerSections;
  if(arr.length>keys.length||new Set(arr).size!==arr.length||arr.some(k=>typeof k!=='string'||!keySet.has(k)))throw fail('섹션 설정 오류');
  if(input.mode!=='section'&&arr.length)throw fail('일괄 설정에 개별 섹션을 포함할 수 없습니다.');
- if(input.mode==='section'&&(arr.length===0||arr.length===keys.length))throw fail('일부 섹션 설정은 1~21개를 선택하세요.');
+ if(input.mode==='section'&&(arr.length===0||arr.length===keys.length))throw fail(`일부 섹션 설정은 1~${keys.length-1}개를 선택하세요.`);
  return {mode:input.mode,centerSections:keys.filter(k=>arr.includes(k)),publicationAllowed:false};
 }
 function plan(input){const p=policy(input);return keys.map(section=>({section,requestedSource:p.mode==='center'||p.centerSections.includes(section)?'center':'hq',effectiveSource:null,publicationAllowed:false}));}

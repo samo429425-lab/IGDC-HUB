@@ -587,6 +587,7 @@ function compactTokens(parts){
 }
 
 // ---------- front page slot automation policy ----------
+const DistributionResearchRoute = require("./lib/distribution-research-route.v1");
 const FRONT_SLOT_POLICIES = {
   media: { acceptTypes:["video"], acceptEntities:["video","feed_item","article"], preferredAdapters:["media","live","collector","planetary"], queryTerms:["video","news video","media clip"], minItems:12, persist:true },
   donation: { acceptTypes:["organization","institution","article"], acceptEntities:["organization","institution","campaign","article"], preferredAdapters:["donation","regional","collector","planetary","live"], queryTerms:["NGO","charity","relief organization","official homepage"], minItems:12, persist:true, special:"donation" },
@@ -609,6 +610,7 @@ function resolveSlotPolicy(params={}, queryIntent={}){
   const route = low(params.route || "");
   const joined = [rawChannel, section, page, route].filter(Boolean).join(" ");
   let channel = rawChannel;
+  if (DistributionResearchRoute.section(rawChannel)) channel = "distribution";
   if(!channel || channel === "any"){
     if(joined.includes("media")) channel = "media";
     else if(joined.includes("donation") || queryIntent?.sectorHint?.major === "donation" || queryIntent?.sectorHint?.major === "ngo") channel = "donation";
@@ -663,7 +665,10 @@ function buildSlotQuery(ctx, adapterName){
       : [slot.isGlobalNews ? "humanitarian crisis relief video" : "NGO charity official organization"];
     q = compactTokens([base, geo, terms[0] || ""]);
   }
-  else if(slot.channel === "distribution") q = compactTokens([base, geo, sector, "supplier manufacturer product distribution"]);
+  else if(slot.channel === "distribution") {
+    const target = DistributionResearchRoute.section(slot.psom_key || slot.section);
+    q = target ? compactTokens([DistributionResearchRoute.researchQuery(target, base, ctx.params?.lang || ctx.queryIntent?.languageHint || (String(ctx.geoContext?.country).toUpperCase()==="KR"?"ko":"en"), ctx.params?.researchTermIndex ?? ({live:0,commerce:1,regional:2}[adapterName]||0)), geo]) : compactTokens([base, geo, sector, "supplier manufacturer product distribution"]);
+  }
   else if(slot.channel === "tour") q = compactTokens([base, geo, "tourism destination travel"]);
   else if(slot.channel === "social") q = compactTokens([base, geo, "social video creator feed"]);
   else q = compactTokens([base, geo, sector, entity, term]);
@@ -891,13 +896,13 @@ const FRONT_SECTION_ALIAS_MAP = Object.freeze({
   "right-middle":"home_right_middle", right_middle:"home_right_middle", right_mid:"home_right_middle", "home-right-middle":"home_right_middle",
   "right-bottom":"home_right_bottom", right_bottom:"home_right_bottom", "home-right-bottom":"home_right_bottom",
   dist1:"distribution-recommend", dist_1:"distribution-recommend", "dist-1":"distribution-recommend", distribution1:"distribution-recommend", distribution_1:"distribution-recommend", "distribution-1":"distribution-recommend",
-  dist2:"distribution-new", dist_2:"distribution-new", "dist-2":"distribution-new", distribution2:"distribution-new", distribution_2:"distribution-new", "distribution-2":"distribution-new",
+  dist2:"distribution-sponsor", dist_2:"distribution-sponsor", "dist-2":"distribution-sponsor", distribution2:"distribution-sponsor", distribution_2:"distribution-sponsor", "distribution-2":"distribution-sponsor",
   dist3:"distribution-trending", dist_3:"distribution-trending", "dist-3":"distribution-trending", distribution3:"distribution-trending", distribution_3:"distribution-trending", "distribution-3":"distribution-trending",
-  dist4:"distribution-special", dist_4:"distribution-special", "dist-4":"distribution-special", distribution4:"distribution-special", distribution_4:"distribution-special", "distribution-4":"distribution-special",
-  dist5:"distribution-sponsor", dist_5:"distribution-sponsor", "dist-5":"distribution-sponsor", distribution5:"distribution-sponsor", distribution_5:"distribution-sponsor", "distribution-5":"distribution-sponsor",
+  dist4:"distribution-new", dist_4:"distribution-new", "dist-4":"distribution-new", distribution4:"distribution-new", distribution_4:"distribution-new", "distribution-4":"distribution-new",
+  dist5:"distribution-special", dist_5:"distribution-special", "dist-5":"distribution-special", distribution5:"distribution-special", distribution_5:"distribution-special", "distribution-5":"distribution-special",
   dist6:"distribution-others", dist_6:"distribution-others", "dist-6":"distribution-others", distribution6:"distribution-others", distribution_6:"distribution-others", "distribution-6":"distribution-others",
   dist7:"distribution-right", dist_7:"distribution-right", "dist-7":"distribution-right", distribution7:"distribution-right", distribution_7:"distribution-right", "distribution-7":"distribution-right",
-  "distribution-footwear":"distribution-footwear", dist8:"distribution-extra", dist_8:"distribution-extra", "dist-8":"distribution-extra", distribution8:"distribution-extra", distribution_8:"distribution-extra", "distribution-8":"distribution-extra", "distribution-extra":"distribution-extra",
+  "distribution-footwear":"distribution-footwear", dist8:"distribution-extra", dist_8:"distribution-extra", "dist-8":"distribution-extra", distribution8:"distribution-extra", distribution_8:"distribution-extra", "distribution-8":"distribution-extra", "distribution-extra":"distribution-extra", "distribution-misc":"distribution-misc",
   youtube:"social-youtube", instagram:"social-instagram", tiktok:"social-tiktok", facebook:"social-facebook", bilibili:"social-bilibili", douyin:"social-douyin",
   movie:"media-movie", movies:"media-movie", drama:"media-drama", thriller:"media-thriller", romance:"media-romance", variety:"media-variety", documentary:"media-documentary", animation:"media-animation", music:"media-music", shorts:"media-shorts"
 });
@@ -906,7 +911,7 @@ function canonicalFrontSectionKey(v){
   const raw = low(v).replace(/\s+/g, "-");
   if(!raw) return "";
   const normalized = raw.replace(/_/g, "-");
-  return FRONT_SECTION_ALIAS_MAP[raw] || FRONT_SECTION_ALIAS_MAP[normalized] || raw;
+  return DistributionResearchRoute.section(raw) || FRONT_SECTION_ALIAS_MAP[raw] || FRONT_SECTION_ALIAS_MAP[normalized] || raw;
 }
 
 function requestedFrontSections(f){
@@ -920,6 +925,8 @@ function requestedFrontSections(f){
 
 function itemMatchesFrontSection(item, requestedSet){
   if(!requestedSet || !requestedSet.size) return true;
+  const distributionTargets = Array.from(requestedSet).filter(k => DistributionResearchRoute.section(k));
+  if(distributionTargets.length) return distributionTargets.some(k => DistributionResearchRoute.exact(item,k));
   const vals = itemSlotValues(item);
   const candidates = vals.section.concat(vals.tags || []);
   for(const v of candidates){
@@ -1706,6 +1713,7 @@ class SearchBankIndexAdapter extends BaseSourceAdapter {
         psom_key: ctx.slotContext?.psom_key || ctx.params?.psom_key || ctx.params?.section || undefined,
         slotKey: ctx.params?.slotKey || ctx.params?.slot || ctx.slotContext?.psom_key || undefined,
         limit: Math.min(ctx.limit || 1000, searchBankMaxLimit()),
+        strictSectionOnly: !!(ctx.slotContext?.channel === "distribution" && DistributionResearchRoute.section(ctx.slotContext?.section || ctx.slotContext?.psom_key)),
         includePlaceholders: !!ctx.slotContext?.autoFill,
         frontSupply: !!ctx.slotContext?.autoFill,
         slotSupply: !!ctx.slotContext?.autoFill,
@@ -1740,8 +1748,8 @@ class LiveSearchAdapter extends BaseSourceAdapter {
 
     if(MaruSearch && typeof MaruSearch.runEngine === "function"){
       const res = await MaruSearch.runEngine(ctx.event, {
-        q: ctx.queryIntent.raw || ctx.q || "",
-        query: ctx.queryIntent.raw || ctx.q || "",
+        q: ctx.slotContext?.channel === "distribution" && ctx.slotContext?.autoFill ? buildSlotQuery(ctx, "live") : (ctx.queryIntent.raw || ctx.q || ""),
+        query: ctx.slotContext?.channel === "distribution" && ctx.slotContext?.autoFill ? buildSlotQuery(ctx, "live") : (ctx.queryIntent.raw || ctx.q || ""),
         limit: Math.min(ctx.limit || 100, 300),
         lang: ctx.params.lang || ctx.queryIntent?.languageHint || undefined,
         mode: ctx.params.mode || "search",
@@ -2535,6 +2543,7 @@ exports.externalCollectionEnabled = externalCollectionEnabled;
 exports.externalSuppressed = externalSuppressed;
 exports.maruSearchReentrySuppressed = maruSearchReentrySuppressed;
 exports.resolveSlotPolicy = resolveSlotPolicy;
+exports.buildSlotQuery = buildSlotQuery;
 exports.applySlotContract = applySlotContract;
 exports.slotAcceptsItem = slotAcceptsItem;
 exports.resolveOperationalPolicy = resolveOperationalPolicy;
