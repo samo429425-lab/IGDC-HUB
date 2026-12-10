@@ -527,7 +527,14 @@ async function fetchPublishedSnapshot(url, relative) {
   } catch (_e) { return null; }
 }
 
-export default async function canonicalIpSlotSnapshotRouter(request, context) {
+export default function canonicalIpSlotSnapshotRouter(request, context) {
+  return readVerifiedSnapshot(request, context, false);
+}
+// Imported only by the authenticated management endpoint. Not selectable via public URL or headers.
+export function readManagementHqSnapshot(request, context) {
+  return readVerifiedSnapshot(request, context, true);
+}
+async function readVerifiedSnapshot(request, context, hqBaseOnly) {
   if (request.method !== "GET" && request.method !== "HEAD") return context.next();
   const url = new URL(request.url);
   const file = requestedFile(url);
@@ -537,7 +544,7 @@ export default async function canonicalIpSlotSnapshotRouter(request, context) {
   if (!country) return context.next(); // root document is a deliberate empty geo gate
   const page = FILE_TO_PAGE[file];
   let center = null;
-  if (country === "KR") {
+  if (country === "KR" && !hqBaseOnly) {
     try { center = await loadDelivery(page, {get: key => typeof Netlify !== "undefined" ? Netlify.env.get(key) : undefined}); }
     catch (_error) { return new Response(JSON.stringify({error:"center source unavailable"}), {status:503,headers:{"Content-Type":"application/json","Cache-Control":"private,no-store","Netlify-CDN-Cache-Control":"no-store"}}); }
   }
