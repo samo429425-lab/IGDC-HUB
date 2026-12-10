@@ -256,8 +256,17 @@
     return "";
   }
 
+  function centerDetailPath(item) {
+    const id=String(item?.id||'');
+    if(item?.centerSource!==true&&!/^center:/i.test(id))return null;
+    if(item?.centerSource!==true||!/^center:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return '';
+    const expected='/distribution-center/product.html?id='+id.slice(7)+'&country=KR';
+    const links=[item.url,item.link,item.href,item.productUrl,item.sourceUrl].filter(Boolean);
+    return links.length&&links.every(x=>x===expected)?expected:'';
+  }
   function resolveRightItemUrl(it) {
     if (!it || isPlaceholderItem(it)) return "";
+    const center=centerDetailPath(it);if(center!==null)return center;
     // Commercial right rail follows the administrator-verified product URL,
     // not a synthetic /content.html id that may not exist in the public snapshot.
     const direct = safeText(it && (

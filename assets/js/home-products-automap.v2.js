@@ -247,8 +247,17 @@
     return id ? ('/content.html?id=' + encodeURIComponent(id)) : '';
   }
 
+  function centerDetailPath(item) {
+    const id=String(item?.id||'');
+    if(item?.centerSource!==true&&!/^center:/i.test(id))return null;
+    if(item?.centerSource!==true||!/^center:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return '';
+    const expected='/distribution-center/product.html?id='+id.slice(7)+'&country=KR';
+    const links=[item.url,item.link,item.href,item.productUrl,item.sourceUrl].filter(Boolean);
+    return links.length&&links.every(x=>x===expected)?expected:'';
+  }
   function resolveSlotHref(item) {
     if (!item || item.__igdcFallbackSlot) return '';
+    const center=centerDetailPath(item);if(center!==null)return center;
     // Administrator-approved exact seller/product detail route is authoritative.
     // Do not detour a valid front card through /content.html when the published
     // snapshot already carries the same product URL that works in Admin.
@@ -334,7 +343,8 @@
 
     const page = src.page || fb.page || 'home';
     const section = src.section || fb.section || null;
-    const sourceUrl = pick(src, ['affiliateOutboundUrl', 'affiliate_outbound_url', 'externalOutboundUrl', 'external_outbound_url', 'externalProductUrl', 'officialProductUrl', 'productUrl', 'product_url', 'productPageUrl', 'detailUrl', 'checkoutUrl', 'paymentUrl', 'purchaseUrl', 'orderUrl', 'productLink', 'displayUrl', 'sourceUrl', 'source_url', 'targetUrl', 'target_url', 'outboundUrl', 'outbound_url', 'url', 'href', 'link', 'path', 'contentUrl', 'pageUrl']) || '#';
+    const center=centerDetailPath(src);
+    const sourceUrl = center!==null?center:pick(src, ['affiliateOutboundUrl', 'affiliate_outbound_url', 'externalOutboundUrl', 'external_outbound_url', 'externalProductUrl', 'officialProductUrl', 'productUrl', 'product_url', 'productPageUrl', 'detailUrl', 'checkoutUrl', 'paymentUrl', 'purchaseUrl', 'orderUrl', 'productLink', 'displayUrl', 'sourceUrl', 'source_url', 'targetUrl', 'target_url', 'outboundUrl', 'outbound_url', 'url', 'href', 'link', 'path', 'contentUrl', 'pageUrl']) || '#';
     const priority = (typeof src.priority === 'number')
       ? src.priority
       : (Number.isFinite(Number(src.priority)) ? Number(src.priority) : safeNumber(fb.priority, null));
@@ -346,6 +356,7 @@
 
     return {
       id,
+      centerSource:src.centerSource===true,
       __igdcExplicitId: !!explicitId,
       __igdcFallbackSlot: fallbackSlot,
       __igdcRight: rightSlot,

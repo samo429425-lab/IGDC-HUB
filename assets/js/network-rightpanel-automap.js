@@ -184,7 +184,15 @@
   }
 
   function pickId(it){ return pick(it, ['id','contentId','productId','itemId','sku','code','pid']); }
-  function pickLink(it){ return pick(it, ['externalProductUrl','officialProductUrl','productUrl','product_url','productPageUrl','detailUrl','checkoutUrl','purchaseUrl','orderUrl','productLink','displayUrl','sourceUrl','source_url','targetUrl','target_url','url','link','href','affiliateOutboundUrl','affiliate_outbound_url','externalOutboundUrl','external_outbound_url','contentUrl','pageUrl']) || '#'; }
+  function centerDetailPath(item) {
+    const id=String(item?.id||'');
+    if(item?.centerSource!==true&&!/^center:/i.test(id))return null;
+    if(item?.centerSource!==true||!/^center:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return '';
+    const expected='/distribution-center/product.html?id='+id.slice(7)+'&country=KR';
+    const links=[item.url,item.link,item.href,item.productUrl,item.sourceUrl].filter(Boolean);
+    return links.length&&links.every(x=>x===expected)?expected:'';
+  }
+  function pickLink(it){ const center=centerDetailPath(it);if(center!==null)return center;return pick(it, ['externalProductUrl','officialProductUrl','productUrl','product_url','productPageUrl','detailUrl','checkoutUrl','purchaseUrl','orderUrl','productLink','displayUrl','sourceUrl','source_url','targetUrl','target_url','url','link','href','affiliateOutboundUrl','affiliate_outbound_url','externalOutboundUrl','external_outbound_url','contentUrl','pageUrl']) || '#'; }
   function pickThumb(it){ return pick(it, ['thumb','image','imageUrl','imageOriginalUrl','thumbnail','thumbnail_url','img','photo','cover','coverUrl','thumbnailUrl']); }
   function pickTitle(it){ return pick(it, ['title','name','label','caption']); }
 
@@ -202,6 +210,7 @@
   function contentHref(id){ return id ? ('/content.html?id=' + encodeURIComponent(id)) : ''; }
   function resolveItemHref(item){
     if(item && item.sample) return "";
+    const center=centerDetailPath(item);if(center!==null)return center;
     // Front must use the same exact product/detail route that Admin verified.
     // An IGDC content id may be stale/missing from a public snapshot, so it is
     // only a fallback when no usable seller/detail route survived publication.
@@ -321,6 +330,7 @@
       if (!thumb || !title) continue;
       out.push({
         id: pickId(it),
+        centerSource:it.centerSource===true,
         sample: it.sample===true || it.placeholder===true || it.isSample===true || it.type==="placeholder" || it.type==="sample",
         title,
         thumb,

@@ -285,8 +285,17 @@
     return "";
   }
 
+  function centerDetailPath(item) {
+    const id=String(item?.id||'');
+    if(item?.centerSource!==true&&!/^center:/i.test(id))return null;
+    if(item?.centerSource!==true||!/^center:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return '';
+    const expected='/distribution-center/product.html?id='+id.slice(7)+'&country=KR';
+    const links=[item.url,item.link,item.href,item.productUrl,item.sourceUrl].filter(Boolean);
+    return links.length&&links.every(x=>x===expected)?expected:'';
+  }
   function pickProductDestination(it){
     if (!it || typeof it !== "object") return "";
+    const center=centerDetailPath(it);if(center!==null)return center;
     const canonical = canonicalPublishedProductDestination(it);
     if (canonical) return canonical;
     const directKeys = [
@@ -310,6 +319,7 @@
   function contentHref(id){ return id ? ("/content.html?id=" + encodeURIComponent(id)) : ""; }
   function resolveItemHref(item){
     if (item && item.__igdcReserve === true) return "";
+    const center=centerDetailPath(item);if(center!==null)return center;
     // Use the exact booking/product detail URL approved in Admin.  A generated
     // content id can point at a stale or missing snapshot row and must not win.
     if (item && isSpecificTourDestination(item.sourceUrl)) return item.sourceUrl;
@@ -337,7 +347,7 @@
       // scraped title is site chrome rather than the actual inventory title.
       if (!title || genericTitle || !thumb || !sourceUrl || !id) continue;
       out.push({
-        id, title, thumb, link: contentHref(id), sourceUrl,
+        id, title, thumb, centerSource:it.centerSource===true, link: it.centerSource===true?sourceUrl:contentHref(id), sourceUrl,
         affiliateOutboundUrl: pick(it, ["affiliateOutboundUrl","affiliate_outbound_url"]),
         externalOutboundUrl: pick(it, ["externalOutboundUrl","external_outbound_url"])
       });

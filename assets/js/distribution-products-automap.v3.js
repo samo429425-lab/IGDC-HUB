@@ -188,8 +188,17 @@
     return snapshot&&((snapshot.pages&&snapshot.pages.distribution&&snapshot.pages.distribution.sections)||snapshot.sections)||null;
   }
   function normalizeList(raw){return Array.isArray(raw)?raw:(raw&&Array.isArray(raw.slots)?raw.slots:[]);}
+  function centerDetailPath(item) {
+    const id=String(item?.id||'');
+    if(item?.centerSource!==true&&!/^center:/i.test(id))return null;
+    if(item?.centerSource!==true||!/^center:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return '';
+    const expected='/distribution-center/product.html?id='+id.slice(7)+'&country=KR';
+    const links=[item.url,item.link,item.href,item.productUrl,item.sourceUrl].filter(Boolean);
+    return links.length&&links.every(x=>x===expected)?expected:'';
+  }
   function compactItem(item){
     item=item&&typeof item==='object'?item:{};
+    const center=centerDetailPath(item);
     return {
       id:pick(item,['id','uid','productId','contentId','candidateId','candidate_id']),
       centerSource:item.centerSource===true,
@@ -209,10 +218,10 @@
       // Canonical publication keeps the verified seller detail route under
       // product/display/detail/checkout fields. Preserve those fields here
       // instead of dropping them during the compact snapshot pass.
-      url:pick(item,['externalProductUrl','officialProductUrl','productUrl','product_url','productPageUrl','detailUrl','checkoutUrl','purchaseUrl','orderUrl','productLink','displayUrl','sourceUrl','source_url','targetUrl','target_url','url','href','link','affiliateOutboundUrl','affiliate_outbound_url','externalOutboundUrl','external_outbound_url','outboundUrl','outbound_url']),
-      href:pick(item,['externalProductUrl','officialProductUrl','productUrl','product_url','productPageUrl','detailUrl','checkoutUrl','purchaseUrl','orderUrl','productLink','displayUrl','sourceUrl','source_url','targetUrl','target_url','href','url','link','affiliateOutboundUrl','affiliate_outbound_url','externalOutboundUrl','external_outbound_url','outboundUrl','outbound_url']),
-      link:pick(item,['externalProductUrl','officialProductUrl','productUrl','product_url','productPageUrl','detailUrl','checkoutUrl','purchaseUrl','orderUrl','productLink','displayUrl','sourceUrl','source_url','targetUrl','target_url','link','url','href','affiliateOutboundUrl','affiliate_outbound_url','externalOutboundUrl','external_outbound_url','outboundUrl','outbound_url']),
-      productRouteSource:pick(item,['productRouteSource','externalProductUrl','productPageUrl','productDetailUrl','detailUrl','productUrl','originalProductUrl','url','href']),
+      url:center!==null?center:pick(item,['externalProductUrl','officialProductUrl','productUrl','product_url','productPageUrl','detailUrl','checkoutUrl','purchaseUrl','orderUrl','productLink','displayUrl','sourceUrl','source_url','targetUrl','target_url','url','href','link','affiliateOutboundUrl','affiliate_outbound_url','externalOutboundUrl','external_outbound_url','outboundUrl','outbound_url']),
+      href:center!==null?center:pick(item,['externalProductUrl','officialProductUrl','productUrl','product_url','productPageUrl','detailUrl','checkoutUrl','purchaseUrl','orderUrl','productLink','displayUrl','sourceUrl','source_url','targetUrl','target_url','href','url','link','affiliateOutboundUrl','affiliate_outbound_url','externalOutboundUrl','external_outbound_url','outboundUrl','outbound_url']),
+      link:center!==null?center:pick(item,['externalProductUrl','officialProductUrl','productUrl','product_url','productPageUrl','detailUrl','checkoutUrl','purchaseUrl','orderUrl','productLink','displayUrl','sourceUrl','source_url','targetUrl','target_url','link','url','href','affiliateOutboundUrl','affiliate_outbound_url','externalOutboundUrl','external_outbound_url','outboundUrl','outbound_url']),
+      productRouteSource:center!==null?center:pick(item,['productRouteSource','externalProductUrl','productPageUrl','productDetailUrl','detailUrl','productUrl','originalProductUrl','url','href']),
       affiliateOutboundUrl:pick(item,['affiliateOutboundUrl','affiliate_outbound_url']),
       externalOutboundUrl:pick(item,['externalOutboundUrl','external_outbound_url']),
       affiliate:item&&item.affiliate&&typeof item.affiliate==='object'?item.affiliate:null,
@@ -331,7 +340,7 @@
     title.style.setProperty('box-sizing','border-box','important');
     const meta=document.createElement('div'); meta.className='thumb-meta'; meta.textContent=text(pick(item,['meta','subtitle','summary','description']));
     root.appendChild(img); root.appendChild(title); root.appendChild(meta);
-    const href=pick(item,['url','href','link']);
+    const center=centerDetailPath(item);const href=center!==null?center:pick(item,['url','href','link']);
     if(hasUsableDestination(href)&&!isSample(item)){
       // Real product routes retain the renderer's original navigation path.
       root.dataset.igtcHooked='1';

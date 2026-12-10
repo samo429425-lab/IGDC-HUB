@@ -23,7 +23,12 @@
  }
  function estimate(raw,country,now=new Date()){
   const p=normalize(raw),q=quote(p,country,now);if(q.base!=null||country!=='KR')return q;
-  if(['cost','fulfillment','other','shipping','fee','margin'].some(k=>p[k]===null)||!p.tax||!p.cost_evidence||p.cost===0&&p.cost_evidence.length<10||p.tax!=='standard'&&!p.tax_evidence)return q;
+  if(['cost','fulfillment','other','shipping','fee'].some(k=>p[k]===null)||!p.tax||!p.cost_evidence||p.cost===0&&p.cost_evidence.length<10||p.tax!=='standard'&&!p.tax_evidence)return q;
+  // Unset margin: show a cost-based minimum for review using the existing price engine.
+  // Never mark the quote ready, save a margin, or waive positive-profit / market gates.
+  if(p.margin===null&&p.base===null){try{const x=policy.targetPrice({...p,margin:0}),total=x.price+p.shipping,expenses=p.cost+p.fulfillment+p.other+x.fee;return {...q,base:x.base,tax:x.tax,total,fee:x.fee,expenses,profit:x.profit,margin:x.margin,markup:expenses>0?x.profit/expenses*100:null,discount:null,ready:false,provisional:true,marginUnspecified:true,reasons:[...q.reasons,'마진율 미설정 · 실제 비용과 세금·수수료 기준 최소 검토가 (반올림 포함), 판매 승인 아님']};}catch(e){return {...q,reasons:[...q.reasons,e.message]};}}
+
+  if(p.margin===null&&p.base!==null){try{const tax=p.tax==='standard'?Math.round(p.base/10):0,total=p.base+tax+p.shipping,fee=Math.ceil(total*p.fee/100),expenses=p.cost+p.fulfillment+p.other+fee,profit=p.base-expenses;return {...q,base:p.base,tax,total,fee,expenses,profit,margin:p.base>0?profit/p.base*100:null,markup:expenses>0?profit/expenses*100:null,discount:null,ready:false,provisional:true,marginUnspecified:true,reasons:[...q.reasons,'마진율 미설정 · 기존 입력 가격 유지, 판매 승인 아님']};}catch(e){return {...q,reasons:[...q.reasons,e.message]};}}
   try{const target=policy.targetPrice(p);const x=p.base==null?target:(()=>{const base=p.base,tax=p.tax==='standard'?Math.round(base/10):0,price=base+tax,fee=Math.ceil((price+p.shipping)*p.fee/100),profit=base-p.cost-p.fulfillment-p.other-fee;return {base,tax,price,fee,profit,margin:base>0?profit/base*100:null};})();const total=x.price+p.shipping,expenses=p.cost+p.fulfillment+p.other+x.fee;return {...q,base:x.base,tax:x.tax,total,fee:x.fee,expenses,profit:x.profit,margin:x.margin,markup:expenses>0?x.profit/expenses*100:null,discount:null,provisional:true};}catch(e){return {...q,reasons:[...q.reasons,e.message]};}
  }
  function channelQuotes(raw,country,now=new Date()){const p=normalize(raw),out={};for(const [channel,fee] of Object.entries(p.channel_fees)){let base=null;try{if(country==='KR'&&p.cost_evidence)base=policy.targetPrice({...p,fee}).base;}catch{}out[channel]=estimate({...p,fee,base},country,now);}return out;}
