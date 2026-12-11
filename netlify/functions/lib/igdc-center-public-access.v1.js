@@ -18,4 +18,15 @@ async function requireMarket(country,db=Activation.store){
 function sellerGrant(rows){if(!Array.isArray(rows)||rows.length>1)throw Core.error(503,'판매자 권한 응답 불일치');return rows[0];}
 function assertSeller(row,grant){if(!grant||grant.member_id!==row.seller_id||!['seller','manager','director'].includes(grant.role)||!Core.sellerActive(grant,row.country))throw Core.error(404,'공개 상품 없음');}
 async function requireProduct({row,id,country,grant,activationDb}){assertProduct(row,id,country);assertSeller(row,grant);await requireMarket(row.country,activationDb);return row;}
-module.exports={assertProduct,assertSeller,requireMarket,requireProduct,sellerGrant};
+// One public read/price boundary for details, cart and order preparation.
+async function readProduct(db,id,country){
+ if(!uuid.test(id||''))throw Core.error(400,'상품 ID 오류');
+ const eq=x=>'eq.'+x,rows=await db('dcenter_products',{id:eq(id),status:'eq.approved',verification_status:'eq.verified',select:'id,seller_id,title,description,brand,section,base,tax,stock,shipping,image_url,country,details,status,verification_status',limit:'1'});
+ const row=rows[0];if(!row)throw Core.error(404,'판매 상품 없음');
+ const grant=sellerGrant(await db('dcenter_grants',{member_id:eq(row.seller_id),limit:'2'}));
+ await requireProduct({row,id,country,grant,activationDb:params=>db('igdc_center_activation_v1',params)});
+ const details=row.details,Standard=require('./commerce-product-standard.v1'),Options=require('./distribution-center-option-public.v1'),Inventory=require('./distribution-center-inventory107');
+ const publicRow=Object.fromEntries(['id','title','description','brand','section','base','tax','stock','shipping','image_url','country'].map(k=>[k,row[k]])),guard=Inventory.guard(row);
+ return {...publicRow,...(guard?{inventory_guard:guard}:{}),specifications:{origin:typeof details?.origin==='string'?details.origin.slice(0,100):'',notice:typeof details?.notice==='string'?details.notice.slice(0,2000):''},media:Standard.sellerMedia(details),option_display:Options.publicOptions(details),...Core.price(row.base,row.tax)};
+}
+module.exports={assertProduct,assertSeller,requireMarket,requireProduct,sellerGrant,readProduct};

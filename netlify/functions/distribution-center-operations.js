@@ -7,7 +7,7 @@ const Inventory107=require('./lib/distribution-center-inventory107');
 const {authenticateMember}=require('./lib/distribution-center-auth');
 const c=require('./lib/distribution-center-core');
 const crypto=require('crypto');
-const response=(statusCode,data)=>({statusCode,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'},body:JSON.stringify(data)});
+const response=(statusCode,data)=>({statusCode,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private,no-store','Netlify-CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff'},body:JSON.stringify(data)});
 function config(){const {url,key}=CenterDB.resolve();return {url:url.replace(/\/$/,''),key};}
 async function request(path,method='GET',body,extra={}){const {url,key}=config();const r=await fetch(url+path,{method,headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',Prefer:'return=representation',...extra},body:body===undefined?undefined:Buffer.isBuffer(body)?body:JSON.stringify(body),signal:AbortSignal.timeout(10000),redirect:'error'});if(!r.ok)throw c.error(r.status===409?409: r.status===400?400:503,'저장 요청 실패');return r.json();}
 const db=(table,q={},method='GET',body)=>request('/rest/v1/'+table+'?'+new URLSearchParams(q),method,body);
@@ -20,6 +20,12 @@ exports.videoType=videoType;
 async function grant(m,e){const [g]=await db('dcenter_grants',{member_id:eq(m.memberId),limit:'1'});return await access.scope(e,m,g,e.headers?.['x-dcenter-country']||e.headers?.['X-DCenter-Country']);}
 exports.handler=async e=>{try{const method=e.httpMethod,q=e.queryStringParameters||{};if(!['GET','POST'].includes(method))throw c.error(405,'지원하지 않는 요청');const token=(e.headers?.authorization||e.headers?.Authorization||'').split(' ')[1]||'';let claims;try{claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));}catch{throw c.error(401,'로그인 필요');}if(!Number.isFinite(claims.exp)||claims.exp<=Date.now()/1000)throw c.error(401,'로그인 만료');const m=await authenticateMember(e);if(method==='GET'){if(q.view==='buyer')return response(200,{orders:await db('dcenter_orders',{buyer_id:eq(m.memberId),order:'created_at.desc',limit:'100'}),questions:await db('dcenter_questions',{buyer_id:eq(m.memberId),order:'created_at.desc',limit:'100'})});const g=await grant(m,e);const filters={order:'created_at.desc',limit:'100'};filters.country=eq(g.country);if(g.role==='seller')filters.seller_id=eq(m.memberId);return response(200,{orders:await db('dcenter_orders',filters),questions:await db('dcenter_questions',filters)});}
 if(!e.body||e.body.length>3000000)throw c.error(400,'요청 크기 오류');let b;try{b=JSON.parse(e.body);}catch{throw c.error(400,'JSON 오류');}if(!b||typeof b!=='object'||Array.isArray(b))throw c.error(400,'요청 오류');
+// Checkout preparation is buyer-scoped; existing test order action and seller access remain unchanged.
+const Checkout226=require('./lib/distribution-center-checkout226');
+if(Checkout226.actions.has(b.action)){
+ if(e.body.length>25000)throw c.error(400,'주문 준비 요청 크기 오류');
+ return response(200,await Checkout226.handle({body:b,member:m,db,readProduct:id=>Public.readProduct(db,id,'KR')}));
+}
 if(b.action==='order'){if(!Array.isArray(b.items)||b.items.length<1||b.items.length>30)throw c.error(400,'상품 목록 오류');const seen=new Set();const items=b.items.map(x=>{if(!x||typeof x!=='object'||Array.isArray(x))throw c.error(400,'상품 목록 오류');if(Object.keys(x).some(k=>!['id','quantity'].includes(k)))throw c.error(400,'옵션 주문 미연결');const product_id=id(x.id);if(seen.has(product_id)||!Number.isSafeInteger(x.quantity)||x.quantity<1||x.quantity>99)throw c.error(400,'수량 오류');seen.add(product_id);return {product_id,quantity:x.quantity};});const requestId=id(b.request_id);
 // Extra read-only guard for legacy approved option rows. Existing transactional SQL remains authoritative.
 const optionRows=await db('dcenter_products',{id:'in.('+items.map(x=>x.product_id).join(',')+')',select:'id,country,details',limit:'30'});if(!Array.isArray(optionRows)||optionRows.length!==items.length||items.some(x=>!optionRows.some(p=>p.id===x.product_id))||optionRows.some(p=>Options.publicOptions(p.details).state!=='standard'))throw c.error(409,'옵션별 주문 연결 확인 필요');

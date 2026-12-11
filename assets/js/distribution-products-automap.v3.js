@@ -350,7 +350,7 @@
       let intentRoute=null,intentTimer=null;
       function routeLookup(){
         if(intentRoute && Date.now()-intentRoute.started<5000 && intentRoute.lang===(document.documentElement.lang||'en').toLowerCase()) return intentRoute.promise;
-        const q=new URLSearchParams({id:String(item.id),source:item.productRouteSource||href,lang:(document.documentElement.lang||'en').toLowerCase()});
+        const q=new URLSearchParams({id:String(item.id),candidate:String(item.candidateId||''),source:item.productRouteSource||href,lang:(document.documentElement.lang||'en').toLowerCase()});
         const controller=new AbortController();
         const timeout=setTimeout(()=>controller.abort(),2200);
         const promise=fetch('/.netlify/functions/igdc-product-route?'+q,{cache:'no-store',credentials:'same-origin',signal:controller.signal})
@@ -375,7 +375,7 @@
         if(/^https?:\/\//i.test(href)){
           const fallback=()=>openCommerceContained(href,pick(item,['title','name','text']));
           if(!item.id)return fallback();
-          routeLookup().then(d=>{if(d&&typeof d.path==='string'&&/^\/product\/[^/?#]+\/[A-Z]{2}\?lang=[a-z-]+$/i.test(d.path))window.location.assign(d.path);else fallback();})
+          routeLookup().then(d=>{if(d&&typeof d.path==='string'&&/^\/product\/[^/?#]+\/[A-Z]{2}\?lang=[a-z-]+$/i.test(d.path))window.location.assign(d.path);else if(d?.blocked===true)window.alert('IGDC 상품 상세페이지 준비 중입니다.');else fallback();})
             .catch(fallback).finally(()=>{delete root.dataset.igdcRouteBusy;});
           return;
         }
