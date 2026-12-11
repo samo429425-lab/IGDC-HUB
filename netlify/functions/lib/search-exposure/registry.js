@@ -222,7 +222,7 @@ function normalizeCommerceItem(x){
   const seller=sellerOf(x), markets=verifiedMarketsOf(x);
   if(!markets.length) return null;
   return {
-    kind:"commerce", id, title, description, image, brand, model, category, seller,
+    kind:"commerce", id, candidateId:text(plain(x.canonicalPublication).candidateId), title, description, image, brand, model, category, seller,
     country, region, markets, eligibleMarkets:markets.map(m=>m.country),
     price, currency:price===null?"":currency, sourceUrl,
     url:abs(`/product/${encodeURIComponent(id)}`),
@@ -324,7 +324,7 @@ function detailTargetsFromProjection(doc){
     item.markets=item.markets.filter(m=>!routes[m.country]||sourceUrlOf(routes[m.country])===item.sourceUrl);
     item.eligibleMarkets=item.markets.map(m=>m.country);if(!item.markets.length)continue;
     const prior=seen.get(item.id);
-    if(prior){if(prior.sourceUrl!==item.sourceUrl||prior.title!==item.title)conflicts.add(item.id);else{prior.markets=mergeMarkets(prior.markets,item.markets);prior.eligibleMarkets=prior.markets.map(m=>m.country);}}
+    if(prior){if(prior.sourceUrl!==item.sourceUrl||prior.title!==item.title||(prior.candidateId&&item.candidateId&&prior.candidateId!==item.candidateId))conflicts.add(item.id);else{prior.candidateId=prior.candidateId||item.candidateId;prior.markets=mergeMarkets(prior.markets,item.markets);prior.eligibleMarkets=prior.markets.map(m=>m.country);}}
     else seen.set(item.id,item);
   }
   return Array.from(seen.values()).filter(x=>!conflicts.has(x.id)).sort(compareTargets);

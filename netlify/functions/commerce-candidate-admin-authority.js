@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const AdminSession = require("./lib/global-slot-console-auth");
 const SlotStore = require("./lib/global-slot-console-supabase");
 const MarketSaleScope = require("./lib/market-sale-scope.v1");
+const Detail205=require('./lib/commerce-detail-choice205');
 
 const VERSION = "commerce-candidate-admin-authority-v1.6.0-canonical-candidate-assignment-consistency";
 const WRITE_ROLES = new Set(["owner","admin","super_admin","site_manager","site_manager_director","director"]);
@@ -299,6 +300,16 @@ exports.handler=async function(event){
     if(method!=="POST")return json(405,{ok:false,error:"method_not_allowed"});
     const actor=await require("./lib/distribution-center-auth").requireCommerceHeadquarters(event);requireWrite(actor);
     const body=parse(event),scope=scopeFrom(body),decision=lower(body.decision),source=lower(body.source||"administrator");
+    if(decision==='detail_mode'){
+      if(scope.region!=='NATIONWIDE'||!['original','internal'].includes(body.mode)||body.mode==='internal'&&body.rightsConfirmed!==true)throw Object.assign(new Error('상품 상세 연결 방식·자료 이용권 확인 필요'),{statusCode:400});
+      const ids=array(body.candidateIds);if(!ids.length||ids.length>50||new Set(ids).size!==ids.length||ids.some(id=>!Detail205.idValid(id)))throw Object.assign(new Error('본사 상품 1~50개 선택 필요'),{statusCode:400});
+      const results=[],failures=[];
+      for(const id of ids){try{const row=await candidateRow(id);if(!row.id||!ALLOWED_SOURCE_REFS.has(text(row.source_ref))||!candidateScopeMatches(row,scope))throw Object.assign(new Error('본사 상품 원장 또는 선택 국가 불일치'),{statusCode:403});
+        const related=await assignments(id);if(related.length>=100||related.some(a=>!sameScope(a,scope)))throw Object.assign(new Error('공유 시장 원장 · 개별 검토 필요'),{statusCode:409});
+        const updated=await Detail205.save(SlotStore,row,scope.country,body.mode);results.push(updated);
+      }catch(e){failures.push({candidateId:id,error:text(e.message)});}}
+      return json(200,{ok:failures.length===0,scope,requested:ids.length,results,failures,publicPublication:false,paymentExecution:false});
+    }
     let requests=[];
     if(decision==="sync_ai"){
       requests=array(body.placements).map(item=>({candidateId:text(item&&item.candidateId),placementKey:placementKey(item&&item.placementKey)})).filter(item=>item.candidateId&&item.placementKey).slice(0,3000);
