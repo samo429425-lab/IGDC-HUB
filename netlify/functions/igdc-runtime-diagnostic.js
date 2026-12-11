@@ -24,7 +24,7 @@ async function supabaseProbe(name,path,timeoutMs){
 exports.handler=async function(event){
   const started=Date.now();
   try{
-    const actor=await AdminSession.resolveUser(event),actorRoles=roles(actor);
+    const actor=await require("./lib/distribution-center-auth").requireCommerceHeadquarters(event),actorRoles=roles(actor);
     if(!actorRoles.some((role)=>ROLES.has(role)))return json(403,{ok:false,error:"administrator_required"});
     const query=event.queryStringParameters||{},country=text(query.country).toUpperCase(),region=text(query.region||"NATIONWIDE").toUpperCase();
     const sourceRef="country-product-ranking-review";

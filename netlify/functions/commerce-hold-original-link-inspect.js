@@ -39,7 +39,7 @@ exports.handler=async event=>{
   try{
     if(txt(event&&event.httpMethod).toUpperCase()==="OPTIONS")return respond(204,{});
     if(txt(event&&event.httpMethod).toUpperCase()!=="GET")return respond(405,{ok:false,error:"read_only_get_required"});
-    const actor=await Auth.resolveUser(event);
+    const actor=await require("./lib/distribution-center-auth").requireCommerceHeadquarters(event);
     if(!Array.isArray(actor&&actor.roles)||!actor.roles.some(role=>ROLES.has(txt(role).toLowerCase())))return respond(403,{ok:false,error:"administrator_required"});
     const q=plain(event&&event.queryStringParameters),id=txt(q.candidateId),country=txt(q.country).toUpperCase(),region=txt(q.region||"NATIONWIDE").toUpperCase();
     if(!/^country_product_[0-9a-f]{24}$/i.test(id)||!/^[A-Z]{2}$/.test(country)||!/^[A-Z0-9_-]{3,60}$/.test(region))return respond(400,{ok:false,error:"invalid_candidate_or_scope"});
@@ -47,6 +47,6 @@ exports.handler=async event=>{
     const row=Array.isArray(rows)?rows[0]:null;
     if(!row||txt(row.source_ref)!==SOURCE_REF||!scopeMatches(row,country,region))return respond(200,{ok:true,found:false,reason:"candidate_missing_or_out_of_scope",readOnly:true});
     return respond(200,Object.assign({ok:true,candidateId:id,readOnly:true,dispositionUnchanged:true,frontMatch:false},inspect(row)));
-  }catch(error){return respond(500,{ok:false,error:txt(error&&error.message)||"original_lookup_failed"});}
+  }catch(error){return respond(Number(error&&error.statusCode)||500,{ok:false,error:txt(error&&error.message)||"original_lookup_failed"});}
 };
 exports._test={proofUrl,scopeMatches,inspect};

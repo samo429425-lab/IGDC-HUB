@@ -16,4 +16,14 @@ async function requireOwner(event){const m=await authenticateMember(event);if(!m
 function headquartersClaim(member){return !!member?.roles?.some(r=>['owner','admin','super_admin'].includes(r));}
 async function requireHeadquarters(event,member){const m=member||await authenticateMember(event);if(!headquartersClaim(m))throw fail(403,'본사 관리자 전용');if(m.roles.includes('owner')){await requireOwner(event);return {...m,headquartersRole:'owner'};}const u=await management('users/'+encodeURIComponent(m.memberId));if(u.user_id!==m.memberId||u.blocked)throw fail(403,'현재 본사 관리자 권한 확인 실패');const rs=await management('users/'+encodeURIComponent(m.memberId)+'/roles');const md=u.app_metadata||{};const current=[...(Array.isArray(rs)?rs.map(x=>x.name):[]),...(Array.isArray(md.roles)?md.roles:[]),md.igdc_role].map(role);if(!current.some(r=>['admin','super_admin'].includes(r)))throw fail(403,'현재 본사 관리자 권한 확인 실패');return {...m,headquartersRole:'admin'};}
 async function lookupEmail(email){const rows=await management('users-by-email?'+new URLSearchParams({email}));if(!Array.isArray(rows)||rows.length!==1||typeof rows[0].user_id!=='string'||!rows[0].user_id||rows[0].user_id.length>200||rows[0].email!==email)throw fail(404,'정확히 일치하는 회원 한 명을 찾지 못했습니다. 이메일 대소문자 및 중복 계정을 확인하세요.');const u=rows[0];return {member_id:u.user_id,email:u.email,verified:u.email_verified===true,blocked:u.blocked===true};}
-module.exports={authenticateMember,requireOwner,requireHeadquarters,headquartersClaim,lookupEmail};
+// Headquarters commerce only: reuse the live HQ authorization, retaining the legacy actor shape.
+// No national-center grant, director role or client-supplied scope is sufficient here.
+async function requireCommerceHeadquarters(event){
+ const current=await requireHeadquarters(event);
+ const actor=await require('./global-slot-console-auth').resolveUser(event);
+ if(actor.sub!==current.memberId)throw fail(403,'본사 관리자 계정 불일치');
+ const verifiedRole=current.headquartersRole;
+ if(!['owner','admin'].includes(verifiedRole))throw fail(403,'본사 관리자 전용');
+ return {...actor,roles:[verifiedRole],role:verifiedRole,headquartersRole:verifiedRole};
+}
+module.exports={authenticateMember,requireOwner,requireHeadquarters,requireCommerceHeadquarters,headquartersClaim,lookupEmail};

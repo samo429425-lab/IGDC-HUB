@@ -111,7 +111,7 @@ async function restore(actor,body,country){
 exports.handler=async function(event){
  try{
    if(text(event&&event.httpMethod).toUpperCase()==="OPTIONS")return json(204,{});
-   const actor=await AdminSession.resolveUser(event),roles=array(actor&&actor.roles).map(lower);
+   const actor=await require("./lib/distribution-center-auth").requireCommerceHeadquarters(event),roles=array(actor&&actor.roles).map(lower);
    if(!roles.some(x=>ALLOWED.has(x)))fail("관리자 승인 권한이 필요합니다.",403);
    const method=text(event&&event.httpMethod).toUpperCase(),q=event.queryStringParameters||{},body=method==="POST"?JSON.parse(event.body||"{}"):{};
    const country=text(q.country||body.country||"KR").toUpperCase();

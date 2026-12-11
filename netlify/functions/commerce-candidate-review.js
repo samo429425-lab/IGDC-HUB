@@ -56,10 +56,10 @@ function requireRole(member, scope){
   }
   return values;
 }
-async function resolveCurrentAdmin(event){
+async function resolveCurrentAdmin(event,submissionOnly=false){
   // Reuse the exact server-side Auth0/JWKS + role resolver used by the existing
   // administrator console.  This queue has no separate login realm.
-  const actor=await AdminSession.resolveUser(event);
+  const actor=submissionOnly?await AdminSession.resolveUser(event):await require("./lib/distribution-center-auth").requireCommerceHeadquarters(event);
   return {memberId:text(actor&&actor.sub),email:text(actor&&actor.email),name:text(actor&&actor.name),roles:Array.isArray(actor&&actor.roles)?actor.roles:[]};
 }
 async function liveProductResearchQueue(){
@@ -626,8 +626,8 @@ exports.handler=async function(event){
   try{
     if(String(event&&event.httpMethod||"GET").toUpperCase()==="OPTIONS")return json(204,{});
     const method=String(event&&event.httpMethod||"GET").toUpperCase();
-    const member=await resolveCurrentAdmin(event);
     const body=method==="GET"?{}:parse(event);const action=lower((event.queryStringParameters||{}).action||body.action||"summary");
+    const member=await resolveCurrentAdmin(event,method==="POST"&&action==="submit");
     if(method==="GET"){
       requireRole(member,"read");const query=event.queryStringParameters||{};
       // Session/geo/location boot reads must never hydrate the global private

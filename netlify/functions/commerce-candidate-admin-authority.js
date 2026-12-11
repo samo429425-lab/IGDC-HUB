@@ -297,7 +297,7 @@ exports.handler=async function(event){
     const method=String(event&&event.httpMethod||"POST").toUpperCase();
     if(method==="OPTIONS")return json(204,{});
     if(method!=="POST")return json(405,{ok:false,error:"method_not_allowed"});
-    const actor=await AdminSession.resolveUser(event);requireWrite(actor);
+    const actor=await require("./lib/distribution-center-auth").requireCommerceHeadquarters(event);requireWrite(actor);
     const body=parse(event),scope=scopeFrom(body),decision=lower(body.decision),source=lower(body.source||"administrator");
     let requests=[];
     if(decision==="sync_ai"){

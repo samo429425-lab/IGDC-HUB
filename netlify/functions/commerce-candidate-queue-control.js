@@ -5,7 +5,7 @@
  * This endpoint never publishes, opens checkout, or changes the public snapshot.
  */
 
-const AdminSession = require("./lib/global-slot-console-auth");
+const AdminSession = require("./lib/distribution-center-auth");
 const SlotStore = require("./lib/global-slot-console-supabase");
 const ProductPipeline = require("./lib/commerce-product-pipeline-state.v1");
 const CommerceAutomation = require("./lib/commerce-country-automation.v1");
@@ -566,7 +566,7 @@ exports.handler=async function(event){
       const error=new Error("inspect_requires_purge_or_hard_delete");error.statusCode=400;throw error;
     }
     if(!ids.length){const error=new Error("처리할 상품 후보를 선택해 주세요.");error.statusCode=400;throw error;}
-    const actor=await AdminSession.resolveUser(event);requireWriteRole(actor);const actorId=text(actor&&actor.sub);
+    const actor=await AdminSession.requireCommerceHeadquarters(event);requireWriteRole(actor);const actorId=text(actor&&actor.sub);
     if(action==="hard_delete"&&ids.length>100){const e=new Error("hard_delete_batch_limit_100");e.statusCode=400;throw e;}
     if(action==="inspect"){
       if(ids.length>30)return json(400,{ok:false,error:"inspect_batch_limit_30"});

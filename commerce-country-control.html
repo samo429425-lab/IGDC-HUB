@@ -1,10 +1,15 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-hq-access="pending">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>IGDC 세계·권역·국가 책임 공급업체·중개망 점검</title>
   <style>
+    html:not([data-hq-access="allowed"]) body > :not(#igdc-hq-access-state){display:none!important}
+    html[data-hq-access="allowed"] #igdc-hq-access-state{display:none!important}
+    #igdc-hq-access-state{max-width:620px;margin:48px auto;padding:24px;color:#e8f0fb;background:#101d30;border:1px solid #29425f;border-radius:10px}
+    #igdc-hq-access-state a{color:#55c8ff}
+
     .auto-country-picker{position:fixed;inset:0;z-index:10060;background:rgba(2,8,17,.80);display:flex;align-items:center;justify-content:center;padding:18px}
     .auto-country-picker-sheet{width:min(600px,100%);max-height:min(85vh,740px);display:flex;flex-direction:column;gap:12px;padding:18px;background:#101d30;border:1px solid #4a6a90;border-radius:14px;box-shadow:0 14px 50px #000a;color:#e8f0fb}
     .auto-country-picker-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.auto-country-picker-head h2{margin:0;font-size:17px}
@@ -144,7 +149,8 @@
 </style>
 </head>
 <body>
-<main>
+<div id="igdc-hq-access-state" role="status" aria-live="polite"><h2>본사 디스트리뷰션 관리자 전용</h2><p id="igdc-hq-access-message">서버에서 Owner·Admin 권한을 확인하고 있습니다.</p><button type="button" id="igdc-hq-access-retry">권한 다시 확인</button> <a href="/">홈으로 돌아가기</a></div>
+<main inert>
   <h1>세계·권역·국가 책임 공급업체·중개망 점검</h1>
   <p class="lead">전 세계의 거시·사건 흐름, 선택 권역의 수요·물류·문화·재난 상황, 국가·지역의 실제 판매 책임을 세 단계로 점검합니다. 세계·권역 AI는 품목군 탐색 비중만 제한적으로 조정하며, 최종 업체 추천은 직접 판매·결제·배송·반품·환불·고객지원과 신뢰 검증을 통과한 생산자·제조사·협동조합·지역 유통업체·책임 판매업체만 대상으로 합니다. IGDC는 유통 서비스 중개망으로만 작동합니다.</p>
   <div class="topbar">
@@ -739,7 +745,7 @@
   // full supplier sweep to finish before the research completed so far is usable.
   try { localStorage.setItem('igdc_product_pause_auto_queue_v1', '1'); } catch (_e) {}
 </script>
-<script src="/assets/js/admin-commerce-country-control.js?build=igdc-055171c85014"></script>
+<script src="/assets/js/admin-commerce-country-control.js?build=igdc-198-hq-guard"></script>
 <script src="/assets/js/admin-commerce-paid-supplier-budget.v1.js?v=20261121"></script>
 <script src="/assets/js/admin-commerce-exclusion-hotfix.v11.js?v=20261025-paged-exclusion-v1"></script>
 <script src="/assets/js/admin-commerce-policy-discussion.js?v=20260825-1"></script>

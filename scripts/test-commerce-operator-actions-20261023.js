@@ -43,7 +43,7 @@ async function testStalePublicationVersusDurableAssignment(){
   }
  };
  const {handler}=loaded("netlify/functions/commerce-candidate-queue-control.js",{
-  "./lib/global-slot-console-auth":{resolveUser:async()=>({roles:["owner"],sub:"operator"})},
+  "./lib/distribution-center-auth":{requireCommerceHeadquarters:async()=>({roles:["owner"],sub:"operator",headquartersRole:"owner"})},
   "./lib/global-slot-console-supabase":store,
   "./lib/commerce-country-automation.v1":{syncCandidateManagementResearchVisibilityByInput:async()=>({ok:true})}
  });

@@ -107,15 +107,46 @@ async function upsertCountry(actor, body) {
   return { ok: true, row };
 }
 
+// Product records in the shared registry belong to headquarters commerce.
+// Other hubs retain the existing global-console role policies.
+const HQAuth = require('./lib/distribution-center-auth');
+function commerceRecord(row){return !!row&&(/^country_product_/i.test(clean(row.id))||['product','commerce'].includes(clean(row.kind).toLowerCase())||['country-product-ranking-review','commerce-candidate-review-api'].includes(clean(row.source_ref)));}
+async function requireCommerceRecord(event,id){
+  const key=clean(id,180);if(!key)return;
+  const rows=await sb.select('gslot_candidates','select=id,kind,source_ref&id=eq.'+encodeURIComponent(key)+'&limit=2');
+  if(!Array.isArray(rows)||rows.length>1||rows.some(r=>r.id!==key))throw Object.assign(Error('상품 원장 식별 확인 실패'),{statusCode:503});
+  if(commerceRecord(rows[0])||/^country_product_/i.test(key))await HQAuth.requireHeadquarters(event);
+}
+async function guardCommerceAction(event,action,body,query){
+  if(action==='candidate.detail')return requireCommerceRecord(event,query.id||body.id);
+  if(action==='candidate.save'){
+    if(commerceRecord({id:body.id,kind:body.kind,source_ref:body.sourceRef}))await HQAuth.requireHeadquarters(event);
+    if(body.id)await requireCommerceRecord(event,body.id);
+  }
+  if(['evidence.add','availability.save','revenue.save','assignment.save'].includes(action)){
+    await requireCommerceRecord(event,body.candidateId);
+    // Existing relation IDs must also be checked, not only the submitted destination.
+    const table=action==='revenue.save'?'gslot_candidate_revenue':action==='assignment.save'?'gslot_slot_assignments':null;
+    if(table&&body.id){const key=clean(body.id,180),rows=await sb.select(table,'select=id,candidate_id&id=eq.'+encodeURIComponent(key)+'&limit=2');if(!Array.isArray(rows)||rows.length>1||rows.some(r=>r.id!==key))throw Object.assign(Error('기존 관계 식별 확인 실패'),{statusCode:503});if(rows[0])await requireCommerceRecord(event,rows[0].candidate_id);}
+  }
+  if(action==='assignment.decide'){
+    const key=clean(body.assignmentId,180);if(!key)return;
+    const rows=await sb.select('gslot_slot_assignments','select=id,candidate_id&id=eq.'+encodeURIComponent(key)+'&limit=2');
+    if(!Array.isArray(rows)||rows.length!==1||rows[0].id!==key)throw Object.assign(Error('배치 확인 필요'),{statusCode:404});
+    await requireCommerceRecord(event,rows[0].candidate_id);
+  }
+}
 async function listCandidates(event, actor) {
   const q = event.queryStringParameters || {};
+  let hq=false;if(HQAuth.headquartersClaim(actor)){await HQAuth.requireHeadquarters(event);hq=true;}
+  if(!hq&&['product','commerce'].includes(clean(q.kind).toLowerCase()))throw Object.assign(Error('본사 상품 원장 전용'),{statusCode:403});
   const filters = ['select=id,kind,title,official_url,status,source_ref,created_at,updated_at,owner_note,thumbnail_url'];
   if (q.status) filters.push('status=eq.' + encodeURIComponent(clean(q.status, 40)));
   if (q.kind) filters.push('kind=eq.' + encodeURIComponent(clean(q.kind, 60)));
   if (q.search) filters.push('title=ilike.*' + encodeURIComponent(clean(q.search, 100)) + '*');
   filters.push('order=updated_at.desc', 'limit=' + Math.max(1, Math.min(300, Number(q.limit) || 100)));
   const rows = await sb.select('gslot_candidates', filters.join('&'));
-  return { ok: true, rows: rows || [] };
+  return { ok: true, rows: hq?(rows||[]):(rows||[]).filter(row=>!commerceRecord(row)) };
 }
 async function candidateDetail(id) {
   const candidateId = clean(id, 180);
@@ -284,6 +315,7 @@ exports.handler = async function handler(event) {
     }
 
     // This isolated console deliberately has no front publication, build-hook, or Snapshot action.
+    await guardCommerceAction(event,action,body,query);
     let out;
     if (action === 'session') out = session(actor);
     else if (action === 'hubs') out = await listHubs(actor);

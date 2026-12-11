@@ -113,7 +113,7 @@ exports.handler=async(event)=>{
  if(event&&event.httpMethod==="OPTIONS")return reply(204,{});
  if(!event||event.httpMethod!=="GET")return reply(405,{ok:false,error:"method_not_allowed"});
  try{
-  const actor=await Auth.resolveUser(event),roles=arr(actor&&actor.roles).map(v=>text(v).toLowerCase().replace(/[\s.]+/g,"_"));
+  const actor=await require("./lib/distribution-center-auth").requireCommerceHeadquarters(event),roles=arr(actor&&actor.roles).map(v=>text(v).toLowerCase().replace(/[\s.]+/g,"_"));
   if(!roles.some(role=>ROLES.has(role)))return reply(403,{ok:false,error:"distribution_issues_forbidden"});
   return reply(200,await report());
  }catch(error){return reply(error&&error.statusCode||503,{ok:false,version:VERSION,error:text(error&&error.code)||"maintenance_issue_read_failed",message:text(error&&error.message)||"점검 원장 조회 실패",readOnly:true});}

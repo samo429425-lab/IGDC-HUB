@@ -242,8 +242,9 @@ exports.handler=async function(event){
   try{
     if(String(event&&event.httpMethod||"GET").toUpperCase()==="OPTIONS")return json(204,{});
     if(String(event&&event.httpMethod||"GET").toUpperCase()!=="GET")return json(405,{ok:false,error:"method_not_allowed"});
-    const actor=await AdminSession.resolveUser(event);if(!roles(actor).some(r=>READ_ROLES.has(r)))return json(403,{ok:false,error:"administrator_required"});
+    const q0=event.queryStringParameters||{};await require("./lib/distribution-center-auth").requireCommerceHeadquarters(event);
     const q=event.queryStringParameters||{},country=normalizeCountry(q.country),region=normalizeRegion(q.region||"NATIONWIDE",country)||"NATIONWIDE";
+    if(q.dcenter_view==="1"&&(q.mode!=="section_front_match"||region!=="NATIONWIDE"||String(q.sectionKeys||"").includes(",")))return json(400,{ok:false,error:"invalid_center_hq_scope"});
     if(!country||country==="GLOBAL")return json(200,{ok:true,version:VERSION,scope:{country:country||null,region},candidates:[],pagination:{returned:0,hasMore:false,nextOffset:null}});
     if(q.mode==="section_front_match"){
       const keys=text(q.sectionKeys).split(",").filter(Boolean);

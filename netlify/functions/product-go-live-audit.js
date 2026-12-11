@@ -1027,7 +1027,7 @@ exports.handler = async function(event){
   if(method==="OPTIONS")return {statusCode:204,headers:Object.assign(noStoreHeaders(),{allow:"GET, HEAD, POST, OPTIONS"}),body:""};
   if(!["GET","HEAD","POST"].includes(method))return json(405,{ok:false,error:"method_not_allowed",allowed:["GET","HEAD","POST"]});
   try{
-    const actor=await AdminSession.resolveUser(event);
+    const actor=await require("./lib/distribution-center-auth").requireCommerceHeadquarters(event);
     requireActorRole(actor,method==="POST");
     const body=method==="POST"?parseBody(event):{};
     const action=low(first(body.action,getParam(event,"action"),method==="POST"?"request_publication":"audit"));

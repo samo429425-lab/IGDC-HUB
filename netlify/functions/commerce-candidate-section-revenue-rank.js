@@ -168,7 +168,7 @@ exports.handler=async(event)=>{
  try{
   if(event.httpMethod==='OPTIONS')return reply(200,{ok:true});
   if(event.httpMethod!=='POST')return reply(405,{ok:false,error:'method_not_allowed'});
-  const actor=await Auth.resolveUser(event);if(![].concat(actor&&actor.roles||[]).some(role=>ROLE.has(str(role).toLowerCase())))err('상품 정렬 관리자 권한이 없습니다.',403);
+  const actor=await require("./lib/distribution-center-auth").requireCommerceHeadquarters(event);if(![].concat(actor&&actor.roles||[]).some(role=>ROLE.has(str(role).toLowerCase())))err('상품 정렬 관리자 권한이 없습니다.',403);
   const input=parse(event),scope=normScope(input),action=str(input.action),keys=new Set([].concat(input.sectionKeys||[]).filter(k=>KEYS.has(str(k))).map(str)),name=str(actor&&actor.sub)||'administrator';
   if(!keys.size)err('정렬할 섹션을 선택하세요.');
   let result;

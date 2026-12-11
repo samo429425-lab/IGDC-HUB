@@ -64,7 +64,7 @@ async function restoreOne(actor,scope,id,preferredKey){
 }
 exports.handler=async event=>{
  try{const method=text(event.httpMethod||"POST").toUpperCase();if(method==="OPTIONS")return json(204,{});if(method!=="POST")return json(405,{ok:false,error:"method_not_allowed"});
- const actor=await AdminSession.resolveUser(event);if(!arr(actor&&actor.roles).some(role=>ROLES.has(lower(role))))return json(403,{ok:false,error:"administrator_required"});
+ const actor=await require("./lib/distribution-center-auth").requireCommerceHeadquarters(event);if(!arr(actor&&actor.roles).some(role=>ROLES.has(lower(role))))return json(403,{ok:false,error:"administrator_required"});
  const input=JSON.parse(event.isBase64Encoded?Buffer.from(event.body||"e30=","base64").toString("utf8"):(event.body||"{}")),scope=scopeOf(input),ids=Array.from(new Set(arr(input.candidateIds).map(text).filter(Boolean))).slice(0,6),preferredKey=text(input.preferredSectionKey);
  if(preferredKey&&!SECTIONS.has(preferredKey))return json(400,{ok:false,error:"invalid_psom_section"});if(!ids.length)return json(400,{ok:false,error:"candidate_ids_required"});
  const results=[];for(const id of ids){try{results.push(await restoreOne(actor,scope,id,preferredKey));}catch(e){results.push({candidateId:id,state:"failed",reason:text(e.message)||"repair_failed"});}}

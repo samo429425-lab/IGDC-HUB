@@ -142,7 +142,7 @@ async function fix(actor,country,region,request){if(t(request.confirm)!=="REPAIR
  return {ok:true,requested:ids.length,repaired:results.filter(x=>x.state==="url_repaired").length,preserved:results.filter(x=>x.state==="preserved").length,conflicts:results.filter(x=>x.state==="conflict").length,failed:results.filter(x=>x.state==="failed").length,results,safety:{frontMatch:false,publication:false,slotDecisionUnchanged:true,placementUnchanged:true,productPageLiveUnchanged:true}};
 }
 exports.handler=async function(event){try{const method=t(event&&event.httpMethod).toUpperCase();if(method==="OPTIONS")return reply(204,{});
- const actor=await Auth.resolveUser(event);if(!arr(actor&&actor.roles).map(low).some(x=>ROLES.has(x)))bad("administrator_required",403);
+ const actor=await require("./lib/distribution-center-auth").requireCommerceHeadquarters(event);if(!arr(actor&&actor.roles).map(low).some(x=>ROLES.has(x)))bad("administrator_required",403);
  const q=obj(event&&event.queryStringParameters),body=method==="POST"?JSON.parse(t(event.body)||"{}"):{};
  const country=t(q.country||body.country||"KR").toUpperCase(),region=t(q.region||body.region||"NATIONWIDE").toUpperCase();
  if(!/^[A-Z]{2}$/.test(country)||!/^[A-Z0-9_-]{3,60}$/.test(region))bad("invalid_scope");
