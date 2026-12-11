@@ -300,6 +300,16 @@ exports.handler=async function(event){
     if(method!=="POST")return json(405,{ok:false,error:"method_not_allowed"});
     const actor=await require("./lib/distribution-center-auth").requireCommerceHeadquarters(event);requireWrite(actor);
     const body=parse(event),scope=scopeFrom(body),decision=lower(body.decision),source=lower(body.source||"administrator");
+    if(decision==='hq_price_read'||decision==='hq_price_save'){
+      if(scope.region!=='NATIONWIDE'||scope.country!=='KR'||!Detail205.idValid(body.candidateId))throw Object.assign(Error('한국 전국 본사 상품을 선택하세요.'),{statusCode:400});
+      const row=await candidateRow(body.candidateId);
+      if(!row.id||!ALLOWED_SOURCE_REFS.has(text(row.source_ref))||!candidateScopeMatches(row,scope))throw Object.assign(Error('본사 원장 또는 국가 불일치'),{statusCode:403});
+      const related=await assignments(row.id);
+      if(related.length>=100||related.some(a=>!sameScope(a,scope)))throw Object.assign(Error('공유 시장 원장 · 개별 검토 필요'),{statusCode:409});
+      const Review=require('./lib/commerce-hq-price-review236'),db=require('./lib/igdc-product-page-db.v1').db,c=Review.context(row,scope.country);
+      const result=decision==='hq_price_read'?await Review.read(db,c):await Review.save(db,c,body,actor.memberId||actor.sub);
+      return json(200,{ok:true,scope,candidateId:row.id,...result,publicPublication:false,paymentExecution:false});
+    }
     if(decision==='detail_mode'){
       if(scope.region!=='NATIONWIDE'||!['original','internal'].includes(body.mode)||body.mode==='internal'&&body.rightsConfirmed!==true)throw Object.assign(new Error('상품 상세 연결 방식·자료 이용권 확인 필요'),{statusCode:400});
       const ids=array(body.candidateIds);if(!ids.length||ids.length>50||new Set(ids).size!==ids.length||ids.some(id=>!Detail205.idValid(id)))throw Object.assign(new Error('본사 상품 1~50개 선택 필요'),{statusCode:400});

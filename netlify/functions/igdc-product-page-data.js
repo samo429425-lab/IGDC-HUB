@@ -24,6 +24,10 @@ function makeHandler(deps={}){const store=deps.db||db,lookup=deps.resolve||resol
  if(!b||typeof b!=='object')throw core.error(400,'Invalid request.');
  const {r,identity}=lookup(b.id,b.market),filters={product_id:eq(r.id),market:eq(b.market),identity:eq(identity)};
  if(b.action==='review')return response(200,await reviewStore.write(store,{id:r.id,market:b.market,identity},await member(e),b));
+ if(b.action==='import_hq_review'){
+  await owner(e);const review=await require('./lib/commerce-hq-price-review236').readForRegistry(store,require('./lib/global-slot-console-supabase'),r,b.market);
+  return response(200,{review,mode:'private_review_only',payment_allowed:false});
+ }
  if(b.action==='save_plan'){
   const m=await owner(e),price=core.quote(b.quote,b.market),comparison=core.benchmark(b.benchmark,price),options=core.optionQuotes(b.options,b.quote,b.market),expiry=Date.parse(b.valid_until),now=Date.now();if(!Number.isFinite(expiry)||expiry<=now||expiry>now+7*86400000)throw core.error(400,'Quote validity must be within seven days.');if(comparison&&expiry>Date.parse(comparison.date)+8*86400000-9*3600000)throw core.error(400,'Quote expiry exceeds market evidence validity.');
   let purchase226=null;if(b.sale_product_id){if(b.sale_rights_confirmed!==true)throw core.error(400,'동일 상품·판매 및 배송 책임 확인 필요');purchase226=(await Purchase226.resolve(r,b.market,b.sale_product_id,store,publicRead)).binding;}

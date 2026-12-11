@@ -1,6 +1,6 @@
 'use strict';
 window.DCenterAuthReady=window.DCenterLocal?Promise.resolve():new Promise((resolve,reject)=>{
- try{if(window.parent!==window&&window.parent.location.origin===location.origin&&window.parent.document.getElementById('mainFrame')?.contentWindow===window){
+ try{if(window.parent!==window&&window.parent.location.origin===location.origin&&(window.parent.document.getElementById('mainFrame')?.contentWindow===window||(/^\/commerce-country-control(?:\.html)?\/?$/.test(window.parent.location.pathname)&&window.parent.document.documentElement.getAttribute('data-hq-access')==='allowed'&&window.parent.document.getElementById('hq-center-ledger-frame236')?.contentWindow===window))){
    const parentAuth=()=>window.parent.IGDCMemberAuth;
    window.IGDCMemberAuth={getIdToken:()=>parentAuth()?.getIdToken?.()||null};
    const events=['osauth:ready','osauth:done','igdc:member-auth-ready','igdc:auth-storage-ready','igdc:session-refresh-complete'];
