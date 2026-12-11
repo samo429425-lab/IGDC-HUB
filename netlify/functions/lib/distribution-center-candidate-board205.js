@@ -13,7 +13,13 @@ function filter(q,f,section){
  f.order='id.asc';
  if(q.after!==undefined){if(!/^[a-f0-9]{64}$/.test(q.after)||Number(q.offset||0)!==0)throw err(400,'후보 원장 조회 위치 오류');f.id='gt.'+q.after;}
  if(q.board_pool==='staged'){if(!q.section)throw err(400,'배치 섹션 확인');f.section='eq.'+section(q.section);}
- else{if(q.section)throw err(400,'후보 원장 섹션 필터 충돌');f.section='eq.';if(q.board_pool==='reserve')f['record->>board205']='eq.reserve';else f.or='(record->>board205.is.null,record->>board205.neq.reserve)';}
+ else{if(q.section)throw err(400,'후보 원장 섹션 필터 충돌');
+  // Older archive rows may represent an unassigned section with NULL rather than ''.
+  // Match both without dropping the original member/country scope.
+  const unassigned='or(section.is.null,section.eq."")';
+  if(q.board_pool==='reserve'){f.or='(section.is.null,section.eq."")';f['record->>board205']='eq.reserve';}
+  else f.and='('+unassigned+',or(record->>board205.is.null,record->>board205.neq.reserve))';
+ }
 }
 function move(row,b,{country,linked,held}){
  if(row.country!==country||b.confirmCountry!==country||!pools.has(b.from)||!pools.has(b.to)||pool(row)!==b.from)throw err(409,'후보 상태 또는 국가 변경 · 재조회 필요');
@@ -22,8 +28,8 @@ function move(row,b,{country,linked,held}){
  if(linked.length)throw err(409,'이미 등록된 상품은 등록 원장에서 관리하세요.');
  if(held)throw err(409,'공급처 승인 대기 상품은 원본 검토만 가능합니다.');
  if(!row.record||!row.record.title)throw err(409,'원본 상품 자료 확인 필요');
- const allowed={latest:['reserve'],reserve:['latest','staged'],staged:['reserve','staged']};
- if(!allowed[b.from].includes(b.to))throw err(400,'최신 리서치 → 미배치 → 섹션 배치 순서 확인');
+ const allowed={latest:['reserve','staged'],reserve:['latest','staged'],staged:['reserve','staged']};
+ if(!allowed[b.from].includes(b.to))throw err(400,'최신 리서치 또는 미배치 → 섹션 예비 배치 순서 확인');
  let destination='';
  if(b.to==='staged'){
   if(b.auto===true){if(b.section)throw err(400,'자동 분류와 수동 섹션 충돌');const r=row.record;const result=require('./commerce-product-ranking.v1').strictPlacementSectionKeys({...r,productName:r.title,category:r.category_path||r.category});const keys=result.keys.filter(k=>C.sections.some(x=>x.id===k)&&G.fromSection(k)===G.of(row));b={...b,section:keys.find(k=>k.startsWith('distribution|'))||keys[0]||''};}if(!C.sections.some(x=>x.id===b.section))throw err(400,'배치 섹션 오류');
