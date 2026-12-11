@@ -56,3 +56,49 @@
 #dc60-dialog[data-mode=archive] #dc60-table>tbody>tr>td:nth-child(2)>details{min-width:0;clear:both}
 @media(max-width:640px){.dc63-section-panel{padding:5px}.dc63-section>button{padding:8px}}
 @media print{#dc63-navigation{display:block!important;padding:0;border:0;background:transparent}#dc63-navigation>h3,#dc63-selection-count,.dc63-queue,.dc63-sections>.dc63-section>button,.dc63-brands,.dc63-channels,.dc63-section:has(>.dc63-closed){display:none!important}.dc63-section{border:0}.dc63-section-panel{padding:0}}
+
+/* 209–210: private price worksheet only. Keep archive/registered layouts intact. */
+#dc60-dialog[data-mode=price] .dc60-scroll{container-type:inline-size;overflow:visible}
+#dc60-dialog[data-mode=price] #dc60-table{display:block;width:100%;min-width:0;table-layout:auto}
+#dc60-dialog[data-mode=price] #dc60-table>thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#dc60-dialog[data-mode=price] #dc60-table>tbody{display:block;width:100%}
+#dc60-dialog[data-mode=price] #dc60-table>tbody>tr{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1.65fr) minmax(0,1.4fr);gap:14px;align-items:start;border:1px solid #cbd8e4;border-radius:10px;padding:14px;margin:0 0 14px;background:#fff;min-width:0;box-sizing:border-box}
+#dc60-dialog[data-mode=price] #dc60-table>tbody>tr>td{display:block;border:0;padding:0;min-width:0;max-width:100%;overflow-wrap:anywhere}
+#dc60-dialog[data-mode=price] #dc60-table>tbody>tr>td:first-child input{width:18px;height:18px;min-width:18px;margin:3px 0;accent-color:#24547b}
+#dc60-dialog[data-mode=price] #dc60-table .dc155-picture{width:min(100%,240px);max-width:100%;min-width:0;min-height:0;aspect-ratio:1/1;margin:0 0 8px}
+#dc60-dialog[data-mode=price] #dc60-table .dc155-picture img{object-fit:contain!important}
+#dc60-dialog[data-mode=price] #dc60-table td:nth-child(2)>div:first-of-type{font-size:15px;font-weight:650;margin:7px 0}
+#dc60-dialog[data-mode=price] #dc60-table td button{max-width:100%;white-space:normal;overflow-wrap:anywhere;margin:4px 0;line-height:1.35}
+#dc60-dialog[data-mode=price] #dc60-table td input:not([type=checkbox]),#dc60-dialog[data-mode=price] #dc60-table td select{width:100%;min-width:0;max-width:100%;box-sizing:border-box;font-size:14px}
+#dc60-dialog[data-mode=price] #dc60-table td label{font-size:12px;line-height:1.45;margin:2px 0 7px}
+#dc60-dialog[data-mode=price] #dc60-table td details{min-width:0;max-width:100%}
+#dc60-dialog[data-mode=price] .dc210-input-group{padding:10px 0;border-top:1px solid #dce5ed;min-width:0}
+#dc60-dialog[data-mode=price] .dc210-input-group h4,#dc60-dialog[data-mode=price] .dc60-quote h4{margin:0 0 8px;font-size:15px;color:#244f72}
+#dc60-dialog[data-mode=price] .dc210-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));column-gap:8px;row-gap:2px;align-items:start}
+#dc60-dialog[data-mode=price] .dc210-extra{margin:6px 0;padding:5px 0;overflow-wrap:anywhere}
+#dc60-dialog[data-mode=price] .dc210-result{background:#f4f8fb;border:1px solid #d4e0ea!important;border-radius:8px;padding:12px!important;box-sizing:border-box}
+#dc60-dialog[data-mode=price] .dc210-state{font-size:12px;color:#526675;margin:0 0 8px}
+#dc60-dialog[data-mode=price] .dc210-price-list{margin:0;padding:0}
+#dc60-dialog[data-mode=price] .dc210-price-line{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #dbe4ec;font-size:13px}
+#dc60-dialog[data-mode=price] .dc210-price-line dt{min-width:0;flex:1 1 112px;font-weight:500}
+#dc60-dialog[data-mode=price] .dc210-price-line dt small{font-size:11px;color:#526675;margin:2px 0;font-weight:400}
+#dc60-dialog[data-mode=price] .dc210-price-line dd{margin:0 0 0 auto;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%;text-align:right}
+#dc60-dialog[data-mode=price] .dc210-key{font-size:15px;font-weight:650;color:#203f59}
+#dc60-dialog[data-mode=price] .dc210-subtotal{color:#354f64}
+#dc60-dialog[data-mode=price] .dc210-consumer{color:#174d77;background:#e7eff7;border-radius:5px;padding:9px 7px;font-size:17px}
+#dc60-dialog[data-mode=price] .dc210-profit{color:#17634b;font-size:15px}
+#dc60-dialog[data-mode=price] .dc210-reasons{font-size:12px;color:#9b3c16;margin:5px 0;padding-inline-start:18px}
+#dc60-dialog[data-mode=price] .dc210-save{width:100%;background:#176b50;color:#fff;margin-top:12px!important}
+#dc60-dialog[data-mode=price] #dc60-price-actions{background:#f4f8fb;border:1px solid #d4e0ea;border-radius:8px;padding:10px;margin:8px 0;gap:8px;justify-content:flex-start}
+@container (max-width:850px){#dc60-dialog[data-mode=price] #dc60-table>tbody>tr{grid-template-columns:24px minmax(0,1fr) minmax(0,1.4fr);gap:10px}#dc60-dialog[data-mode=price] .dc210-result{grid-column:2/-1}#dc60-dialog[data-mode=price] .dc210-price-line dt{flex-basis:160px}}
+@container (max-width:530px){#dc60-dialog[data-mode=price] #dc60-table>tbody>tr{grid-template-columns:24px minmax(0,1fr);padding:9px}#dc60-dialog[data-mode=price] .dc210-settings,#dc60-dialog[data-mode=price] .dc210-result{grid-column:2/-1}#dc60-dialog[data-mode=price] #dc60-table .dc155-picture{width:min(100%,220px)}}
+@media print{#dc60-dialog[data-mode=price] #dc60-table>tbody>tr{display:grid;grid-template-columns:20px minmax(0,1fr) minmax(0,1.4fr);break-inside:avoid}#dc60-dialog[data-mode=price] .dc210-result{grid-column:2/-1}#dc60-dialog[data-mode=price] #dc60-table .dc155-picture{display:block!important;width:100px;height:100px}}
+#dc60-dialog[data-mode=price] .dc210-bulk-note{flex:1 0 100%;font-size:12px;color:#526675;line-height:1.4}
+/* Compact the worksheet without hiding individual price lines. */
+#dc60-dialog[data-mode=price] #dc60-table td input:not([type=checkbox]),#dc60-dialog[data-mode=price] #dc60-table td select{padding:7px 8px;line-height:1.3;margin-top:3px}
+#dc60-dialog[data-mode=price] .dc210-price-line{padding:4px 0;line-height:1.3}
+#dc60-dialog[data-mode=price] .dc210-price-line dt small{margin:1px 0 0;line-height:1.2}
+#dc60-dialog[data-mode=price] .dc210-consumer{padding:7px 6px}
+#dc60-dialog[data-mode=price] .dc210-extra{padding:3px 0;margin:4px 0}
+#dc60-dialog[data-mode=price] .dc210-result .dc60-yes,#dc60-dialog[data-mode=price] .dc210-result .dc60-no{margin:7px 0;font-size:12px;line-height:1.4}
+#dc60-dialog[data-mode=price] .dc210-input-group{padding:7px 0}
