@@ -283,6 +283,10 @@ body.rtl .support-shell{direction:ltr !important;}
     <article class="card" id="commerce-guide">
       <h2 id="commerceTitle"></h2>
       <p id="commerceText"></p>
+      <section id="distribution-refund-policy" aria-labelledby="distributionRefundTitle" style="margin-top:16px;scroll-margin-top:24px">
+        <h3 id="distributionRefundTitle"></h3>
+        <ul id="distributionRefundItems"></ul>
+      </section>
     </article>
     <article class="card" id="policy-guide">
       <h2 id="policyTitle"></h2>
@@ -1715,6 +1719,309 @@ function fillList(id, arr){
   const el=document.getElementById(id); if(!el) return;
   el.innerHTML=''; (arr||[]).forEach(t=>{ const li=document.createElement('li'); li.textContent=t; el.appendChild(li); });
 }
+// Distribution consumer policy: language is independent of transaction country.
+const DISTRIBUTION_POLICY_I18N = {
+  "ko": {
+    "title": "유통상품 배송·교환·반품·환불 안내",
+    "items": [
+      "직접판매 및 중개판매: 주문 전 판매자, 상품가격, 배송비, 예상 배송일, 반품 조건을 확인하세요. IGDC가 직접 판매자인 경우 IGDC가 판매 책임을 부담하며, 중개판매는 해당 판매자와 IGDC가 각각 법령상 책임을 부담합니다. 결제 기능은 승인 후 활성화됩니다.",
+      "국내 배송: 별도 공급 일정에 합의한 경우를 제외하고 주문일부터 7일 이내, 선결제 시 대금 지급일부터 3영업일 이내 공급에 필요한 조치를 합니다. 공급 불가 시 즉시 알리고 선결제금은 법정 기한 내 환급합니다.",
+      "국내 청약철회: 계약 서면 수령일 또는 상품 공급일 중 늦은 날부터 7일 이내 가능합니다. 표시·광고 또는 계약과 다른 경우 수령일부터 3개월 이내이면서 그 사실을 알았거나 알 수 있었던 날부터 30일 이내 가능합니다. 법정 예외만 적용되며 소비자 권리를 제한하지 않습니다.",
+      "교환·반품·환불: 주문번호와 사유를 하단 문의처로 전달하여 반품 주소와 절차를 확인하세요. 단순 변심 반품비는 구매자, 하자·오배송 등 계약 불일치 반품비는 판매자가 부담합니다. 상품 반환받은 날부터 3영업일 이내 환급하고, 미공급 등은 법정 기산일을 따릅니다. 원 결제수단으로 취소·환급을 처리하며 카드사 반영 시간은 다를 수 있습니다.",
+      "국가별 세금·정산: 접속 IP로 기본 거래 국가를 표시하되 배송지·상품·거래 유형과 현지 법령에 따라 세금·통화·배송비를 결제 전에 확정합니다. 해외 거래는 해당 국가의 강행 소비자보호 규정을 따릅니다. 공급대금과 IGDC 수익의 분리 지급은 계약 및 지급 가능 잔액에 따르며, 공급사 정산 지연으로 법정 소비자 환불을 지연하지 않습니다."
+    ]
+  },
+  "en": {
+    "title": "Distribution goods: delivery, exchanges, returns and refunds",
+    "items": [
+      "Direct and marketplace sales: Before ordering, check the seller, price, shipping charges, expected delivery and return terms. IGDC bears seller obligations for its direct sales; for marketplace sales, the seller and IGDC bear their respective legal obligations. Payment is enabled only after approval.",
+      "Delivery in Korea: Unless a different supply schedule is agreed, steps necessary to supply goods are taken within 7 days of ordering, or within 3 business days of advance payment. If supply is impossible, notice is given promptly and prepaid funds are refunded within the statutory deadline.",
+      "Withdrawal in Korea: Within 7 days of receiving the written contract or receiving the goods, whichever is later. If goods differ from advertising or the contract, withdrawal is allowed within 3 months of receipt and within 30 days of discovering or reasonably being able to discover the issue. Only statutory exceptions apply; consumer rights are preserved.",
+      "Exchanges, returns and refunds: Send the order number and reason to the contact below for return instructions and address. Buyers pay return shipping for a change of mind; sellers pay for defects, wrong items or other contract discrepancies. Refunds are made within 3 business days of receiving returned goods; non-delivery and other cases follow the statutory starting date. Refunds use the original payment method; card posting times may vary.",
+      "Country taxes and settlement: IP suggests the initial transaction country; taxes, currency and shipping charges are finalized before payment based on delivery address, product, transaction type and local law. Overseas transactions follow mandatory local consumer protections. Separate supplier and IGDC payouts depend on contracts and available settlement funds; supplier settlement delays do not postpone legally required consumer refunds."
+    ]
+  },
+  "zh": {
+    "title": "流通商品配送、换货、退货及退款政策",
+    "items": [
+      "自营及平台销售：下单前请确认卖家、价格、运费、预计送达日期和退货条件。IGDC自营时承担卖方责任；平台交易中卖家及IGDC各自承担法定责任。支付功能经批准后启用。",
+      "韩国境内配送：除另有约定外，下单后7日内采取供货所需措施；预付款交易在付款后3个工作日内采取措施。无法供货时及时通知，并在法定期限内退还预付款。",
+      "韩国境内撤销购买：自收到书面合同或商品之较晚日期起7日内可撤销。商品与宣传或合同不符时，自收货起3个月内且自知道或应当知道该情况起30日内可撤销。仅适用法定例外，不限制消费者法定权利。",
+      "换货、退货和退款：请向下方联系方式提供订单号及原因，以确认退货地址和流程。个人改变主意的退货运费由买家承担；瑕疵、错发等合同不符由卖家承担。收到退货后3个工作日内退款；未供货等情况依法确定起算日。原支付方式退款，银行卡到账时间可能不同。",
+      "各国税费及结算：IP用于初步识别交易国家，结账前根据配送地址、商品、交易类型及当地法律确定税费、币种和运费。海外交易遵守当地强制性消费者保护规定。供应商货款与IGDC收益分开支付须符合合同及可用结算余额；供应商结算延迟不得拖延法定消费者退款。"
+    ]
+  },
+  "zht": {
+    "title": "流通商品配送、換貨、退貨及退款政策",
+    "items": [
+      "自營及平台銷售：下單前請確認賣家、價格、運費、預計送達日期及退貨條件。IGDC自營時承擔賣方責任；平台交易中賣家與IGDC各自承擔法定責任。付款功能經核准後啟用。",
+      "韓國境內配送：除另有約定外，下單後7日內採取供貨所需措施；預付款交易於付款後3個工作日內採取措施。無法供貨時及時通知，並於法定期限內退還預付款。",
+      "韓國境內撤銷購買：自收到書面契約或商品之較晚日期起7日內可撤銷。商品與廣告或契約不符時，自收貨起3個月內且自知悉或可得知悉之日起30日內可撤銷。僅適用法定例外，不限制消費者法定權利。",
+      "換貨、退貨及退款：請向下方聯絡處提供訂單編號與原因，確認退貨地址及流程。個人改變心意的退貨運費由買家承擔；瑕疵、錯發等契約不符由賣家承擔。收到退貨後3個工作日內退款；未供貨等情形依法確定起算日。以原付款方式退款，信用卡入帳時間可能不同。",
+      "各國稅費及結算：IP用於初步識別交易國家，結帳前依配送地址、商品、交易類型及當地法律確定稅費、幣別與運費。海外交易遵守當地強制性消費者保護規定。供應商貨款與IGDC收益分開支付須符合契約及可用結算餘額；供應商結算延遲不得拖延法定消費者退款。"
+    ]
+  },
+  "ja": {
+    "title": "流通商品の配送・交換・返品・返金案内",
+    "items": [
+      "直接販売・仲介販売：注文前に販売者、価格、送料、配送予定日、返品条件をご確認ください。IGDCの直接販売ではIGDCが販売者の責任を負い、仲介販売では販売者とIGDCがそれぞれ法的責任を負います。決済は承認後に有効になります。",
+      "韓国内の配送：別の供給日程に合意した場合を除き、注文から7日以内、前払いの場合は支払いから3営業日以内に供給に必要な措置を行います。供給できない場合は速やかに通知し、法定期限内に前払金を返金します。",
+      "韓国内の申込み撤回：契約書面の受領日または商品受領日の遅い方から7日以内。広告・契約と異なる場合は商品受領から3か月以内かつ事実を知った日または知り得た日から30日以内です。法定例外のみ適用し、消費者の権利を制限しません。",
+      "交換・返品・返金：下記窓口へ注文番号と理由を連絡し、返送先と手順をご確認ください。自己都合の返品送料は購入者、欠陥・誤配送など契約不適合は販売者負担です。返品受領後3営業日以内に返金し、未供給等は法定の起算日に従います。元の決済方法へ返金し、カード反映時間は異なる場合があります。",
+      "国別税金・精算：IPで初期の取引国を表示し、配送先・商品・取引形態・現地法に基づく税金、通貨、送料を決済前に確定します。海外取引は現地の強行的消費者保護規定に従います。供給代金とIGDC収益の分別支払いは契約と利用可能な精算残高に従い、供給者への精算遅延を理由に法定返金を遅らせません。"
+    ]
+  },
+  "es": {
+    "title": "Productos de distribución: entrega, cambios, devoluciones y reembolsos",
+    "items": [
+      "Venta directa y de intermediación: antes de comprar, compruebe vendedor, precio, transporte, entrega prevista y condiciones de devolución. IGDC responde como vendedor en sus ventas directas; en ventas intermediadas, el vendedor e IGDC tienen sus respectivas obligaciones legales. El pago se activa tras la aprobación.",
+      "Entrega en Corea: salvo otro plazo acordado, se toman las medidas necesarias para suministrar el producto dentro de 7 días del pedido o 3 días hábiles del pago anticipado. Si no puede suministrarse, se informa sin demora y se devuelve el anticipo dentro del plazo legal.",
+      "Desistimiento en Corea: dentro de 7 días desde la recepción del contrato escrito o del producto, la fecha posterior. Si no coincide con la publicidad o el contrato, dentro de 3 meses desde la recepción y 30 días desde que se conoció o pudo conocerse el problema. Solo rigen las excepciones legales; se preservan los derechos del consumidor.",
+      "Cambios, devoluciones y reembolsos: facilite el número de pedido y motivo al contacto indicado abajo para obtener dirección e instrucciones. El comprador paga el envío de devolución por cambio de opinión; el vendedor por defectos, errores de envío o incumplimiento. Reembolso dentro de 3 días hábiles de recibir la devolución; la falta de entrega y otros casos siguen el inicio del plazo legal. Se usa el medio de pago original; el abono en tarjeta puede variar.",
+      "Impuestos y liquidación por país: la IP sugiere el país inicial; impuestos, moneda y transporte se confirman antes del pago según destino, producto, operación y ley local. Las ventas internacionales respetan las normas imperativas locales de consumo. Los pagos separados al proveedor y a IGDC dependen del contrato y saldo disponible; la liquidación al proveedor no retrasa los reembolsos legales al consumidor."
+    ]
+  },
+  "fr": {
+    "title": "Produits de distribution : livraison, échanges, retours et remboursements",
+    "items": [
+      "Vente directe et intermédiation : vérifiez avant commande le vendeur, le prix, les frais, la livraison prévue et les conditions de retour. IGDC assume les obligations du vendeur pour ses ventes directes ; en intermédiation, le vendeur et IGDC assument leurs obligations légales respectives. Le paiement est activé après approbation.",
+      "Livraison en Corée : sauf délai convenu différent, les mesures nécessaires à la fourniture sont prises sous 7 jours après commande ou 3 jours ouvrables après paiement anticipé. En cas d'impossibilité, notification rapide et remboursement de l'avance dans le délai légal.",
+      "Rétractation en Corée : sous 7 jours à compter de la réception du contrat écrit ou du produit, la date la plus tardive. Si le produit diffère de la publicité ou du contrat, sous 3 mois après réception et 30 jours après découverte réelle ou possible du problème. Seules les exceptions légales s'appliquent ; les droits du consommateur restent préservés.",
+      "Échanges, retours et remboursements : transmettez le numéro de commande et le motif au contact ci-dessous pour l'adresse et la procédure. Les frais de retour pour changement d'avis incombent à l'acheteur, ceux liés à un défaut, une erreur ou une non-conformité au vendeur. Remboursement sous 3 jours ouvrables après réception du retour ; pour non-livraison et autres cas, le point de départ légal s'applique. Remboursement par le moyen initial ; le délai bancaire peut varier.",
+      "Taxes et règlement par pays : l'IP indique le pays initial ; taxes, devise et frais de livraison sont confirmés avant paiement selon destination, produit, transaction et droit local. Les transactions internationales respectent les protections impératives locales. Les versements séparés au fournisseur et à IGDC dépendent des contrats et fonds disponibles ; le règlement fournisseur ne retarde pas les remboursements légaux."
+    ]
+  },
+  "de": {
+    "title": "Vertriebswaren: Lieferung, Umtausch, Rückgabe und Erstattung",
+    "items": [
+      "Direkt- und Vermittlungsverkauf: Prüfen Sie vor der Bestellung Verkäufer, Preis, Versandkosten, Liefertermin und Rückgabebedingungen. Bei Direktverkauf trägt IGDC die Verkäuferpflichten; bei Vermittlung tragen Verkäufer und IGDC ihre jeweiligen gesetzlichen Pflichten. Zahlungen werden nach Genehmigung aktiviert.",
+      "Lieferung in Korea: Sofern kein anderer Termin vereinbart ist, erfolgen die erforderlichen Liefermaßnahmen binnen 7 Tagen nach Bestellung bzw. 3 Werktagen nach Vorauszahlung. Ist die Lieferung unmöglich, erfolgt unverzüglich eine Mitteilung und die Vorauszahlung wird fristgerecht erstattet.",
+      "Widerruf in Korea: Binnen 7 Tagen nach Erhalt des schriftlichen Vertrags oder der Ware, je nachdem, was später erfolgt. Bei Abweichung von Werbung oder Vertrag binnen 3 Monaten nach Erhalt und 30 Tagen nach Kenntnis oder möglicher Kenntnis. Nur gesetzliche Ausnahmen gelten; Verbraucherrechte bleiben gewahrt.",
+      "Umtausch, Rückgabe und Erstattung: Teilen Sie der unten genannten Kontaktstelle Bestellnummer und Grund mit, um Rücksendeadresse und Ablauf zu erfahren. Bei Meinungsänderung trägt der Käufer die Rücksendekosten, bei Mängeln, Falschlieferung oder Vertragsabweichung der Verkäufer. Erstattung binnen 3 Werktagen nach Rückerhalt; bei Nichtlieferung und anderen Fällen gilt der gesetzliche Fristbeginn. Erstattung über das ursprüngliche Zahlungsmittel; Kartenbuchungen können abweichen.",
+      "Länderbezogene Steuern und Abrechnung: Die IP schlägt das Land vor; Steuern, Währung und Versand werden vor Zahlung nach Lieferadresse, Ware, Geschäftsart und lokalem Recht festgelegt. Bei Auslandsgeschäften gelten zwingende lokale Verbraucherschutzregeln. Getrennte Zahlungen an Lieferanten und IGDC hängen von Vertrag und verfügbarem Guthaben ab; Lieferantenabrechnungen verzögern keine gesetzlich geschuldeten Erstattungen."
+    ]
+  },
+  "ru": {
+    "title": "Товары: доставка, обмен, возврат и возмещение",
+    "items": [
+      "Прямые и посреднические продажи: до заказа проверьте продавца, цену, доставку, ожидаемый срок и условия возврата. При прямой продаже IGDC несёт обязанности продавца; при посредничестве продавец и IGDC несут свои законные обязанности. Оплата включается после одобрения.",
+      "Доставка в Корее: если не согласован иной срок, необходимые меры по поставке принимаются в течение 7 дней после заказа или 3 рабочих дней после предоплаты. При невозможности поставки покупателя незамедлительно уведомляют, а предоплату возвращают в законный срок.",
+      "Отказ от покупки в Корее: в течение 7 дней с более поздней даты получения письменного договора или товара. При несоответствии рекламе или договору — в течение 3 месяцев с получения и 30 дней с момента, когда покупатель узнал или мог узнать об этом. Действуют только законные исключения; права потребителя сохраняются.",
+      "Обмен, возврат и возмещение: сообщите номер заказа и причину по контакту ниже для получения адреса и инструкции. При изменении решения возвратную доставку оплачивает покупатель; при дефекте, ошибочной поставке или несоответствии — продавец. Возмещение в течение 3 рабочих дней после получения возврата; при непоставке и иных случаях срок исчисляется по закону. Возврат исходным способом оплаты; зачисление по карте может отличаться.",
+      "Налоги и расчёты по странам: IP определяет исходную страну; налоги, валюта и доставка уточняются до оплаты по адресу доставки, товару, типу сделки и местному праву. Международные сделки соблюдают обязательные местные нормы защиты потребителей. Раздельные выплаты поставщику и IGDC зависят от договора и доступных средств; расчёты с поставщиком не задерживают законное возмещение покупателю."
+    ]
+  },
+  "pt": {
+    "title": "Produtos de distribuição: entrega, trocas, devoluções e reembolsos",
+    "items": [
+      "Venda direta e intermediada: antes de encomendar, verifique vendedor, preço, portes, previsão de entrega e condições de devolução. A IGDC assume as obrigações de vendedor nas vendas diretas; nas intermediadas, vendedor e IGDC assumem as respetivas obrigações legais. Os pagamentos são ativados após aprovação.",
+      "Entrega na Coreia: salvo outro prazo acordado, são tomadas as medidas necessárias ao fornecimento em 7 dias após o pedido ou 3 dias úteis após pagamento antecipado. Se não for possível fornecer, o cliente é informado prontamente e o adiantamento é devolvido no prazo legal.",
+      "Desistência na Coreia: em 7 dias após a receção do contrato escrito ou do produto, a data mais recente. Se houver divergência da publicidade ou contrato, em 3 meses após receção e 30 dias após conhecer ou poder conhecer o problema. Aplicam-se apenas exceções legais; os direitos do consumidor são preservados.",
+      "Trocas, devoluções e reembolsos: informe o número do pedido e motivo ao contacto abaixo para obter endereço e instruções. O comprador paga a devolução por mudança de opinião; o vendedor paga por defeito, envio incorreto ou incumprimento. Reembolso em 3 dias úteis após receção da devolução; não entrega e outros casos seguem o início do prazo legal. Usa-se o meio de pagamento original; o lançamento no cartão pode variar.",
+      "Impostos e liquidação por país: o IP sugere o país inicial; impostos, moeda e portes são confirmados antes do pagamento conforme destino, produto, operação e lei local. As vendas internacionais respeitam as normas imperativas locais de consumo. Pagamentos separados ao fornecedor e à IGDC dependem do contrato e saldo disponível; a liquidação ao fornecedor não atrasa reembolsos legais."
+    ]
+  },
+  "it": {
+    "title": "Prodotti di distribuzione: consegna, cambi, resi e rimborsi",
+    "items": [
+      "Vendita diretta e intermediata: prima dell'ordine verificate venditore, prezzo, spedizione, consegna prevista e condizioni di reso. IGDC assume gli obblighi del venditore nelle vendite dirette; nelle vendite intermediate, venditore e IGDC assumono i rispettivi obblighi legali. I pagamenti si attivano dopo l'approvazione.",
+      "Consegna in Corea: salvo diverso termine concordato, si adottano le misure necessarie alla fornitura entro 7 giorni dall'ordine o 3 giorni lavorativi dal pagamento anticipato. Se la fornitura è impossibile, si avvisa tempestivamente e si rimborsa l'anticipo entro il termine legale.",
+      "Recesso in Corea: entro 7 giorni dalla ricezione del contratto scritto o del prodotto, la data più recente. In caso di difformità dalla pubblicità o dal contratto, entro 3 mesi dalla ricezione e 30 giorni dalla conoscenza effettiva o possibile del problema. Valgono solo eccezioni di legge; i diritti del consumatore restano tutelati.",
+      "Cambi, resi e rimborsi: comunicate numero d'ordine e motivo al contatto sotto indicato per indirizzo e istruzioni. Le spese di reso per ripensamento sono a carico dell'acquirente; per difetti, spedizioni errate o difformità, del venditore. Rimborso entro 3 giorni lavorativi dal ricevimento del reso; per mancata consegna e altri casi vale la decorrenza legale. Si usa il metodo di pagamento originario; i tempi di accredito sulla carta possono variare.",
+      "Imposte e regolamento per paese: l'IP suggerisce il paese iniziale; imposte, valuta e spedizione sono confermate prima del pagamento secondo destinazione, prodotto, tipo di operazione e legge locale. Le vendite estere rispettano le norme imperative locali di tutela dei consumatori. I pagamenti separati a fornitore e IGDC dipendono dal contratto e dai fondi disponibili; i ritardi al fornitore non rinviano i rimborsi dovuti per legge."
+    ]
+  },
+  "ar": {
+    "title": "سياسة توصيل السلع واستبدالها وإرجاعها واسترداد ثمنها",
+    "items": [
+      "البيع المباشر والوساطة: تحقق قبل الطلب من البائع والسعر والشحن وموعد التسليم المتوقع وشروط الإرجاع. تتحمل IGDC مسؤوليات البائع في البيع المباشر، وفي الوساطة يتحمل البائع وIGDC التزاماتهما القانونية كل على حدة. يُفعّل الدفع بعد الموافقة.",
+      "التوصيل في كوريا: ما لم يُتفق على موعد آخر، تُتخذ إجراءات التوريد خلال 7 أيام من الطلب أو 3 أيام عمل من الدفع المسبق. عند تعذر التوريد يُخطر العميل فوراً ويُرد المبلغ المدفوع مقدماً في المهلة القانونية.",
+      "العدول في كوريا: خلال 7 أيام من استلام العقد المكتوب أو السلعة، أيهما أحدث. وعند مخالفة الإعلان أو العقد، خلال 3 أشهر من الاستلام و30 يوماً من العلم بالمخالفة أو إمكان العلم بها. لا تطبق إلا الاستثناءات القانونية وتظل حقوق المستهلك محفوظة.",
+      "الاستبدال والإرجاع والاسترداد: أرسل رقم الطلب والسبب إلى جهة الاتصال أدناه لمعرفة العنوان والإجراءات. يتحمل المشتري شحن الإرجاع عند تغيير الرأي، والبائع عند العيب أو الخطأ أو عدم المطابقة. يُرد الثمن خلال 3 أيام عمل من استلام المرتجع؛ ولعدم التوريد والحالات الأخرى يُتبع بدء المهلة القانوني. يُرد عبر وسيلة الدفع الأصلية وقد يختلف وقت القيد بالبطاقة.",
+      "الضرائب والتسوية حسب البلد: يحدد IP البلد المبدئي، وتُؤكد الضرائب والعملة والشحن قبل الدفع وفق عنوان التسليم والسلعة ونوع المعاملة والقانون المحلي. تخضع المعاملات الدولية للحماية المحلية الإلزامية للمستهلك. يعتمد الدفع المنفصل للمورد وIGDC على العقد والرصيد المتاح؛ ولا يؤخر تأخر تسوية المورد رد الثمن المستحق قانوناً للمستهلك."
+    ]
+  },
+  "vi": {
+    "title": "Hàng phân phối: giao hàng, đổi trả và hoàn tiền",
+    "items": [
+      "Bán trực tiếp và qua trung gian: trước khi đặt hàng, kiểm tra người bán, giá, phí vận chuyển, thời gian giao dự kiến và điều kiện trả hàng. IGDC chịu nghĩa vụ người bán khi bán trực tiếp; khi làm trung gian, người bán và IGDC chịu các nghĩa vụ pháp lý tương ứng. Thanh toán chỉ được bật sau khi được phê duyệt.",
+      "Giao hàng tại Hàn Quốc: trừ khi có lịch cung ứng khác đã thỏa thuận, thực hiện các biện pháp cần thiết để cung ứng trong 7 ngày từ ngày đặt hàng hoặc 3 ngày làm việc từ ngày trả trước. Nếu không thể cung ứng, thông báo ngay và hoàn tiền trả trước trong thời hạn luật định.",
+      "Hủy giao dịch tại Hàn Quốc: trong 7 ngày kể từ ngày nhận văn bản hợp đồng hoặc hàng hóa, tùy ngày nào muộn hơn. Nếu hàng không đúng quảng cáo hoặc hợp đồng, trong 3 tháng từ ngày nhận và 30 ngày từ ngày biết hoặc có thể biết sai lệch. Chỉ áp dụng ngoại lệ luật định, không hạn chế quyền người tiêu dùng.",
+      "Đổi trả và hoàn tiền: gửi mã đơn và lý do đến địa chỉ liên hệ bên dưới để biết địa chỉ và thủ tục trả hàng. Người mua chịu phí trả hàng khi đổi ý; người bán chịu phí nếu hàng lỗi, giao nhầm hoặc không đúng hợp đồng. Hoàn tiền trong 3 ngày làm việc sau khi nhận hàng trả; không giao hàng và trường hợp khác theo mốc luật định. Hoàn qua phương thức thanh toán ban đầu; thời gian ghi có thẻ có thể khác nhau.",
+      "Thuế và quyết toán theo quốc gia: IP gợi ý quốc gia ban đầu; thuế, tiền tệ và phí vận chuyển được xác nhận trước thanh toán theo địa chỉ giao hàng, sản phẩm, loại giao dịch và luật địa phương. Giao dịch quốc tế tuân thủ quy định bảo vệ người tiêu dùng bắt buộc tại địa phương. Chi trả riêng cho nhà cung cấp và IGDC tùy hợp đồng và số dư khả dụng; chậm quyết toán nhà cung cấp không làm chậm hoàn tiền bắt buộc."
+    ]
+  },
+  "th": {
+    "title": "นโยบายการจัดส่ง เปลี่ยนสินค้า คืนสินค้า และคืนเงิน",
+    "items": [
+      "การขายตรงและการเป็นตัวกลาง: ก่อนสั่งซื้อให้ตรวจสอบผู้ขาย ราคา ค่าจัดส่ง วันส่งมอบโดยประมาณ และเงื่อนไขการคืนสินค้า IGDC รับผิดชอบในฐานะผู้ขายเมื่อขายตรง ส่วนการเป็นตัวกลาง ผู้ขายและ IGDC รับผิดชอบตามกฎหมายในส่วนของตน เปิดใช้การชำระเงินเมื่อได้รับอนุมัติแล้ว",
+      "การจัดส่งในเกาหลี: เว้นแต่ตกลงกำหนดเวลาอื่น จะดำเนินการที่จำเป็นต่อการส่งมอบภายใน 7 วันนับจากสั่งซื้อ หรือ 3 วันทำการนับจากชำระล่วงหน้า หากไม่สามารถจัดส่งได้ จะแจ้งโดยเร็วและคืนเงินล่วงหน้าภายในกำหนดกฎหมาย",
+      "การถอนคำสั่งซื้อในเกาหลี: ภายใน 7 วันนับจากวันที่ได้รับเอกสารสัญญาหรือสินค้า แล้วแต่วันใดหลังสุด หากสินค้าไม่ตรงโฆษณาหรือสัญญา ให้ถอนภายใน 3 เดือนนับจากรับสินค้า และ 30 วันนับจากวันที่ทราบหรือควรทราบ ใช้เฉพาะข้อยกเว้นตามกฎหมายและไม่จำกัดสิทธิผู้บริโภค",
+      "การเปลี่ยน คืน และคืนเงิน: แจ้งเลขคำสั่งซื้อและเหตุผลผ่านช่องทางติดต่อด้านล่างเพื่อรับที่อยู่และขั้นตอนการคืน ผู้ซื้อรับค่าขนส่งคืนเมื่อเปลี่ยนใจ ผู้ขายรับผิดชอบเมื่อสินค้าชำรุด ส่งผิด หรือไม่ตรงสัญญา คืนเงินภายใน 3 วันทำการหลังได้รับสินค้าคืน กรณีไม่ส่งมอบและกรณีอื่นให้เริ่มนับตามกฎหมาย คืนผ่านวิธีชำระเดิม ระยะเวลาบันทึกยอดบัตรอาจต่างกัน",
+      "ภาษีและการชำระบัญชีรายประเทศ: IP ใช้ระบุประเทศเบื้องต้น ยืนยันภาษี สกุลเงิน และค่าขนส่งก่อนจ่ายตามที่อยู่จัดส่ง สินค้า ประเภทธุรกรรม และกฎหมายท้องถิ่น การค้าต่างประเทศปฏิบัติตามกฎหมายคุ้มครองผู้บริโภคที่บังคับใช้ในพื้นที่ การจ่ายแยกให้ผู้จัดหาและ IGDC ขึ้นกับสัญญาและยอดเงินที่ใช้ได้ ความล่าช้าในการชำระบัญชีผู้จัดหาจะไม่ทำให้การคืนเงินตามกฎหมายล่าช้า"
+    ]
+  },
+  "id": {
+    "title": "Produk distribusi: pengiriman, penukaran, pengembalian dan pengembalian dana",
+    "items": [
+      "Penjualan langsung dan perantara: sebelum memesan, periksa penjual, harga, ongkos kirim, perkiraan pengiriman dan ketentuan retur. IGDC menanggung kewajiban penjual pada penjualan langsung; dalam penjualan perantara, penjual dan IGDC menanggung kewajiban hukum masing-masing. Pembayaran diaktifkan setelah persetujuan.",
+      "Pengiriman di Korea: kecuali jadwal lain disepakati, langkah yang diperlukan untuk memasok barang dilakukan dalam 7 hari sejak pemesanan atau 3 hari kerja sejak pembayaran di muka. Jika barang tidak dapat dipasok, segera beri pemberitahuan dan kembalikan uang muka dalam batas waktu hukum.",
+      "Pembatalan di Korea: dalam 7 hari sejak menerima kontrak tertulis atau barang, mana yang lebih akhir. Jika barang tidak sesuai iklan atau kontrak, dalam 3 bulan sejak penerimaan dan 30 hari sejak mengetahui atau sewajarnya dapat mengetahui masalah tersebut. Hanya pengecualian berdasarkan hukum yang berlaku; hak konsumen tetap dilindungi.",
+      "Penukaran, retur dan pengembalian dana: kirim nomor pesanan dan alasan ke kontak di bawah untuk alamat dan prosedur retur. Pembeli menanggung biaya retur karena berubah pikiran; penjual menanggung biaya akibat cacat, salah kirim atau ketidaksesuaian kontrak. Dana dikembalikan dalam 3 hari kerja setelah retur diterima; kasus barang tidak dikirim dan lainnya mengikuti awal tenggat menurut hukum. Gunakan metode pembayaran awal; waktu pencatatan kartu dapat berbeda.",
+      "Pajak dan penyelesaian dana per negara: IP menunjukkan negara awal; pajak, mata uang dan ongkos kirim dikonfirmasi sebelum pembayaran menurut alamat kirim, barang, jenis transaksi dan hukum setempat. Transaksi internasional mengikuti perlindungan konsumen wajib setempat. Pembayaran terpisah kepada pemasok dan IGDC bergantung pada kontrak dan saldo tersedia; keterlambatan pembayaran pemasok tidak menunda pengembalian dana konsumen yang diwajibkan hukum."
+    ]
+  },
+  "hi": {
+    "title": "वितरण उत्पाद: डिलीवरी, बदलाव, वापसी और धनवापसी",
+    "items": [
+      "प्रत्यक्ष और मध्यस्थ बिक्री: ऑर्डर से पहले विक्रेता, मूल्य, शिपिंग शुल्क, अनुमानित डिलीवरी और वापसी शर्तें जाँचें। प्रत्यक्ष बिक्री में IGDC विक्रेता की जिम्मेदारी निभाता है; मध्यस्थ बिक्री में विक्रेता और IGDC अपने-अपने कानूनी दायित्व निभाते हैं। स्वीकृति के बाद ही भुगतान चालू होता है।",
+      "कोरिया में डिलीवरी: अन्य समय तय न हो तो ऑर्डर के 7 दिनों के भीतर या अग्रिम भुगतान के 3 कार्यदिवसों में आपूर्ति के आवश्यक कदम उठाए जाते हैं। आपूर्ति असंभव होने पर तुरंत सूचना देकर कानूनी समयसीमा में अग्रिम राशि लौटाई जाती है।",
+      "कोरिया में खरीद वापस लेना: लिखित अनुबंध या उत्पाद मिलने की बाद वाली तारीख से 7 दिनों में। विज्ञापन या अनुबंध से भिन्न उत्पाद पर प्राप्ति के 3 महीनों और समस्या ज्ञात होने या ज्ञात हो सकने के 30 दिनों के भीतर। केवल कानूनी अपवाद लागू हैं; उपभोक्ता अधिकार सुरक्षित हैं।",
+      "बदलाव, वापसी और धनवापसी: वापसी पते और प्रक्रिया के लिए नीचे दिए संपर्क पर ऑर्डर नंबर और कारण भेजें। मन बदलने पर वापसी शुल्क खरीदार का; दोष, गलत उत्पाद या अनुबंध से भिन्नता पर विक्रेता का है। लौटाया उत्पाद मिलने के 3 कार्यदिवसों में धनवापसी होती है; आपूर्ति न होने और अन्य मामलों में कानूनी आरंभ तिथि लागू होती है। मूल भुगतान माध्यम से धन लौटता है; कार्ड में दिखने का समय अलग हो सकता है।",
+      "देश के अनुसार कर और निपटान: IP शुरुआती देश बताता है; डिलीवरी पते, उत्पाद, लेनदेन के प्रकार और स्थानीय कानून के अनुसार भुगतान से पहले कर, मुद्रा और शिपिंग तय होते हैं। विदेशी लेनदेन स्थानीय अनिवार्य उपभोक्ता सुरक्षा नियमों का पालन करते हैं। आपूर्तिकर्ता और IGDC को अलग भुगतान अनुबंध और उपलब्ध निपटान राशि पर निर्भर है; आपूर्तिकर्ता के निपटान में देरी कानूनी धनवापसी नहीं टालेगी।"
+    ]
+  },
+  "tr": {
+    "title": "Dağıtım ürünleri: teslimat, değişim, iade ve geri ödeme",
+    "items": [
+      "Doğrudan ve aracılı satış: siparişten önce satıcıyı, fiyatı, kargo ücretini, tahmini teslimatı ve iade koşullarını kontrol edin. Doğrudan satışta IGDC satıcı yükümlülüklerini, aracılı satışta satıcı ve IGDC kendi yasal yükümlülüklerini üstlenir. Ödeme onaydan sonra etkinleşir.",
+      "Kore'de teslimat: farklı bir süre kararlaştırılmadıkça siparişten sonra 7 gün veya ön ödemeden sonra 3 iş günü içinde tedarik için gerekli işlemler yapılır. Tedarik mümkün değilse derhal bildirilir ve ön ödeme yasal sürede iade edilir.",
+      "Kore'de cayma: yazılı sözleşmenin veya ürünün teslim alındığı tarihlerden daha geç olanından itibaren 7 gün içinde. Reklama veya sözleşmeye aykırılıkta teslimden itibaren 3 ay ve durumun öğrenildiği veya öğrenilebileceği tarihten itibaren 30 gün içinde. Yalnız yasal istisnalar geçerlidir; tüketici hakları korunur.",
+      "Değişim, iade ve geri ödeme: iade adresi ve işlemleri için aşağıdaki iletişim noktasına sipariş numarasını ve nedeni bildirin. Fikir değişikliğinde iade kargosunu alıcı, kusur, yanlış gönderim veya sözleşmeye aykırılıkta satıcı öder. İade ürününün alınmasından sonra 3 iş günü içinde geri ödeme yapılır; teslim edilmeme ve diğer durumlarda yasal başlangıç tarihi geçerlidir. İlk ödeme yöntemine iade edilir; kart işlem süreleri değişebilir.",
+      "Ülkeye göre vergi ve mutabakat: IP başlangıç ülkesini önerir; vergi, para birimi ve kargo teslimat adresi, ürün, işlem türü ve yerel hukuka göre ödeme öncesinde kesinleşir. Uluslararası işlemlerde zorunlu yerel tüketici kuralları uygulanır. Tedarikçiye ve IGDC'ye ayrı ödemeler sözleşmeye ve kullanılabilir bakiyeye bağlıdır; tedarikçi ödemesindeki gecikme yasal tüketici iadelerini geciktirmez."
+    ]
+  },
+  "fa": {
+    "title": "کالاهای توزیعی: ارسال، تعویض، مرجوعی و بازپرداخت",
+    "items": [
+      "فروش مستقیم و واسطه‌ای: پیش از سفارش، فروشنده، قیمت، هزینه ارسال، زمان تحویل و شرایط مرجوعی را بررسی کنید. در فروش مستقیم IGDC مسئولیت فروشنده را دارد و در فروش واسطه‌ای فروشنده و IGDC هر یک مسئولیت قانونی خود را دارند. پرداخت پس از تأیید فعال می‌شود.",
+      "تحویل در کره: مگر زمان دیگری توافق شده باشد، اقدامات لازم برای تأمین کالا ظرف 7 روز از سفارش یا 3 روز کاری از پیش‌پرداخت انجام می‌شود. اگر تأمین ممکن نباشد، فوراً اطلاع داده می‌شود و پیش‌پرداخت در مهلت قانونی بازگردانده می‌شود.",
+      "انصراف در کره: ظرف 7 روز از دریافت قرارداد کتبی یا کالا، هر کدام دیرتر باشد. در صورت مغایرت با تبلیغ یا قرارداد، ظرف 3 ماه از دریافت و 30 روز از آگاهی یا امکان آگاهی از مشکل. فقط استثناهای قانونی اعمال می‌شوند و حقوق مصرف‌کننده محفوظ است.",
+      "تعویض، مرجوعی و بازپرداخت: شماره سفارش و دلیل را به راه تماس زیر بفرستید تا نشانی و روند مرجوعی مشخص شود. هزینه برگشت در تغییر نظر با خریدار و در عیب، ارسال اشتباه یا مغایرت با قرارداد با فروشنده است. بازپرداخت ظرف 3 روز کاری پس از دریافت کالای مرجوعی؛ در عدم تأمین و موارد دیگر مبدأ قانونی مهلت اعمال می‌شود. بازپرداخت با روش پرداخت اولیه است و زمان ثبت کارت ممکن است متفاوت باشد.",
+      "مالیات و تسویه بر اساس کشور: IP کشور اولیه را پیشنهاد می‌دهد؛ مالیات، ارز و ارسال پیش از پرداخت بر اساس نشانی تحویل، کالا، نوع معامله و قانون محلی قطعی می‌شوند. معاملات خارجی تابع حمایت اجباری محلی از مصرف‌کننده هستند. پرداخت جداگانه به تأمین‌کننده و IGDC به قرارداد و موجودی قابل تسویه بستگی دارد؛ تأخیر تسویه تأمین‌کننده بازپرداخت قانونی مصرف‌کننده را به تأخیر نمی‌اندازد."
+    ]
+  },
+  "bn": {
+    "title": "বিতরণপণ্য: সরবরাহ, বদল, ফেরত ও মূল্য ফেরত",
+    "items": [
+      "সরাসরি ও মধ্যস্থতামূলক বিক্রয়: অর্ডারের আগে বিক্রেতা, দাম, পরিবহন খরচ, সম্ভাব্য সরবরাহ ও ফেরতের শর্ত দেখুন। সরাসরি বিক্রয়ে IGDC বিক্রেতার দায়িত্ব পালন করে; মধ্যস্থতায় বিক্রেতা ও IGDC নিজ নিজ আইনি দায়িত্ব পালন করে। অনুমোদনের পরে পেমেন্ট চালু হয়।",
+      "কোরিয়ায় সরবরাহ: অন্য সময়সূচি সম্মত না হলে অর্ডারের 7 দিনের মধ্যে বা অগ্রিম পেমেন্টের 3 কর্মদিবসের মধ্যে সরবরাহের প্রয়োজনীয় ব্যবস্থা নেওয়া হয়। সরবরাহ অসম্ভব হলে দ্রুত জানিয়ে আইনগত সময়ে অগ্রিম অর্থ ফেরত দেওয়া হয়।",
+      "কোরিয়ায় ক্রয় প্রত্যাহার: লিখিত চুক্তি বা পণ্য পাওয়ার মধ্যে পরের তারিখ থেকে 7 দিনের মধ্যে। বিজ্ঞাপন বা চুক্তির সঙ্গে অমিল হলে পণ্য পাওয়ার 3 মাস এবং বিষয়টি জানার বা জানার সুযোগ হওয়ার 30 দিনের মধ্যে। শুধু আইনগত ব্যতিক্রম প্রযোজ্য; ভোক্তার অধিকার সুরক্ষিত।",
+      "বদল, ফেরত ও মূল্য ফেরত: ফেরতের ঠিকানা ও পদ্ধতি জানতে নিচের যোগাযোগে অর্ডার নম্বর ও কারণ পাঠান। মত বদলালে ফেরতের পরিবহন ব্যয় ক্রেতার; ত্রুটি, ভুল পণ্য বা চুক্তির অমিলে বিক্রেতার। ফেরত পণ্য পাওয়ার 3 কর্মদিবসের মধ্যে মূল্য ফেরত; সরবরাহ না হওয়া ও অন্য ক্ষেত্রে আইনগত শুরুর তারিখ প্রযোজ্য। মূল পেমেন্ট পদ্ধতিতে অর্থ ফেরত হয়; কার্ডে জমার সময় ভিন্ন হতে পারে।",
+      "দেশভিত্তিক কর ও নিষ্পত্তি: IP প্রাথমিক দেশ নির্দেশ করে; সরবরাহের ঠিকানা, পণ্য, লেনদেনের ধরন ও স্থানীয় আইন অনুযায়ী পেমেন্টের আগে কর, মুদ্রা ও পরিবহন খরচ চূড়ান্ত হয়। আন্তর্জাতিক লেনদেনে বাধ্যতামূলক স্থানীয় ভোক্তা সুরক্ষা প্রযোজ্য। সরবরাহকারী ও IGDC-কে পৃথক অর্থপ্রদান চুক্তি ও উপলব্ধ নিষ্পত্তির অর্থের ওপর নির্ভর করে; সরবরাহকারীর নিষ্পত্তিতে বিলম্ব আইনগত ভোক্তা মূল্য ফেরত বিলম্বিত করে না।"
+    ]
+  },
+  "ur": {
+    "title": "تقسیمی مصنوعات: ترسیل، تبدیلی، واپسی اور رقم کی واپسی",
+    "items": [
+      "براہ راست اور ثالثی فروخت: آرڈر سے پہلے فروخت کنندہ، قیمت، ترسیلی خرچ، متوقع ترسیل اور واپسی کی شرائط دیکھیں۔ براہ راست فروخت میں IGDC فروخت کنندہ کی ذمہ داری لیتا ہے؛ ثالثی میں فروخت کنندہ اور IGDC اپنی اپنی قانونی ذمہ داریاں اٹھاتے ہیں۔ ادائیگی منظوری کے بعد فعال ہوتی ہے۔",
+      "کوریا میں ترسیل: اگر کوئی اور مدت طے نہ ہو تو آرڈر کے 7 دن یا پیشگی ادائیگی کے 3 کاروباری دن کے اندر فراہمی کے ضروری اقدامات کیے جاتے ہیں۔ فراہمی ناممکن ہو تو فوری اطلاع اور قانونی مدت میں پیشگی رقم کی واپسی کی جاتی ہے۔",
+      "کوریا میں خریداری واپس لینا: تحریری معاہدہ یا سامان ملنے کی بعد والی تاریخ سے 7 دن کے اندر۔ اشتہار یا معاہدے سے اختلاف ہو تو سامان ملنے کے 3 ماہ اور مسئلے کا علم ہونے یا ہو سکنے کے 30 دن کے اندر۔ صرف قانونی استثنا لاگو ہیں؛ صارف کے حقوق محفوظ ہیں۔",
+      "تبدیلی، واپسی اور رقم کی واپسی: واپسی کا پتہ اور طریقہ جاننے کے لیے نیچے دیے رابطے کو آرڈر نمبر اور وجہ بھیجیں۔ رائے بدلنے پر واپسی کا خرچ خریدار، خرابی، غلط ترسیل یا معاہدے سے اختلاف پر فروخت کنندہ ادا کرے گا۔ واپس شدہ سامان ملنے کے 3 کاروباری دن میں رقم واپس؛ عدم فراہمی اور دیگر صورتوں میں قانونی آغاز کی تاریخ لاگو ہے۔ اصل طریقہ ادائیگی سے واپسی ہوگی؛ کارڈ میں اندراج کا وقت مختلف ہو سکتا ہے۔",
+      "ملک کے مطابق ٹیکس اور تصفیہ: IP ابتدائی ملک بتاتا ہے؛ ادائیگی سے پہلے ترسیلی پتے، سامان، لین دین کی نوعیت اور مقامی قانون کے مطابق ٹیکس، کرنسی اور ترسیلی خرچ طے ہوتے ہیں۔ غیر ملکی لین دین مقامی لازمی صارف تحفظ کے تابع ہے۔ سپلائر اور IGDC کو الگ ادائیگی معاہدے اور دستیاب تصفیہ رقم پر منحصر ہے؛ سپلائر کے تصفیے میں تاخیر قانونی صارف رقم کی واپسی کو مؤخر نہیں کرتی۔"
+    ]
+  },
+  "sw": {
+    "title": "Bidhaa za usambazaji: uwasilishaji, kubadilisha, kurejesha na kurejeshewa fedha",
+    "items": [
+      "Mauzo ya moja kwa moja na kupitia mpatanishi: kabla ya kuagiza, hakiki muuzaji, bei, gharama za usafirishaji, muda unaotarajiwa na masharti ya kurejesha bidhaa. IGDC hubeba wajibu wa muuzaji katika mauzo yake ya moja kwa moja; katika upatanishi, muuzaji na IGDC hubeba wajibu wao wa kisheria. Malipo huwezeshwa baada ya idhini.",
+      "Uwasilishaji nchini Korea: isipokuwa muda mwingine umekubaliwa, hatua muhimu za kutoa bidhaa huchukuliwa ndani ya siku 7 za agizo au siku 3 za kazi baada ya malipo ya mapema. Iwapo bidhaa haiwezi kutolewa, taarifa hutolewa mara moja na malipo ya mapema hurejeshwa ndani ya muda wa kisheria.",
+      "Kuondoa ununuzi nchini Korea: ndani ya siku 7 baada ya kupokea mkataba wa maandishi au bidhaa, tarehe iliyo ya baadaye. Bidhaa ikitofautiana na tangazo au mkataba, ndani ya miezi 3 baada ya kupokea na siku 30 baada ya kujua au kuweza kujua tatizo. Isipokuwa tu pale sheria inaporuhusu; haki za walaji zinalindwa.",
+      "Kubadilisha, kurejesha na kurejeshewa fedha: tuma nambari ya agizo na sababu kwa mawasiliano hapa chini ili kupata anwani na hatua za kurejesha. Mnunuzi hulipa usafirishaji wa kurejesha akibadili mawazo; muuzaji hulipa kwa kasoro, bidhaa isiyo sahihi au kutolingana na mkataba. Fedha hurejeshwa ndani ya siku 3 za kazi baada ya kupokea bidhaa iliyorudishwa; kutowasilishwa na hali nyingine hufuata tarehe ya kuanza kwa mujibu wa sheria. Njia ya awali ya malipo hutumika; muda wa kadi unaweza kutofautiana.",
+      "Kodi na malipo kwa nchi: IP hupendekeza nchi ya awali; kodi, sarafu na usafirishaji huthibitishwa kabla ya malipo kulingana na anwani, bidhaa, aina ya muamala na sheria za eneo. Biashara za kimataifa hufuata ulinzi wa lazima wa walaji wa eneo husika. Malipo tofauti kwa msambazaji na IGDC hutegemea mkataba na salio linalopatikana; kuchelewa kwa malipo ya msambazaji hakutachelewesha marejesho ya fedha yanayotakiwa kisheria."
+    ]
+  },
+  "ta": {
+    "title": "விநியோகப் பொருட்கள்: விநியோகம், மாற்றம், திருப்புதல் மற்றும் பணத்தைத் திருப்புதல்",
+    "items": [
+      "நேரடி மற்றும் இடைத்தரகர் விற்பனை: ஆர்டருக்கு முன் விற்பனையாளர், விலை, அனுப்புகைச் செலவு, எதிர்பார்க்கும் விநியோக நாள் மற்றும் திருப்பும் நிபந்தனைகளைச் சரிபாருங்கள். நேரடி விற்பனையில் IGDC விற்பனையாளர் பொறுப்பை ஏற்கிறது; இடைத்தரகர் விற்பனையில் விற்பனையாளரும் IGDC-யும் தத்தமது சட்டப்பொறுப்புகளை ஏற்கிறார்கள். ஒப்புதலுக்குப் பிறகே பணம் செலுத்துதல் செயல்படும்.",
+      "கொரியாவில் விநியோகம்: வேறு காலம் ஒப்புக்கொள்ளப்படாவிட்டால், ஆர்டர் செய்த 7 நாட்களுக்குள் அல்லது முன்பணம் செலுத்திய 3 வேலை நாட்களுக்குள் பொருள் வழங்கத் தேவையான நடவடிக்கைகள் எடுக்கப்படும். வழங்க முடியாவிட்டால் உடனடியாகத் தெரிவித்து, சட்டக் காலவரம்புக்குள் முன்பணம் திருப்பப்படும்.",
+      "கொரியாவில் வாங்கியதைத் திரும்பப்பெறுதல்: எழுத்து ஒப்பந்தம் அல்லது பொருள் பெற்ற தேதிகளில் பிந்தைய தேதியிலிருந்து 7 நாட்களுக்குள். விளம்பரம் அல்லது ஒப்பந்தத்துக்கு மாறாக இருந்தால் பொருள் பெற்ற 3 மாதங்களுக்குள்ளும், அதை அறிந்த அல்லது அறியக்கூடிய நாளிலிருந்து 30 நாட்களுக்குள்ளும். சட்ட விதிவிலக்குகள் மட்டுமே பொருந்தும்; நுகர்வோர் உரிமைகள் பாதுகாக்கப்படும்.",
+      "மாற்றம், திருப்புதல், பணத்திருப்பம்: திருப்பும் முகவரி மற்றும் முறைக்கு கீழுள்ள தொடர்பில் ஆர்டர் எண், காரணத்தை அனுப்புங்கள். மனம் மாறினால் திருப்பும் செலவு வாங்குபவருக்கு; குறைபாடு, தவறான பொருள் அல்லது ஒப்பந்த முரண்பாட்டில் விற்பனையாளருக்கு. திருப்பிய பொருள் பெற்ற 3 வேலை நாட்களுக்குள் பணம் திருப்பப்படும்; வழங்காமை மற்றும் பிற நிலைகளில் சட்டப்படி தொடக்க நாள் பொருந்தும். அசல் கட்டண முறையிலேயே திருப்பப்படும்; அட்டையில் பதிவாகும் நேரம் மாறலாம்.",
+      "நாடுவாரியான வரி மற்றும் பணப்பட்டுவாடா: IP தொடக்க நாட்டைக் குறிக்கும்; விநியோக முகவரி, பொருள், பரிவர்த்தனை வகை, உள்ளூர் சட்டத்தின்படி வரி, நாணயம், அனுப்புகைச் செலவு ஆகியவை பணம் செலுத்தும் முன் உறுதி செய்யப்படும். வெளிநாட்டுப் பரிவர்த்தனைகளில் கட்டாய உள்ளூர் நுகர்வோர் பாதுகாப்பு விதிகள் பொருந்தும். வழங்குநருக்கும் IGDC-க்கும் தனித்தனி பணப்பட்டுவாடா ஒப்பந்தம் மற்றும் கிடைக்கும் இருப்பைப் பொறுத்தது; வழங்குநர் பணப்பட்டுவாடா தாமதம் சட்டப்படியான நுகர்வோர் பணத்திருப்பத்தைத் தாமதிக்காது."
+    ]
+  },
+  "hu": {
+    "title": "Forgalmazott termékek: szállítás, csere, visszaküldés és visszatérítés",
+    "items": [
+      "Közvetlen és közvetített értékesítés: rendelés előtt ellenőrizze az eladót, árat, szállítási díjat, várható kézbesítést és visszaküldési feltételeket. Közvetlen értékesítéskor az IGDC az eladó kötelezettségeit viseli; közvetítéskor az eladó és az IGDC a saját jogi kötelezettségeit teljesíti. A fizetés jóváhagyás után aktiválódik.",
+      "Szállítás Koreában: eltérő megállapodás hiányában a teljesítéshez szükséges intézkedéseket a rendeléstől számított 7 napon vagy előrefizetés után 3 munkanapon belül megtesszük. Ha a teljesítés lehetetlen, haladéktalanul értesítjük a vevőt, és törvényes határidőben visszafizetjük az előleget.",
+      "Elállás Koreában: az írásos szerződés vagy az áru átvételének későbbi napjától 7 napon belül. Hirdetéstől vagy szerződéstől eltérő áru esetén az átvételtől 3 hónapon és a hiba tényleges vagy lehetséges felismerésétől 30 napon belül. Csak törvényes kivételek alkalmazhatók; a fogyasztói jogok megmaradnak.",
+      "Csere, visszaküldés és visszatérítés: küldje el a rendelésszámot és az okot az alábbi elérhetőségre a címért és útmutatóért. Meggondolás esetén a vevő, hibás, téves vagy nem szerződésszerű áru esetén az eladó fizeti a visszaküldést. A visszatérítés a visszaküldött áru átvételétől 3 munkanapon belül történik; elmaradt szállítás és egyéb esetek a törvényi kezdőnapot követik. Az eredeti fizetési módot használjuk; a kártyás jóváírás ideje változhat.",
+      "Országonkénti adók és elszámolás: az IP jelzi a kiinduló országot; az adókat, pénznemet és szállítási díjat fizetés előtt a cím, áru, ügylet és helyi jog szerint véglegesítjük. Nemzetközi ügyleteknél a kötelező helyi fogyasztóvédelem érvényesül. A szállító és az IGDC külön kifizetése szerződéstől és rendelkezésre álló egyenlegtől függ; a szállító elszámolásának késése nem késlelteti a törvényes fogyasztói visszatérítést."
+    ]
+  },
+  "ms": {
+    "title": "Produk pengedaran: penghantaran, pertukaran, pemulangan dan bayaran balik",
+    "items": [
+      "Jualan langsung dan perantaraan: sebelum memesan, semak penjual, harga, kos penghantaran, anggaran tarikh penghantaran dan syarat pemulangan. IGDC memikul tanggungjawab penjual dalam jualan langsung; dalam jualan perantaraan, penjual dan IGDC memikul tanggungjawab undang-undang masing-masing. Pembayaran diaktifkan selepas kelulusan.",
+      "Penghantaran di Korea: kecuali jadual lain dipersetujui, tindakan yang diperlukan untuk membekalkan barang dibuat dalam 7 hari selepas pesanan atau 3 hari bekerja selepas bayaran pendahuluan. Jika bekalan tidak mungkin, maklumkan segera dan pulangkan bayaran pendahuluan dalam tempoh undang-undang.",
+      "Penarikan balik pembelian di Korea: dalam 7 hari selepas menerima kontrak bertulis atau barang, yang mana lebih lewat. Jika tidak sepadan dengan iklan atau kontrak, dalam 3 bulan selepas penerimaan dan 30 hari selepas mengetahui atau boleh mengetahui masalah itu. Hanya pengecualian undang-undang terpakai; hak pengguna terpelihara.",
+      "Pertukaran, pemulangan dan bayaran balik: hantar nombor pesanan dan sebab kepada saluran di bawah untuk alamat dan tatacara pemulangan. Pembeli menanggung kos pemulangan jika berubah fikiran; penjual menanggung kos jika rosak, salah hantar atau tidak sepadan dengan kontrak. Bayaran balik dalam 3 hari bekerja selepas menerima barang yang dipulangkan; kegagalan membekal dan kes lain mengikut tarikh mula berkanun. Bayaran balik melalui kaedah asal; masa catatan kad mungkin berbeza.",
+      "Cukai dan penyelesaian mengikut negara: IP menunjukkan negara awal; cukai, mata wang dan kos penghantaran dimuktamadkan sebelum bayaran mengikut alamat, produk, jenis urus niaga dan undang-undang tempatan. Urus niaga antarabangsa mematuhi perlindungan pengguna wajib tempatan. Bayaran berasingan kepada pembekal dan IGDC bergantung pada kontrak dan baki tersedia; kelewatan penyelesaian pembekal tidak menunda bayaran balik berkanun."
+    ]
+  },
+  "nl": {
+    "title": "Distributiegoederen: levering, ruilen, retourneren en terugbetaling",
+    "items": [
+      "Directe en bemiddelde verkoop: controleer vóór bestelling de verkoper, prijs, verzendkosten, verwachte levering en retourvoorwaarden. Bij directe verkoop draagt IGDC de verkopersverplichtingen; bij bemiddeling dragen verkoper en IGDC hun eigen wettelijke verplichtingen. Betaling wordt na goedkeuring geactiveerd.",
+      "Levering in Korea: tenzij een andere termijn is afgesproken, worden de nodige leveringsmaatregelen binnen 7 dagen na bestelling of 3 werkdagen na vooruitbetaling getroffen. Bij onmogelijke levering volgt direct bericht en terugbetaling van het voorschot binnen de wettelijke termijn.",
+      "Herroeping in Korea: binnen 7 dagen na ontvangst van het schriftelijke contract of de goederen, afhankelijk van welke datum later is. Bij afwijking van reclame of contract binnen 3 maanden na ontvangst en 30 dagen na daadwerkelijke of mogelijke ontdekking. Alleen wettelijke uitzonderingen gelden; consumentenrechten blijven behouden.",
+      "Ruilen, retourneren en terugbetaling: geef ordernummer en reden door aan het onderstaande contactpunt voor adres en instructies. Bij spijt betaalt de koper retourkosten; bij gebrek, verkeerde levering of contractafwijking de verkoper. Terugbetaling binnen 3 werkdagen na ontvangst van retourgoederen; niet-levering en andere gevallen volgen de wettelijke ingangsdatum. De oorspronkelijke betaalmethode wordt gebruikt; kaartverwerking kan variëren.",
+      "Belastingen en afrekening per land: IP geeft het aanvankelijke land aan; belasting, valuta en verzendkosten worden vóór betaling vastgesteld op basis van afleveradres, product, transactietype en lokale wet. Internationale transacties volgen dwingende lokale consumentenbescherming. Afzonderlijke betalingen aan leverancier en IGDC hangen af van contract en beschikbaar saldo; leveranciersafrekening vertraagt geen wettelijk verschuldigde terugbetaling."
+    ]
+  },
+  "pl": {
+    "title": "Towary dystrybucyjne: dostawa, wymiana, zwrot i zwrot pieniędzy",
+    "items": [
+      "Sprzedaż bezpośrednia i pośredniczona: przed zamówieniem sprawdź sprzedawcę, cenę, koszt dostawy, przewidywany termin i warunki zwrotu. Przy sprzedaży bezpośredniej IGDC ponosi obowiązki sprzedawcy; przy pośrednictwie sprzedawca i IGDC ponoszą własne obowiązki prawne. Płatność jest aktywowana po zatwierdzeniu.",
+      "Dostawa w Korei: o ile nie uzgodniono innego terminu, niezbędne czynności dostawy są podejmowane w ciągu 7 dni od zamówienia lub 3 dni roboczych od przedpłaty. Gdy dostawa jest niemożliwa, następuje niezwłoczne powiadomienie i zwrot przedpłaty w terminie ustawowym.",
+      "Odstąpienie w Korei: w ciągu 7 dni od otrzymania pisemnej umowy lub towaru, zależnie od późniejszej daty. Gdy towar nie odpowiada reklamie lub umowie, w ciągu 3 miesięcy od odbioru oraz 30 dni od poznania lub możliwości poznania problemu. Obowiązują tylko ustawowe wyjątki; prawa konsumenta są zachowane.",
+      "Wymiana, zwrot i zwrot pieniędzy: prześlij numer zamówienia i powód na poniższy kontakt, aby uzyskać adres i instrukcje. Przy zmianie zdania koszt zwrotu ponosi kupujący; przy wadach, błędnej dostawie lub niezgodności — sprzedawca. Zwrot pieniędzy w ciągu 3 dni roboczych od otrzymania zwracanego towaru; brak dostawy i inne przypadki podlegają ustawowej dacie początkowej. Zwrot pierwotną metodą płatności; czas księgowania na karcie może się różnić.",
+      "Podatki i rozliczenia według kraju: IP wskazuje początkowy kraj; podatki, waluta i dostawa są ustalane przed płatnością według adresu, produktu, rodzaju transakcji i prawa lokalnego. Transakcje międzynarodowe podlegają bezwzględnie obowiązującym lokalnym przepisom konsumenckim. Oddzielne wypłaty dla dostawcy i IGDC zależą od umowy i dostępnego salda; opóźnienie rozliczenia dostawcy nie opóźnia ustawowego zwrotu konsumentowi."
+    ]
+  },
+  "sv": {
+    "title": "Distributionsvaror: leverans, byte, retur och återbetalning",
+    "items": [
+      "Direkt- och förmedlad försäljning: kontrollera före beställning säljare, pris, frakt, beräknad leverans och returvillkor. Vid direktförsäljning ansvarar IGDC som säljare; vid förmedling har säljaren och IGDC sina respektive lagstadgade skyldigheter. Betalning aktiveras efter godkännande.",
+      "Leverans i Korea: om annan tid inte avtalats vidtas nödvändiga leveransåtgärder inom 7 dagar från beställning eller 3 arbetsdagar från förskottsbetalning. Om leverans inte är möjlig lämnas omgående besked och förskott återbetalas inom lagstadgad tid.",
+      "Ångerrätt i Korea: inom 7 dagar från mottagandet av det skriftliga avtalet eller varan, beroende på vilket som sker sist. Om varan avviker från reklam eller avtal, inom 3 månader från mottagandet och 30 dagar från att felet upptäcktes eller kunde upptäckas. Endast lagstadgade undantag gäller; konsumenträttigheter bevaras.",
+      "Byte, retur och återbetalning: ange ordernummer och orsak till kontaktstället nedan för returadress och instruktioner. Köparen betalar returfrakt vid ånger; säljaren vid fel, felleverans eller avtalsavvikelse. Återbetalning inom 3 arbetsdagar efter mottagen retur; utebliven leverans och andra fall följer lagens startdag. Ursprungligt betalsätt används; kortets bokföringstid kan variera.",
+      "Skatt och avräkning per land: IP anger första land; skatt, valuta och frakt fastställs före betalning enligt adress, vara, transaktionstyp och lokal lag. Internationella affärer följer tvingande lokalt konsumentskydd. Separata utbetalningar till leverantör och IGDC beror på avtal och tillgängligt saldo; försenad leverantörsavräkning fördröjer inte lagstadgad konsumentåterbetalning."
+    ]
+  },
+  "tl": {
+    "title": "Mga produkto: paghahatid, pagpapalit, pagbabalik at refund",
+    "items": [
+      "Direktang pagbebenta at pagbebenta sa pamamagitan ng platform: bago umorder, suriin ang nagbebenta, presyo, bayad sa pagpapadala, inaasahang petsa at mga tuntunin ng pagbabalik. Sa direktang pagbebenta, IGDC ang may tungkulin ng nagbebenta; sa pamamagitan ng platform, ang nagbebenta at IGDC ay may kani-kaniyang legal na tungkulin. Pinapagana ang pagbabayad matapos ang pag-apruba.",
+      "Paghahatid sa Korea: maliban kung may ibang napagkasunduang iskedyul, gagawin ang mga kinakailangang hakbang sa supply sa loob ng 7 araw mula sa order o 3 araw ng trabaho mula sa paunang bayad. Kung hindi maibibigay ang produkto, agad na ipaaalam at ibabalik ang paunang bayad sa takdang panahon ng batas.",
+      "Pagkansela sa Korea: sa loob ng 7 araw mula sa pagtanggap ng nakasulat na kontrata o produkto, alinman ang mas huli. Kung hindi tumutugma sa patalastas o kontrata, sa loob ng 3 buwan mula sa pagtanggap at 30 araw mula sa pagkakaalam o posibleng pagkakaalam ng problema. Mga eksepsiyon lamang na pinapayagan ng batas ang umiiral; protektado ang karapatan ng mamimili.",
+      "Pagpapalit, pagbabalik at refund: ipadala ang order number at dahilan sa contact sa ibaba para sa address at proseso ng pagbabalik. Mamimili ang magbabayad sa return shipping kung nagbago ang isip; nagbebenta kung may depekto, maling padala o hindi tugma sa kontrata. Refund sa loob ng 3 araw ng trabaho matapos matanggap ang ibinalik na produkto; kung hindi naihatid o ibang kaso, sundin ang legal na petsa ng pagsisimula. Orihinal na paraan ng bayad ang gagamitin; maaaring mag-iba ang oras ng pag-post sa card.",
+      "Buwis at settlement ayon sa bansa: IP ang paunang batayan ng bansa; buwis, currency at shipping ay kinukumpirma bago magbayad ayon sa delivery address, produkto, uri ng transaksiyon at lokal na batas. Ang pandaigdigang transaksiyon ay sumusunod sa sapilitang lokal na proteksiyon ng mamimili. Hiwalay na bayad sa supplier at IGDC ay nakabatay sa kontrata at available na balanse; ang pagkaantala ng settlement sa supplier ay hindi magpapaliban sa refund na hinihingi ng batas."
+    ]
+  },
+  "uk": {
+    "title": "Товари дистрибуції: доставка, обмін, повернення та відшкодування",
+    "items": [
+      "Прямі й посередницькі продажі: до замовлення перевірте продавця, ціну, вартість доставки, очікуваний строк і умови повернення. За прямого продажу IGDC виконує обов'язки продавця; за посередництва продавець та IGDC виконують власні законні обов'язки. Оплата активується після схвалення.",
+      "Доставка в Кореї: якщо інший строк не погоджено, необхідні заходи для постачання вживаються протягом 7 днів після замовлення або 3 робочих днів після передоплати. Якщо постачання неможливе, негайно повідомляють покупця і повертають передоплату в законний строк.",
+      "Відмова від покупки в Кореї: протягом 7 днів від пізнішої дати отримання письмового договору або товару. Якщо товар не відповідає рекламі чи договору, протягом 3 місяців від отримання та 30 днів від моменту, коли покупець дізнався або міг дізнатися про проблему. Діють лише законні винятки; права споживача збережено.",
+      "Обмін, повернення та відшкодування: надішліть номер замовлення і причину за контактом нижче, щоб отримати адресу та інструкції. Якщо покупець передумав, він оплачує повернення; за дефекту, помилкової доставки чи невідповідності — продавець. Кошти повертають протягом 3 робочих днів після отримання поверненого товару; за непостачання та інших випадків початок строку визначає закон. Використовується первинний спосіб оплати; зарахування на картку може тривати різний час.",
+      "Податки та розрахунки за країнами: IP указує початкову країну; податки, валюта й доставка визначаються до оплати за адресою, товаром, видом операції та місцевим законом. Міжнародні угоди підпорядковуються обов'язковим місцевим нормам захисту споживачів. Окремі виплати постачальнику й IGDC залежать від договору та доступного залишку; затримка розрахунків із постачальником не затримує законне відшкодування споживачу."
+    ]
+  },
+  "uz": {
+    "title": "Distribyutsiya mahsulotlari: yetkazish, almashtirish, qaytarish va pulni qaytarish",
+    "items": [
+      "Bevosita va vositachilik savdosi: buyurtmadan oldin sotuvchi, narx, yetkazish haqi, taxminiy muddat va qaytarish shartlarini tekshiring. Bevosita savdoda IGDC sotuvchi majburiyatlarini, vositachilikda sotuvchi va IGDC o‘z qonuniy majburiyatlarini bajaradi. To‘lov tasdiqdan keyin yoqiladi.",
+      "Koreyada yetkazish: boshqa muddat kelishilmagan bo‘lsa, buyurtmadan keyin 7 kun yoki oldindan to‘lovdan keyin 3 ish kuni ichida ta’minot uchun zarur choralar ko‘riladi. Yetkazish imkonsiz bo‘lsa, darhol xabar beriladi va avans qonuniy muddatda qaytariladi.",
+      "Koreyada xariddan voz kechish: yozma shartnoma yoki tovar olingan sanalarning kechrog‘idan boshlab 7 kun ichida. Reklama yoki shartnomaga mos kelmasa, tovar olinganidan 3 oy va muammo ma’lum bo‘lgan yoki ma’lum bo‘lishi mumkin bo‘lgan kundan 30 kun ichida. Faqat qonuniy istisnolar amal qiladi; iste’molchi huquqlari saqlanadi.",
+      "Almashtirish, qaytarish va pulni qaytarish: qaytarish manzili va tartibini bilish uchun quyidagi aloqa manziliga buyurtma raqami va sababni yuboring. Fikr o‘zgarsa, qaytarish xarajatini xaridor; nuqson, xato yetkazish yoki shartnomaga nomuvofiqlik bo‘lsa, sotuvchi to‘laydi. Qaytarilgan tovar olinganidan 3 ish kuni ichida pul qaytariladi; yetkazilmaslik va boshqa hollarda qonuniy boshlanish sanasi qo‘llanadi. Asl to‘lov usuli ishlatiladi; kartaga tushish vaqti farq qilishi mumkin.",
+      "Mamlakat bo‘yicha soliq va hisob-kitob: IP boshlang‘ich mamlakatni ko‘rsatadi; soliq, valyuta va yetkazish haqi to‘lovdan oldin manzil, tovar, bitim turi va mahalliy qonun bo‘yicha aniqlanadi. Xalqaro bitimlar mahalliy majburiy iste’molchi himoyasiga rioya qiladi. Yetkazib beruvchi va IGDCga alohida to‘lov shartnoma va mavjud qoldiqqa bog‘liq; yetkazib beruvchi bilan hisob-kitob kechikishi qonuniy iste’molchi pul qaytarishini kechiktirmaydi."
+    ]
+  }
+};
 function render(lang){
   const t=I18N[lang]||I18N.ko;
   document.documentElement.lang=lang;
@@ -1741,6 +2048,9 @@ function render(lang){
   fillList('paymentItems', t.paymentItems);
   fillText('commerceTitle', t.commerceTitle || (I18N.en && I18N.en.commerceTitle) || 'Marketplace notice');
   fillText('commerceText', t.commerceText || (I18N.en && I18N.en.commerceText) || 'IGDC provides a platform connection service. Please check each seller or provider terms for product transactions.');
+  const distributionPolicy=DISTRIBUTION_POLICY_I18N[lang]||DISTRIBUTION_POLICY_I18N.ko;
+  fillText('distributionRefundTitle', distributionPolicy.title);
+  fillList('distributionRefundItems', distributionPolicy.items);
   fillText('policyTitle', t.policy);
   fillText('policyText', t.policyText);
   fillText('downloadsTitle', t.downloads);
