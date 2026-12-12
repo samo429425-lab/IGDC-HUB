@@ -17,6 +17,7 @@ CHANNEL = 'windows-stable'
 LIMIT = 512 * 1024 * 1024
 LANGS = 'ko en zh zht ja es fr de ru pt it ar vi th id hi tr fa bn ur sw ta hu ms nl pl sv tl uk uz'.split()
 SEED = 'scripts/maru-update-seed-35.0.2.json'
+SEED_NEXT = 'scripts/maru-update-seed-35.0.3.json'
 
 def require(ok, msg):
     if not ok: raise ValueError(msg)
@@ -161,8 +162,12 @@ def run(root=ROOT):
     # Initial rollout must not report success against the still-old installer.
     minimum=seed['latestVersion']
     require(version(v)>=version(minimum), f'Public installer is still {v}; replace it with {minimum} or newer before announcing')
-    if v==minimum:
-        require(digest==seed['sha256'], f'Public {minimum} installer is not the reviewed distribution file')
+    seeds=[seed, json.loads((root/SEED_NEXT).read_text(encoding='utf-8'))['windows']]
+    for reviewed in seeds:
+        if reviewed['latestVersion']==v:
+            require(digest==reviewed['sha256'], f'Public {v} installer is not the reviewed distribution file')
+            seed=reviewed
+            break
     result=make_feed(current,seed,v,b,digest,body,asset)
     again,again_body=github_release(token)
     require((again,again_body)==(asset,body),'Release changed during validation; retry later')
@@ -182,6 +187,8 @@ def verify_live(root=ROOT, attempts=12, pause=25):
                 headers={'User-Agent':agent,'Cache-Control':'no-cache','Pragma':'no-cache','Accept':'application/json' if name==FEED else 'text/html'}
                 with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=15) as r:
                     require(r.geturl().startswith(base),'Unexpected live origin')
+                    if name==FEED:
+                        require('no-store' in r.headers.get('Cache-Control','').lower(), 'Public update feed lacks no-store cache policy')
                     raw=r.read(limit+1); require(len(raw)<=limit,'Oversized live response'); return raw
             live=json.loads(get(FEED,256*1024))['windows']
             fields=('channel','latestVersion','latestBuild','sha256','fileName','downloadPage','releaseNotes')
@@ -191,6 +198,9 @@ def verify_live(root=ROOT, attempts=12, pause=25):
             legacy_query=f'channel={CHANNEL}&day={int(time.time()//86400)}'
             legacy=json.loads(get(FEED,256*1024,legacy_query,'MARU-Media-Player/35.0.1'))['windows']
             require(all(legacy.get(k)==expected.get(k) for k in fields),'Legacy client URL still returns stale or incompatible update information')
+            for client in ('35.0.2','35.0.3'):
+                exact=json.loads(get(FEED,256*1024,f'channel={CHANNEL}&t={int(time.time()*1000)}',f'MARU-Media-Player/{client}'))['windows']
+                require(all(exact.get(k)==expected.get(k) for k in fields), f'{client} client URL returns stale update information')
             if expected.get('downloadPage')==PAGE:
                 page=get('maru-update.html',128*1024).decode('utf-8')
                 require('Checking verified update information' in page and '/maru-media-player-update.json?t=' in page,'Dynamic update page not live yet')
