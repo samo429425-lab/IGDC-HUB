@@ -158,6 +158,11 @@ def run(root=ROOT):
     else:
         with tempfile.TemporaryDirectory() as temp:
             exe=Path(temp)/NAME; digest=download(exe,asset); v,b=inspect_exe(exe)
+    # Initial rollout must not report success against the still-old installer.
+    minimum=seed['latestVersion']
+    require(version(v)>=version(minimum), f'Public installer is still {v}; replace it with {minimum} or newer before announcing')
+    if v==minimum:
+        require(digest==seed['sha256'], f'Public {minimum} installer is not the reviewed distribution file')
     result=make_feed(current,seed,v,b,digest,body,asset)
     again,again_body=github_release(token)
     require((again,again_body)==(asset,body),'Release changed during validation; retry later')
@@ -172,14 +177,20 @@ def verify_live(root=ROOT, attempts=12, pause=25):
     for n in range(attempts):
         try:
             base='https://igdcglobal.com/'
-            def get(name,limit):
-                url=base+name+'?verify='+str(time.time_ns())
-                with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'IGDC-MARU-update-sync','Cache-Control':'no-cache'}),timeout=15) as r:
+            def get(name,limit,query=None,agent='IGDC-MARU-update-sync'):
+                url=base+name+'?'+(query if query is not None else 'verify='+str(time.time_ns()))
+                headers={'User-Agent':agent,'Cache-Control':'no-cache','Pragma':'no-cache','Accept':'application/json' if name==FEED else 'text/html'}
+                with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=15) as r:
                     require(r.geturl().startswith(base),'Unexpected live origin')
                     raw=r.read(limit+1); require(len(raw)<=limit,'Oversized live response'); return raw
             live=json.loads(get(FEED,256*1024))['windows']
             fields=('channel','latestVersion','latestBuild','sha256','fileName','downloadPage','releaseNotes')
             require(all(live.get(k)==expected.get(k) for k in fields),'Netlify feed is not synchronized yet')
+            # Verify the exact query and user-agent used by the deployed 35.0.1 client.
+            # A successful cache-busted probe alone cannot prove that older clients see the new feed.
+            legacy_query=f'channel={CHANNEL}&day={int(time.time()//86400)}'
+            legacy=json.loads(get(FEED,256*1024,legacy_query,'MARU-Media-Player/35.0.1'))['windows']
+            require(all(legacy.get(k)==expected.get(k) for k in fields),'Legacy client URL still returns stale or incompatible update information')
             if expected.get('downloadPage')==PAGE:
                 page=get('maru-update.html',128*1024).decode('utf-8')
                 require('Checking verified update information' in page and '/maru-media-player-update.json?t=' in page,'Dynamic update page not live yet')

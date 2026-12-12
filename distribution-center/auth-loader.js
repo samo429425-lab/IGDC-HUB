@@ -1,8 +1,9 @@
 'use strict';
 window.DCenterAuthReady=window.DCenterLocal?Promise.resolve():new Promise((resolve,reject)=>{
- try{if(window.parent!==window&&window.parent.location.origin===location.origin&&(window.parent.document.getElementById('mainFrame')?.contentWindow===window||(/^\/commerce-country-control(?:\.html)?\/?$/.test(window.parent.location.pathname)&&window.parent.document.documentElement.getAttribute('data-hq-access')==='allowed'&&window.parent.document.getElementById('hq-center-ledger-frame236')?.contentWindow===window))){
+ try{if(window.parent!==window&&window.parent.location.origin===location.origin&&(window.parent.document.getElementById('mainFrame')?.contentWindow===window||(/^\/commerce-country-control(?:\.html)?\/?$/.test(window.parent.location.pathname)&&window.parent.document.getElementById('hq-center-ledger-frame236')?.contentWindow===window))){
    const parentAuth=()=>window.parent.IGDCMemberAuth;
-   window.IGDCMemberAuth={getIdToken:()=>parentAuth()?.getIdToken?.()||null};
+   const hqFrame=window.parent.document.getElementById('hq-center-ledger-frame236')?.contentWindow===window;
+   window.IGDCMemberAuth={getIdToken:()=>{if(!hqFrame)return parentAuth()?.getIdToken?.()||null;if(typeof window.parent.IGDCHqLedgerToken245==='function')return window.parent.IGDCHqLedgerToken245(window);return window.parent.document.documentElement.getAttribute('data-hq-access')==='allowed'?parentAuth()?.getIdToken?.()||null:null;}};
    const events=['osauth:ready','osauth:done','igdc:member-auth-ready','igdc:auth-storage-ready','igdc:session-refresh-complete'];
    const relay=()=>document.dispatchEvent(new Event('dcenter:parent-auth'));
    for(const event of events)window.parent.document.addEventListener(event,relay);
