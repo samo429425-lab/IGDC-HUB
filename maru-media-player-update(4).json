@@ -1,0 +1,42 @@
+{
+  "windows": {
+    "channel": "windows-stable",
+    "latestVersion": "35.0.12",
+    "latestBuild": 350012,
+    "fileName": "maru-media-player-setup.exe",
+    "downloadPage": "https://igdcglobal.com/maru-windows-upgrade",
+    "sha256": "dc65781617a0e3d993cd4f55b6fc80e155270e584dbf24068290c26573ac260e",
+    "releaseNotes": {
+      "ko": "로그인 이메일 중복 입력 개선 · 0.25~3배속 선택 메뉴 · 1·2·3·5초 클립 추가 및 고화질 MP4 저장 개선. 향후 신규 버전 자동 업그레이드 기능 보완 · 영상 화면 비율 자동 맞춤 개선.",
+      "en": "Simplified login email entry; playback speed menu from 0.25× to 3×; new 1, 2, 3 and 5-second clips and improved high-quality MP4 saving. Improved in-player automatic upgrades for future releases and adaptive video aspect-ratio fitting.",
+      "zh": "简化登录邮箱输入；新增0.25至3倍速选择菜单；新增1、2、3、5秒片段并改进高清MP4保存。 完善后续版本的播放器内自动升级功能，改进视频画面比例自适应。",
+      "zht": "簡化登入電子郵件輸入；新增0.25至3倍速選單；新增1、2、3、5秒片段並改善高畫質MP4儲存。 完善後續版本的播放器內自動升級功能，改善影片畫面比例自動調整。",
+      "ja": "ログイン時のメール入力を簡素化。0.25～3倍速の選択メニュー、1・2・3・5秒クリップの追加と高画質MP4保存の改善。 今後のバージョンのプレーヤー内自動アップグレード機能と映像のアスペクト比自動調整を改善。",
+      "es": "Inicio de sesión con menos entradas repetidas de correo; menú de velocidad de 0,25× a 3×; clips de 1, 2, 3 y 5 segundos y guardado MP4 de alta calidad mejorado. Mejoras en la actualización automática desde el reproductor para futuras versiones y en el ajuste adaptativo de la relación de aspecto del vídeo.",
+      "fr": "Saisie de l’e-mail de connexion simplifiée ; menu de vitesse de 0,25× à 3× ; clips de 1, 2, 3 et 5 secondes et enregistrement MP4 haute qualité amélioré. Amélioration des mises à niveau automatiques dans le lecteur pour les versions futures et de l’ajustement adaptatif du format vidéo.",
+      "de": "Vereinfachte E-Mail-Eingabe bei der Anmeldung; Tempomenü von 0,25× bis 3×; neue 1-, 2-, 3- und 5-Sekunden-Clips und verbesserte hochwertige MP4-Speicherung. Automatische Upgrades im Player für künftige Versionen und adaptive Anpassung des Video-Seitenverhältnisses verbessert.",
+      "ru": "Упрощён ввод почты при входе; меню скорости 0,25–3×; клипы на 1, 2, 3 и 5 секунд и улучшенное сохранение MP4 в высоком качестве. Улучшены автоматическое обновление в проигрывателе для будущих версий и адаптивное отображение пропорций видео.",
+      "pt": "Entrada de e-mail no login simplificada; menu de velocidade de 0,25× a 3×; clipes de 1, 2, 3 e 5 segundos e gravação MP4 de alta qualidade aprimorada. Melhorias na atualização automática no leitor para versões futuras e no ajuste adaptativo da proporção do vídeo.",
+      "it": "Accesso con inserimento e-mail semplificato; menu velocità da 0,25× a 3×; clip da 1, 2, 3 e 5 secondi e salvataggio MP4 di alta qualità migliorato. Migliorati l’aggiornamento automatico nel lettore per le versioni future e l’adattamento delle proporzioni video.",
+      "ar": "تبسيط إدخال البريد عند تسجيل الدخول؛ قائمة سرعة من 0.25 إلى 3 أضعاف؛ مقاطع جديدة من 1 و2 و3 و5 ثوانٍ وتحسين حفظ MP4 بجودة عالية. تحسين الترقية التلقائية داخل المشغّل للإصدارات المستقبلية والملاءمة التلقائية لنسبة أبعاد الفيديو.",
+      "vi": "Đơn giản hóa nhập email đăng nhập; menu tốc độ 0,25–3×; thêm clip 1, 2, 3 và 5 giây, cải thiện lưu MP4 chất lượng cao. Cải thiện tự động nâng cấp trong trình phát cho các phiên bản sau và tự động điều chỉnh tỷ lệ khung hình video.",
+      "th": "ลดการกรอกอีเมลซ้ำตอนเข้าสู่ระบบ เพิ่มเมนูความเร็ว 0.25–3 เท่า คลิป 1, 2, 3 และ 5 วินาที และปรับปรุงการบันทึก MP4 คุณภาพสูง ปรับปรุงการอัปเกรดอัตโนมัติภายในโปรแกรมสำหรับเวอร์ชันในอนาคตและการปรับอัตราส่วนภาพวิดีโออัตโนมัติ",
+      "id": "Input email login disederhanakan; menu kecepatan 0,25–3×; klip 1, 2, 3, dan 5 detik serta peningkatan penyimpanan MP4 berkualitas tinggi. Peningkatan pembaruan otomatis dalam pemutar untuk versi mendatang dan penyesuaian rasio aspek video secara adaptif.",
+      "hi": "लॉगिन में ईमेल दर्ज करना आसान; 0.25–3× गति मेनू; 1, 2, 3 और 5 सेकंड की क्लिप तथा बेहतर उच्च-गुणवत्ता MP4 सेविंग। भावी संस्करणों के लिए प्लेयर के भीतर स्वचालित अपग्रेड और वीडियो के आस्पेक्ट रेशियो के अनुकूल समायोजन में सुधार।",
+      "tr": "Girişte e-posta girişi kolaylaştırıldı; 0,25–3× hız menüsü; 1, 2, 3 ve 5 saniyelik klipler ve geliştirilmiş yüksek kaliteli MP4 kaydı. Gelecek sürümler için oynatıcı içi otomatik yükseltme ve video en boy oranının uyarlanabilir ayarı iyileştirildi.",
+      "fa": "ساده‌سازی ورود ایمیل؛ منوی سرعت ۰٫۲۵ تا ۳ برابر؛ کلیپ‌های ۱، ۲، ۳ و ۵ ثانیه‌ای و بهبود ذخیره MP4 با کیفیت بالا. بهبود ارتقای خودکار در پخش‌کننده برای نسخه‌های آینده و تنظیم تطبیقی نسبت تصویر ویدیو.",
+      "bn": "লগইনে ইমেল লেখা সহজ করা হয়েছে; ০.২৫–৩× গতির মেনু; ১, ২, ৩ ও ৫ সেকেন্ডের ক্লিপ এবং উন্নত উচ্চমানের MP4 সংরক্ষণ। ভবিষ্যৎ সংস্করণের জন্য প্লেয়ারের অভ্যন্তরে স্বয়ংক্রিয় আপগ্রেড ও ভিডিওর অনুপাত অনুযায়ী স্বয়ংক্রিয় প্রদর্শন উন্নত করা হয়েছে।",
+      "ur": "لاگ ان میں ای میل درج کرنا آسان؛ 0.25 سے 3 گنا رفتار کا مینو؛ 1، 2، 3 اور 5 سیکنڈ کے کلپس اور بہتر اعلیٰ معیار کی MP4 سیونگ۔ آئندہ ورژنز کے لیے پلیئر کے اندر خودکار اپ گریڈ اور ویڈیو کے تناسب کے مطابق خودکار ترتیب میں بہتری۔",
+      "sw": "Uingizaji wa barua pepe umerahisishwa; menyu ya kasi 0.25–3×; klipu za sekunde 1, 2, 3 na 5 na uhifadhi bora wa MP4 wa ubora wa juu. Uboreshaji wa masasisho ya kiotomatiki ndani ya kichezaji kwa matoleo yajayo na urekebishaji wa uwiano wa picha ya video.",
+      "ta": "உள்நுழைவு மின்னஞ்சல் உள்ளீடு எளிமை; 0.25–3× வேக மெனு; 1, 2, 3, 5 விநாடி கிளிப்புகள் மற்றும் மேம்பட்ட உயர்தர MP4 சேமிப்பு. எதிர்காலப் பதிப்புகளுக்கான பிளேயருக்குள்ளேயே தானியங்கி மேம்படுத்தல் மற்றும் வீடியோ விகிதத் தானியங்கி பொருத்தம் மேம்படுத்தப்பட்டது.",
+      "hu": "Egyszerűbb e-mail-bevitel bejelentkezéskor; 0,25–3× sebességmenü; 1, 2, 3 és 5 másodperces klipek és jobb minőségű MP4-mentés. Javult a lejátszón belüli automatikus frissítés a jövőbeli verziókhoz és a videó képarányának adaptív igazítása.",
+      "ms": "Input e-mel log masuk dipermudah; menu kelajuan 0.25–3×; klip 1, 2, 3 dan 5 saat serta penambahbaikan simpanan MP4 berkualiti tinggi. Penambahbaikan naik taraf automatik dalam pemain untuk versi akan datang dan pelarasan nisbah bidang video secara adaptif.",
+      "nl": "Eenvoudigere e-mailinvoer bij inloggen; snelheidsmenu 0,25–3×; clips van 1, 2, 3 en 5 seconden en verbeterde hoogwaardige MP4-opslag. Verbeterde automatische upgrades in de speler voor toekomstige versies en adaptieve aanpassing van de beeldverhouding.",
+      "pl": "Uproszczone wpisywanie e-maila przy logowaniu; menu prędkości 0,25–3×; klipy 1, 2, 3 i 5 sekund oraz ulepszony zapis MP4 w wysokiej jakości. Ulepszono automatyczną aktualizację w odtwarzaczu dla przyszłych wersji oraz adaptacyjne dopasowanie proporcji obrazu.",
+      "sv": "Enklare e-postinmatning vid inloggning; hastighetsmeny 0,25–3×; klipp på 1, 2, 3 och 5 sekunder samt förbättrad MP4-lagring med hög kvalitet. Förbättrad automatisk uppgradering i spelaren för framtida versioner och adaptiv anpassning av videons bildförhållande.",
+      "tl": "Pinasimpleng pagpasok ng email sa login; 0.25–3× speed menu; mga clip na 1, 2, 3 at 5 segundo at pinahusay na high-quality MP4 saving. Pinahusay ang awtomatikong pag-upgrade sa player para sa mga susunod na bersyon at ang awtomatikong pag-angkop sa aspect ratio ng video.",
+      "uk": "Спрощено введення пошти при вході; меню швидкості 0,25–3×; кліпи на 1, 2, 3 і 5 секунд та покращене збереження MP4 у високій якості. Покращено автоматичне оновлення в програвачі для майбутніх версій та адаптивне підлаштування пропорцій відео.",
+      "uz": "Kirishda e-pochta kiritish soddalashtirildi; 0,25–3× tezlik menyusi; 1, 2, 3 va 5 soniyali kliplar hamda yuqori sifatli MP4 saqlash yaxshilandi. Kelgusi versiyalar uchun pleyer ichida avtomatik yangilash va video tomonlari nisbatini moslashuvchan sozlash yaxshilandi."
+    }
+  }
+}
