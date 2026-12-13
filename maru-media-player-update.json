@@ -1,11 +1,11 @@
 {
   "windows": {
     "channel": "windows-stable",
-    "latestVersion": "35.0.12",
-    "latestBuild": 350012,
+    "latestVersion": "35.0.13",
+    "latestBuild": 350013,
     "fileName": "maru-media-player-setup.exe",
     "downloadPage": "https://igdcglobal.com/maru-windows-upgrade",
-    "sha256": "dc65781617a0e3d993cd4f55b6fc80e155270e584dbf24068290c26573ac260e",
+    "sha256": "b6a41baf331853c17a0f5fb0220b0e5aae64c3015991436db0ba8df53c18b41f",
     "releaseNotes": {
       "ko": "로그인 이메일 중복 입력 개선 · 0.25~3배속 선택 메뉴 · 1·2·3·5초 클립 추가 및 고화질 MP4 저장 개선. 향후 신규 버전 자동 업그레이드 기능 보완 · 영상 화면 비율 자동 맞춤 개선.",
       "en": "Simplified login email entry; playback speed menu from 0.25× to 3×; new 1, 2, 3 and 5-second clips and improved high-quality MP4 saving. Improved in-player automatic upgrades for future releases and adaptive video aspect-ratio fitting.",
