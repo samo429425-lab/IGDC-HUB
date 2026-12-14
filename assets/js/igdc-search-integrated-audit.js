@@ -1,0 +1,163 @@
+/* IGDC v4.4.0: read-only administrator evidence export. Existing controls stay intact. */
+(function(global,factory){
+ "use strict";
+ const api=factory();
+ if(typeof module==="object"&&module.exports)module.exports=api;
+ if(global?.document){if(global.document.readyState==="loading")global.document.addEventListener("DOMContentLoaded",()=>api.install(global,global.document),{once:true});else api.install(global,global.document);}
+})(typeof window!=="undefined"?window:null,function(){
+ "use strict";
+ const VERSION="4.4.0",LIMIT=5*1024*1024,MAX_ROWS=50000;
+ const clean=s=>String(s??"").trim();
+ const norm=s=>clean(s).replace(/^\uFEFF/,"").normalize("NFKC").toLowerCase().replace(/[\s_./()%[\]-]/g,"");
+ const num=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0?v:null;
+ const count=v=>{const s=clean(v);if(!s||/^(?:-|—|n\/a|<\s*\d+)$/i.test(s))return null;if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(s))throw Error("INVALID_COUNT");const n=Number(s.replace(/,/g,""));if(!Number.isSafeInteger(n))throw Error("INVALID_COUNT");return n;};
+ function date(v){const s=clean(v),m=/^(\d{4})[-/.]?(\d{2})[-/.]?(\d{2})$/.exec(s);if(!m)return null;const d=`${m[1]}-${m[2]}-${m[3]}`,t=Date.parse(d+"T00:00:00Z");return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===d?d:null;}
+ function csv(text){
+  if(typeof text!=="string"||text.length>LIMIT)throw Error("CSV_SIZE");
+  text=text.replace(/^\uFEFF/,"");
+  const counts={",":0,"\t":0,";":0};let q=false;
+  for(let i=0;i<Math.min(text.length,16000);i++){const c=text[i];if(c==='"'){if(q&&text[i+1]==='"'){i++;continue;}q=!q;}else if(!q&&(c==="\r"||c==="\n"))break;else if(!q&&Object.hasOwn(counts,c))counts[c]++;}
+  const delimiter=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0];if(!counts[delimiter])throw Error("CSV_HEADER");
+  const rows=[];let row=[],cell="",quoted=false,closed=false;
+  function push(){row.push(cell);cell="";closed=false;if(row.length>100)throw Error("CSV_COLUMNS");}
+  function line(){push();if(row.some(v=>clean(v)))rows.push(row);row=[];if(rows.length>MAX_ROWS+1)throw Error("CSV_ROWS");}
+  for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++;}else{quoted=false;closed=true;}}else cell+=c;}
+   else if(c===delimiter)push();else if(c==="\r"||c==="\n"){if(c==="\r"&&text[i+1]==="\n")i++;line();}
+   else if(c==='"'&&!cell&&!closed)quoted=true;else{if(closed||c==='"')throw Error("CSV_QUOTE");cell+=c;}if(cell.length>16000)throw Error("CSV_CELL");}
+  if(quoted)throw Error("CSV_QUOTE");if(row.length||cell||closed)line();if(rows.length<2)throw Error("CSV_EMPTY");
+  const headers=rows.shift().map(norm);if(headers.some(v=>!v)||new Set(headers).size!==headers.length||rows.some(r=>r.length!==headers.length))throw Error("CSV_HEADER_OR_COLUMNS");
+  return{headers,rows};
+ }
+ const aliases={
+  package:["package name","package_name","패키지 이름"],date:["date","날짜","일자"],source:["traffic source","acquisition channel","트래픽 소스","유입 경로"],
+  impressions:["impressions","store listing impressions","user impressions","노출수","노출","스토어 등록정보 노출수","기기 노출수"],
+  clicks:["clicks","store listing clicks","클릭수","클릭","스토어 등록정보 클릭"],
+  position:["position","average position","avg position","게재순위","평균 게재순위","평균순위","순위"],
+  visitors:["store listing visitors","스토어 등록정보 방문자","스토어 방문자"],
+  acquisitions:["store listing acquisitions","스토어 등록정보 획득","installers"],
+  installClicks:["unique user install clicks","install clicks","순 사용자 설치 클릭","설치 클릭"],
+  openClicks:["unique user open clicks","open clicks","열기 클릭"],
+  preregClicks:["unique user pre-registration clicks","pre-registration clicks"],
+  query:["top queries","query","search term","keyword","검색어","검색키워드","상위 검색어"],
+  page:["top pages","page","페이지","상위 페이지"],country:["country","country/region","국가","국가/지역"],language:["language","언어"]
+ };
+ const sourceKind=s=>{const n=norm(s);return ["googleplaysearch","playstoreorganicsearch","playstoresearchorganic","googleplay검색","플레이스토어자연검색","googleplay검색결과"].includes(n)?"play-search":["googleplayexplore","playstoreorganicbrowse","googleplay탐색","플레이스토어탐색"].includes(n)?"play-explore":n?"other-or-aggregate":"unspecified";};
+ function localCsv(text,provider,confirmedPackage=false){
+  if(!["google","bing","naver","google-play"].includes(provider))throw Error("INVALID_SOURCE");
+  const {headers,rows}=csv(text),cols={};
+  for(const [key,list] of Object.entries(aliases)){const a=headers.map((h,i)=>list.map(norm).includes(h)?i:-1).filter(i=>i>=0);if(a.length>1)throw Error("AMBIGUOUS_HEADER");cols[key]=a[0]??-1;}
+  if(headers.some(k=>/광고비|광고그룹|adgroup|costperclick|^cpc$|광고캠페인/.test(k)))throw Error("PAID_AD_REPORT");
+  const isPlay=provider==="google-play",keys=isPlay?["impressions","clicks","visitors","acquisitions","installClicks","openClicks","preregClicks"]:["impressions","clicks"];
+  if(isPlay&&cols.package<0&&!confirmedPackage)throw Error("CONFIRM_PLAYER_PACKAGE");
+  if(isPlay&&!keys.some(k=>cols[k]>=0)||!isPlay&&keys.some(k=>cols[k]<0))throw Error("REPORT_METRICS");
+  if(!isPlay&&cols.source>=0)throw Error("MIXED_TRAFFIC_REPORT");
+  const dimensionKeys=["date","source","query","page","country","language","package"].filter(k=>cols[k]>=0);
+  if(!dimensionKeys.length)throw Error("REPORT_DIMENSIONS");
+  const metricIndices=new Set([...keys,"position"].map(k=>cols[k]).filter(i=>i>=0));
+  const rateHeaders=new Set(["ctr","clickthroughrate","conversionrate","storelistingconversionrate","visitor-to-installerconversionrate"].map(norm));
+  const dimensionIndices=headers.map((h,i)=>!metricIndices.has(i)&&!rateHeaders.has(h)?i:-1).filter(i=>i>=0);
+  let incomplete=false,dates=[],positionSum=0,positionWeight=0;
+  const seen=new Set(),groups={},total={};
+  function bucket(){return{rows:0,metrics:Object.fromEntries(keys.map(k=>[k,null])),observed:Object.fromEntries(keys.map(k=>[k,0]))};}
+  Object.assign(total,bucket());
+  for(const r of rows){
+   if(isPlay&&cols.package>=0&&clean(r[cols.package])!=="com.maru.mediaplayer")throw Error("PACKAGE_MISMATCH");
+   const dim=dimensionIndices.map(i=>clean(r[i]));
+   if(dim.some(v=>/^(?:all|total|전체|합계|모두)$/i.test(v)))throw Error("TOTAL_OR_OVERLAP");
+   const id=JSON.stringify(dim);if(seen.has(id))throw Error("DUPLICATE_DIMENSION");seen.add(id);
+   if(cols.date>=0){const d=date(r[cols.date]);if(!d)throw Error("INVALID_DATE");dates.push(d);}
+   const m=Object.fromEntries(keys.map(k=>[k,cols[k]>=0?count(r[cols[k]]):null]));
+   if(!isPlay&&m.clicks!==null&&m.impressions!==null&&m.clicks>m.impressions)throw Error("CLICK_EXCEEDS_IMPRESSIONS");
+   const g=isPlay?sourceKind(cols.source>=0?r[cols.source]:""):"exported-rows";
+   const b=groups[g]||(groups[g]=bucket());
+   for(const out of [total,b]){out.rows++;for(const k of keys){if(m[k]===null){if(cols[k]>=0)incomplete=true;continue;}out.metrics[k]=(out.metrics[k]??0)+m[k];out.observed[k]++;if(!Number.isSafeInteger(out.metrics[k]))throw Error("COUNT_OVERFLOW");}}
+   if(!isPlay&&cols.position>=0&&m.impressions!==null&&m.impressions>0){const v=clean(r[cols.position]);if(v){const p=Number(v);if(!Number.isFinite(p)||p<=0)throw Error("INVALID_POSITION");positionSum+=p*m.impressions;positionWeight+=m.impressions;}}
+  }
+  dates=Array.from(new Set(dates)).sort();
+  const dims=dimensionKeys.filter(k=>k!=="package");
+  // Play unique users cannot be added across dates, countries, terms or overlapping exports.
+  // Keep row aggregates only as non-deduplicated row sums, never total users/installs.
+  // Web query/page exports may omit rows. Never report the sum as full-site totals.
+  const coverage=Object.fromEntries(keys.map(k=>[k,{observedRows:total.observed[k],totalRows:total.rows}]));
+  const allWeb=!isPlay&&total.observed.clicks===total.rows&&total.observed.impressions===total.rows&&total.metrics.impressions>0&&dims.length===1;
+  return{schema:"igdc-local-console-evidence-v4.4",provider,state:incomplete?"partial-import":"imported",source:"administrator-local-export-not-independently-authenticated",identityEvidence:isPlay?(cols.package>=0?"package-column":"operator-confirmed-package"):"operator-selected-provider",packageName:isPlay?"com.maru.mediaplayer":null,rows:total.rows,dimensions:dims,dateRange:dates.length?{startDate:dates[0],endDate:dates[dates.length-1],daysObserved:dates.length}:null,observedRowSums:total.metrics,groups:Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,{rows:v.rows,observedRowSums:v.metrics,observedMetricRows:v.observed}])),coverage,ctr:allWeb?total.metrics.clicks/total.metrics.impressions:null,weightedPosition:allWeb&&positionWeight===total.metrics.impressions&&positionWeight>0?positionSum/positionWeight:null,notDeduplicated:true,actualSiteTotalVerified:false,rawQueriesIncluded:false,note:isPlay?"Row sums only, not deduplicated users. Installation clicks, opens and acquisitions are separate. Actual Play rank unavailable.":"Export rows only; query/page/daily breakdowns and hidden rows may differ from total property statistics."};
+ }
+ async function readFile(file){if(file.size>LIMIT)throw Error("FILE_TOO_LARGE");const b=new Uint8Array(await file.arrayBuffer());const enc=b[0]===255&&b[1]===254?"utf-16le":b[0]===254&&b[1]===255?"utf-16be":"utf-8";return new TextDecoder(enc,{fatal:true}).decode(b);}
+ function tokens(win){
+  const out=[],seen=new Set(),keys=["osauth.tokens.v2","osauth.tokens.v1","igdc.auth.tokens","igdc.tokens","igdc_auth_tokens","auth0_tokens","auth0spa","igdc_id_token","id_token","auth0_id_token"];
+  function add(v,depth){if(depth>3||v==null)return;if(typeof v==="string"){if(v.split(".").length===3&&v.length>35&&v.length<16000){if(!seen.has(v)){seen.add(v);out.push(v);}return;}try{add(JSON.parse(v),depth+1);}catch(_){}}
+  else if(Array.isArray(v))v.slice(0,20).forEach(x=>add(x,depth+1));else if(typeof v==="object")["id_token","idToken","access_token","accessToken","token"].forEach(k=>add(v[k],depth+1));}
+  try{add(win.IGDCMemberAuth?.getIdToken?.(),0);}catch(_){}try{add(win.osAuth?.getIdToken?.(),0);}catch(_){}
+  for(const name of ["localStorage","sessionStorage"])try{for(const k of keys)add(win[name]?.getItem(k),0);}catch(_){}
+  return out.slice(0,12);
+ }
+ async function authorized(win,path,timeout,attempts){
+  if(!["/.netlify/functions/admin-organic-search-diagnostic?action=integrated-search-audit","/.netlify/functions/maru-windows-download-metrics"].includes(path))throw Error("UNSAFE_ENDPOINT");
+  if(!attempts.length)throw Error("ADMIN_LOGIN_REQUIRED");
+  for(const token of attempts){const ctrl=new win.AbortController(),timer=win.setTimeout(()=>ctrl.abort(),timeout);
+   try{const r=await win.fetch(path,{method:"GET",headers:{Accept:"application/json",Authorization:"Bearer "+token},credentials:"same-origin",cache:"no-store",redirect:"error",signal:ctrl.signal});if(r.status===401||r.status===403)continue;if(!r.ok)throw Error("HTTP_"+r.status);
+    const text=await r.text();if(text.length>8000000)throw Error("RESPONSE_TOO_LARGE");const data=JSON.parse(text);if(!data?.ok)throw Error("INVALID_RESPONSE");return data;
+   }finally{win.clearTimeout(timer);}
+  }throw Error("ADMIN_ACCESS_DENIED");
+ }
+ function windowsSummary(doc){
+  if(doc?.metric!=="download_requests_not_installs"||!doc.byProgram||typeof doc.byProgram!=="object")throw Error("INVALID_WINDOWS_REPORT");
+  const programs=Array.isArray(doc.programs)?doc.programs:[];
+  const rows=programs.slice(0,100).filter(x=>typeof x?.program==="string"&&/^[a-z][a-z0-9_]{2,63}$/.test(x.program)).map(x=>({program:x.program,name:typeof x.name==="string"?x.name.slice(0,100):null,counts:Object.fromEntries(["day","week","month","year","total"].map(k=>[k,num(doc.byProgram[x.program]?.[k])]))}));
+  return{state:"recorded",source:"authorized existing MARU Windows download metrics endpoint",metric:"download_requests_not_installs",timezone:typeof doc.timezone==="string"?doc.timezone.slice(0,60):null,programs:rows,attributionToSearch:null,note:"Download requests, not verified installations or organic-search-attributed downloads."};
+ }
+ const stateLabel=s=>({connected:"공식 API 연결",measured:"실측",partial:"일부 확인",recorded:"기록 확인",imported:"로컬 자료", "partial-import":"일부 자료","not-configured":"API 미설정","external-console-required":"콘솔 자료 필요","no-data":"보고된 자료 없음",unavailable:"확인 실패"})[s]||"미확인";
+ function safeError(e){return /^[A-Z0-9_]+$/.test(String(e?.message||""))?String(e.message).slice(0,80):"REQUEST_OR_FORMAT_FAILED";}
+ function install(win,doc){
+  const root=doc.getElementById("igdc-organic-search-diagnostic");if(!root||doc.getElementById("igdc-os-integrated-download"))return false;
+  const oldActions=root.querySelector(".os-head > div:last-child");if(!oldActions)return false;
+  const make=(tag,text)=>{const e=doc.createElement(tag);if(text)e.textContent=text;return e;};
+  const downloadBlock=doc.getElementById("maru-win-download-stats"),host=downloadBlock||root;
+  const actions=downloadBlock?make("div"):oldActions;
+  if(downloadBlock){actions.id="igdc-os-integrated-actions";actions.style.cssText="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid #c5d9ec";host.appendChild(actions);}
+  const actionStyle="display:inline-block;border:1px solid #376b9e;border-radius:7px;padding:9px 13px;font-weight:700;font-size:13px;cursor:pointer";
+  const button=make("button","종합 검색 검증 JSON 다운로드");button.id="igdc-os-integrated-download";button.type="button";button.className="os-action primary";if(downloadBlock)button.style.cssText=actionStyle+";background:#195b91;color:white";actions.appendChild(button);
+  const aso=make("a","Google Play 검색 최적화");aso.href="/admin/play-aso.html";aso.target="_blank";aso.rel="noopener noreferrer";aso.className="os-action";if(downloadBlock)aso.style.cssText=actionStyle+";background:white;color:#174872;text-decoration:none";actions.appendChild(aso);
+  const panel=make("details");panel.id="igdc-os-integrated-panel";
+  if(downloadBlock){panel.style.cssText="margin-top:12px;padding:12px;border:1px solid #c5d9ec;border-radius:8px;background:#fff;color:#234c76;font-size:13px";const css=make("style","#igdc-os-integrated-panel table{width:100%;border-collapse:collapse;font-size:12px;min-width:490px}#igdc-os-integrated-panel th,#igdc-os-integrated-panel td{padding:8px;border-bottom:1px solid #dce8f5;text-align:left}#igdc-os-integrated-panel th{background:#e9f2fd}#igdc-os-integrated-panel .os-scroll{overflow-x:auto}#igdc-os-integrated-panel summary{cursor:pointer;font-weight:700}");panel.appendChild(css);}
+  const summary=make("summary","검색 포털별 연결·색인·실제 노출 실적");panel.appendChild(summary);
+  const help=make("p","기존 점검은 유지됩니다. 종합 버튼 한 번으로 기술 점검, 최근 전송 기록, 공식 API 실적, 선택된 로컬 CSV 및 Windows 다운로드 요청을 JSON에 저장합니다. API 미설정·콘솔 미입력은 0으로 표시하지 않습니다.");help.className="os-muted";panel.appendChild(help);
+  const evidenceLink=make("a","선택 사항: 기존 콘솔 CSV 입력 영역 열기");evidenceLink.href="#igdc-organic-search-diagnostic";evidenceLink.style.cssText="display:block;margin:8px 0;color:#174872";panel.appendChild(evidenceLink);
+  const label=make("label"),confirm=make("input");confirm.type="checkbox";confirm.style.width="auto";label.appendChild(confirm);label.appendChild(doc.createTextNode(" Play CSV에 패키지 열이 없는 경우 MARU Media Player 자료임을 확인"));panel.appendChild(label);
+  const status=make("p","종합 점검 대기");status.className="os-muted";status.setAttribute("role","status");status.setAttribute("aria-live","polite");panel.appendChild(status);
+  const table=make("table");table.setAttribute("aria-label","검색 포털별 통합 상태");
+  const head=make("thead"),hr=make("tr");["검색 포털","연결·최근 접수","실제 실적 상태","노출 / 클릭"].forEach(t=>hr.appendChild(make("th",t)));head.appendChild(hr);table.appendChild(head);const body=make("tbody");table.appendChild(body);const scroll=make("div");scroll.className="os-scroll";scroll.appendChild(table);panel.appendChild(scroll);
+  host.appendChild(panel);
+  function show(report){
+   body.replaceChildren();for(const p of report.portals||[]){const tr=make("tr"),local=report.localEvidence?.find(x=>x.provider===({"Google":"google","Bing":"bing","Naver":"naver","Google Play":"google-play"}[p.name]));
+    const m=p.performance?.metrics,receipt=p.submission?.latestProviderStatus||p.submission?.latestAdapterStatus||"접수 미확인";
+    const fields=[p.name,(p.configurationState||"미확인")+" · "+receipt,stateLabel(p.performance?.state)+(local?.state==="imported"||local?.state==="partial-import"?" / 로컬 CSV 있음":""),m?.impressions!=null&&m?.clicks!=null?`${m.impressions.toLocaleString()} / ${m.clicks.toLocaleString()}`:local?.observedRowSums?.impressions!=null||local?.observedRowSums?.clicks!=null?`${local.observedRowSums.impressions??"—"} / ${local.observedRowSums.clicks??"—"} (CSV 행 합계)`:"— / —"];
+    fields.forEach(x=>tr.appendChild(make("td",x)));body.appendChild(tr);}
+  }
+  function save(report){const blob=new win.Blob([JSON.stringify(report,null,2)+"\n"],{type:"application/json;charset=utf-8"}),url=win.URL.createObjectURL(blob),a=make("a");a.href=url;a.download="IGDC_Search_Integrated_Audit_v4.4.0_"+new Date().toISOString().replace(/[:.]/g,"-")+".json";a.style.display="none";doc.body.appendChild(a);a.click();a.remove();win.setTimeout(()=>win.URL.revokeObjectURL(url),1000);}
+  async function imported(){
+   const source=doc.getElementById("igdc-os-extra-source")?.value;
+   const list=[["igdc-os-gsc-csv","google"],["igdc-os-play-csv","google-play"],["igdc-os-extra-csv",source]].filter(x=>["google","google-play","bing","naver"].includes(x[1]));
+   return Promise.all(list.map(async([id,provider])=>{const f=doc.getElementById(id)?.files?.[0];if(!f)return{provider,state:"not-provided",metrics:null};try{return localCsv(await readFile(f),provider,confirm.checked);}catch(e){return{provider,state:"invalid-or-unconfirmed",reason:safeError(e),metrics:null};}}));
+  }
+  let busy=false;
+  button.addEventListener("click",async()=>{
+   if(busy)return;busy=true;button.disabled=true;panel.open=true;status.textContent="공개 경로·전송 기록·공식 검색 실적을 읽기 전용으로 점검 중입니다.";
+   try{
+    const auth=tokens(win);
+    const [technical,windows,local]=await Promise.allSettled([authorized(win,"/.netlify/functions/admin-organic-search-diagnostic?action=integrated-search-audit",45000,auth),authorized(win,"/.netlify/functions/maru-windows-download-metrics",20000,auth),imported()]);
+    if(technical.status!=="fulfilled"||technical.value.report?.schema!=="igdc-integrated-search-audit-v4.4.0"){
+     const error=technical.status==="rejected"?safeError(technical.reason):"SERVER_VERSION_MISMATCH";save({schema:"igdc-integrated-search-audit-error-v4.4.0",generatedAt:new Date().toISOString(),readOnly:true,error,localEvidence:local.status==="fulfilled"?local.value:null,windowsDownloadRequests:windows.status==="fulfilled"?windowsSummary(windows.value):{state:"unavailable"},technicalReport:null});status.textContent="종합 점검 미완료 · "+error+" · 오류 JSON 저장 요청";return;
+    }
+    const report=technical.value.report;report.localEvidence=local.status==="fulfilled"?local.value:null;
+    for(const p of report.portals||[]){const provider=({"Google":"google","Bing":"bing","Naver":"naver","Google Play":"google-play"})[p.name];if(provider)p.localEvidence=report.localEvidence?.find(x=>x.provider===provider)||null;}
+    try{report.windowsDownloadRequests=windows.status==="fulfilled"?windowsSummary(windows.value):{state:"unavailable",reason:safeError(windows.reason)};}catch(e){report.windowsDownloadRequests={state:"unavailable",reason:safeError(e)};}
+    report.downloadedAt=new Date().toISOString();show(report);save(report);
+    status.textContent=(report.technicalState==="unavailable"?"기술 점검 일부 미완료 · ":"")+"종합 JSON 저장 요청 완료 · 포털 "+report.portalCount+"개 · 미확인 실적은 미확인으로 기록했습니다.";
+   }catch(e){status.textContent="종합 점검 오류 · "+safeError(e);try{save({schema:"igdc-integrated-search-audit-error-v4.4.0",readOnly:true,generatedAt:new Date().toISOString(),error:safeError(e)});}catch(_){}}
+   finally{busy=false;button.disabled=false;}
+  });
+  return true;
+ }
+ return{VERSION,csv,localCsv,windowsSummary,tokens,install,sourceKind,authorized};
+});

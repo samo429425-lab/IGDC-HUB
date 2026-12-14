@@ -17,7 +17,7 @@ const ProfitabilityGate = require("../commerce-profitability-gate.v1");
 const MarketSaleScope = require("../market-sale-scope.v1");
 
 const ORIGIN = "https://igdcglobal.com";
-const VERSION = "igdc-public-search-registry-v3.2.0-front-verified";
+const VERSION = "igdc-public-search-registry-v3.3.0-front-scopes";
 const MARKET_EVIDENCE_MAX_AGE_DAYS = Math.max(1, Math.min(90, Number(process.env.SEARCH_MARKET_EVIDENCE_MAX_AGE_DAYS || 30)));
 
 const MEDIA_SNAPSHOT = "netlify/functions/data/media.snapshot.json";
@@ -300,29 +300,51 @@ function commerceTargets(){
 // URL. Keep both for exact-ID lookup without altering public search ranking.
 // The current build's hash-verified IP projection is authoritative, including
 // an intentionally empty release. Missing/invalid evidence fails closed.
+function combinePublishedScopes(scopes){
+  const grouped=new Map();
+  for(const q of array(scopes)){
+    if(!q||!/^[A-Z]{2}$/.test(q.country)||!q.region||!Number.isFinite(Date.parse(q.verifiedAt))||!q.evidenceDigest)continue;
+    if(!grouped.has(q.country))grouped.set(q.country,new Map());
+    const regions=grouped.get(q.country),old=regions.get(q.region);
+    if(!old||Date.parse(q.verifiedAt)>Date.parse(old.verifiedAt))regions.set(q.region,q);
+  }
+  return [...grouped.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([cc,regions])=>{
+    const scopeEvidence=[...regions.values()].sort((a,b)=>a.region.localeCompare(b.region));
+    const oldest=scopeEvidence.reduce((a,b)=>Date.parse(a.verifiedAt)<=Date.parse(b.verifiedAt)?a:b);
+    return {country:cc,nameEn:marketName(cc,"en"),nameKo:marketName(cc,"ko"),regions:scopeEvidence.map(x=>x.region).filter(x=>x!=="NATIONWIDE"),
+      nationwide:regions.has("NATIONWIDE"),verifiedAt:oldest.verifiedAt,
+      evidenceDigest:scopeEvidence.length===1?scopeEvidence[0].evidenceDigest:crypto.createHash("sha256").update(JSON.stringify(scopeEvidence)).digest("hex"),
+      scopeEvidence};
+  });
+}
 function detailTargetsFromProjection(doc){
   if(!doc||doc.schema!=="igdc-search-exposure-public-v1"||doc.source!=="canonical-ip-slot-release"||!text(doc.canonicalReleaseId)||!Number.isSafeInteger(doc.verifiedSnapshotCount)||doc.verifiedSnapshotCount<1||!Array.isArray(doc.items)||doc.itemCount!==doc.items.length)return null;
   const seen=new Map(),conflicts=new Set();
   for(const row of doc.items){
     if(!row||text(plain(row.canonicalPublication).releaseId)!==text(doc.canonicalReleaseId))continue;
-    const routes=plain(row.searchMarkets),source=sourceUrlOf(row),markets=[];
-    for(const [cc,route] of Object.entries(routes)){
+    const hasScopes=Object.hasOwn(row,"searchMarketScopes"),routes=plain(hasScopes?row.searchMarketScopes:row.searchMarkets),source=sourceUrlOf(row),approved=[];
+    for(const [key,route] of Object.entries(routes)){
       const scope=plain(route&&route.marketScope),record=plain(scope.marketEvidence),placement=plain(route&&route.placement),slot=plain(route&&route.ipSlot);
-      if(!/^[A-Z]{2}$/.test(cc)||cc==="KP"||countryCatalog()[cc]?.enabled===false||
+      const [cc,scopeRegion,extra]=key.split("|");
+      if(extra!==undefined||(!hasScopes&&scopeRegion!==undefined)||!/^[A-Z]{2}$/.test(cc)||cc==="KP"||countryCatalog()[cc]?.enabled===false||
         MarketSaleScope.normalizeCountry(scope.marketCountry)!==cc||MarketSaleScope.normalizeCountry(record.country)!==cc||
         !source||sourceUrlOf(route)!==source)continue;
       const verdict=MarketSaleScope.validateMarketRecord(record,{maxVerificationAgeDays:MARKET_EVIDENCE_MAX_AGE_DAYS,requireFresh:true});
       if(!verdict.ok||!scope.marketEvidenceDigest||text(scope.marketEvidenceDigest)!==text(verdict.evidenceDigest))continue;
       const region=MarketSaleScope.normalizeRegion(placement.region,cc);
       if(!["home","distribution","network","tour"].includes(placement.page)||MarketSaleScope.normalizeCountry(placement.country)!==cc||!region||
-        slot.required!==true||MarketSaleScope.normalizeCountry(slot.marketCountry)!==cc||MarketSaleScope.normalizeRegion(slot.marketRegion,cc)!==region||slot.marketEvidenceDigest!==verdict.evidenceDigest||
+        (hasScopes&&scopeRegion!==region)||slot.required!==true||MarketSaleScope.normalizeCountry(slot.marketCountry)!==cc||MarketSaleScope.normalizeRegion(slot.marketRegion,cc)!==region||slot.marketEvidenceDigest!==verdict.evidenceDigest||
         !MarketSaleScope.validateMarketScope(scope,cc,region,{maxVerificationAgeDays:MARKET_EVIDENCE_MAX_AGE_DAYS,requireFresh:true}).ok)continue;
-      markets.push({country:cc,nameEn:marketName(cc,"en"),nameKo:marketName(cc,"ko"),regions:uniq(array(record.regions).map(v=>MarketSaleScope.normalizeRegion(v,cc)).filter(Boolean)),nationwide:record.nationwide===true,verifiedAt:text(record.verifiedAt),evidenceDigest:text(verdict.evidenceDigest)});
+      // Never infer a published subdivision merely from the broader seller evidence.
+      const evidenceRegions=uniq(array(record.regions).map(v=>MarketSaleScope.normalizeRegion(v,cc)).filter(Boolean));
+      if(region==="NATIONWIDE"?record.nationwide!==true:record.nationwide!==true&&!evidenceRegions.includes(region))continue;
+      approved.push({country:cc,region,verifiedAt:text(record.verifiedAt),evidenceDigest:text(verdict.evidenceDigest)});
     }
+    const markets=combinePublishedScopes(approved);
     const item=normalizeCommerceItem(row,markets.sort((a,b)=>a.country.localeCompare(b.country)));
     if(!item)continue;
     const prior=seen.get(item.id);
-    if(prior){if(prior.sourceUrl!==item.sourceUrl||prior.title!==item.title||(prior.candidateId&&item.candidateId&&prior.candidateId!==item.candidateId))conflicts.add(item.id);else{prior.candidateId=prior.candidateId||item.candidateId;prior.markets=mergeMarkets(prior.markets,item.markets);prior.eligibleMarkets=prior.markets.map(m=>m.country);}}
+    if(prior){if(prior.sourceUrl!==item.sourceUrl||prior.title!==item.title||(prior.candidateId&&item.candidateId&&prior.candidateId!==item.candidateId))conflicts.add(item.id);else{prior.candidateId=prior.candidateId||item.candidateId;prior.markets=combinePublishedScopes([...prior.markets,...item.markets].flatMap(m=>m.scopeEvidence||[]));prior.eligibleMarkets=prior.markets.map(m=>m.country);}}
     else seen.set(item.id,item);
   }
   return Array.from(seen.values()).filter(x=>!conflicts.has(x.id)).sort(compareTargets);
@@ -337,7 +359,7 @@ function commerceDetailRegistry(){
   const targets=projected===null?[]:projected;
   let until=now+30000;for(const item of targets)for(const market of item.markets){const stamp=Date.parse(market.verifiedAt);if(Number.isFinite(stamp))until=Math.min(until,stamp+MARKET_EVIDENCE_MAX_AGE_DAYS*86400000);}
   const hash=crypto.createHash("sha256").update(JSON.stringify(targets.map(x=>[x.id,x.sourceUrl,x.fingerprint,x.eligibleMarkets,x.markets.map(m=>m.evidenceDigest)]))).digest("hex");
-  const diagnostics={verifiedSnapshotCount:projected===null?null:doc.verifiedSnapshotCount,publishedCardCount:projected===null?null:Number.isSafeInteger(doc.publishedCardCount)?doc.publishedCardCount:null,conflictedProductCount:projected===null?null:Number.isSafeInteger(doc.conflictedProductCount)?doc.conflictedProductCount:null,projectedItemCount:projected===null?null:doc.itemCount,eligibleItemCount:targets.length,excludedAfterProjection:projected===null?null:doc.itemCount-targets.length};
+  const diagnostics={verifiedSnapshotCount:projected===null?null:doc.verifiedSnapshotCount,publishedCardCount:projected===null?null:Number.isSafeInteger(doc.publishedCardCount)?doc.publishedCardCount:null,conflictedProductCount:projected===null?null:Number.isSafeInteger(doc.conflictedProductCount)?doc.conflictedProductCount:null,projectedItemCount:projected===null?null:doc.itemCount,verifiedProductScopeCount:projected===null?null:(Number.isSafeInteger(doc.verifiedProductScopeCount)?doc.verifiedProductScopeCount:null),multiRegionProductCountryPairs:projected===null?null:(Number.isSafeInteger(doc.multiRegionProductCountryPairs)?doc.multiRegionProductCountryPairs:null),verifiedProductScopesByCountry:projected===null?null:(doc.verifiedProductScopesByCountry||null),eligibleItemCount:targets.length,excludedAfterProjection:projected===null?null:doc.itemCount-targets.length};
   const value={targets,hash,diagnostics,source:projected===null?"no_verified_public_front_release":"canonical_ip_detail_projection"};productDetailCache={value,until};return value;
 }
 function mediaTargets(){
@@ -428,4 +450,4 @@ function selectChangedUrls(registry, options={}){
   return uniq(urls);
 }
 
-module.exports={VERSION,ORIGIN,MARKET_EVIDENCE_MAX_AGE_DAYS,buildRegistry,commerceRouteTargets:commerceTargets,commerceDetailRegistry,detailTargetsFromProjection,commercePublished,mediaPublished,normalizeCommerceItem,normalizeMediaItem,compareTargets,compareForCountry,commerceForCountry,hasMarket,marketUrl,marketName,selectChangedUrls};
+module.exports={VERSION,ORIGIN,MARKET_EVIDENCE_MAX_AGE_DAYS,buildRegistry,commerceRouteTargets:commerceTargets,commerceDetailRegistry,detailTargetsFromProjection,combinePublishedScopes,commercePublished,mediaPublished,normalizeCommerceItem,normalizeMediaItem,compareTargets,compareForCountry,commerceForCountry,hasMarket,marketUrl,marketName,selectChangedUrls};

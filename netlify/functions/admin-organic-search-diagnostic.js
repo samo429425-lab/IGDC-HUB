@@ -5,13 +5,14 @@ const AdminSession=require("./lib/global-slot-console-auth");
 const {buildRegistry}=require("./lib/search-exposure/registry");
 const ENGINE=require("./global-search-exposure-engine");
 const PLAY_ASO=require("./lib/igdc-play-aso.v1");
+const INTEGRATED=require("./lib/igdc-search-integrated-audit.v1");
 const PLAY_ASO_CONFIG=require("./data/igdc-maru-organic-search.config.json");
 let RUN_LEDGER;
 try{RUN_LEDGER=require("./lib/igdc-search-exposure-run-ledger");}
 catch(e){if(e&&e.code!=="MODULE_NOT_FOUND")throw e;RUN_LEDGER={readLatest:async()=>({state:"not-installed",record:null})};}
 const ORIGIN="https://igdcglobal.com";
 const PLAY="https://play.google.com/store/apps/details?id=com.maru.mediaplayer";
-const VERSION="igdc-maru-organic-search-admin-diagnostic-v1.10.0-play-aso";
+const VERSION="igdc-maru-organic-search-admin-diagnostic-v1.11.0-integrated-audit";
 const CHECKS=[
  ["platform-home","IGDC Global Platform","/home.html","platform"],
  ["platform-en","IGDC Global Platform (English)","/igdc-amplify-platform-en.html","platform"],
@@ -359,10 +360,12 @@ function indexnowSafe(key){return{configured:key.configured,verification:key.ver
 exports.handler=async(event)=>{
  const method=String(event&&event.httpMethod||"GET").toUpperCase();
  const aso=event?.queryStringParameters?.action==="play-aso";
+ const integrated=event?.queryStringParameters?.action==="integrated-search-audit";
  if(method!=="GET"&&!(aso&&method==="POST"))return json(405,{ok:false,error:"GET or authorized ASO analysis POST only"});
  try{
   const actor=await AdminSession.resolveUser(event),cap=AdminSession.capability(actor);
   if(!(cap&& (cap.read||cap.mediaRead||cap.owner)))return json(403,{ok:false,error:"Administrator read capability required"});
+  if(integrated)return json(200,{ok:true,report:await INTEGRATED.integrated(event,diagnostic)});
   if(aso){
    if(method==="GET")return json(200,{ok:true,report:PLAY_ASO.overview(PLAY_ASO_CONFIG)});
    // A POST only analyzes provided exports in memory; no external writes, logging or persistence.
