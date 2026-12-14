@@ -37,7 +37,8 @@ function summary(report){
      state:String(report&&report.deduplication&&report.deduplication.checkpointState||"unknown").slice(0,36),
      write:String(report&&report.deduplication&&report.deduplication.checkpointWrite||"unknown").slice(0,36),
      acknowledged_revisions:safeNum(report&&report.deduplication&&report.deduplication.acknowledgedRevisions),
-     duplicates_skipped:safeNum(report&&report.deduplication&&report.deduplication.duplicatesSkipped)
+     duplicates_skipped:safeNum(report&&report.deduplication&&report.deduplication.duplicatesSkipped),
+     pending_revisions:safeNum(report?.deduplication?.pendingRevisions),retry_deferred:safeNum(report?.deduplication?.retryDeferred)
     },
     details:(report&&report.results||[]).filter(x=>x&&x.adapter).slice(0,16).map(x=>({
       engine:String(x.adapter).slice(0,40),
@@ -162,38 +163,65 @@ async function readLatest(event){
 
 const CHECKPOINT_KEY="submitted-checkpoints-v1";
 const ADAPTERS=["indexnow","china-search","regional-search","baidu"];
+const SHARDS=8,MAX_SHARD_BYTES=4*1024*1024;
+function shardOf(key){return parseInt(key[0],16)%SHARDS;}
+function shardKey(name,n){return "submitted-checkpoints-v2-"+name+"-"+n;}
+function cleanCheckpoint(rows){
+ const out={};
+ for(const [key,v] of Object.entries(rows||{})){
+  if(!/^[a-f0-9]{64}$/.test(key)||!v||!/^[a-f0-9]{64}$/.test(String(v.revision||""))||!Number.isFinite(Number(v.at)))continue;
+  out[key]={revision:String(v.revision),at:Number(v.at),...(["pending","retry","accepted"].includes(v.state)?{state:v.state}:{})};
+ }
+ return out;
+}
 async function readCheckpoints(event){
  try{
-  const doc=await bounded(()=>openStore(event).get(CHECKPOINT_KEY,{type:"json"}));
-  if(!doc)return{state:"empty",entries:{}};
-  if(doc.version!==1||!doc.entries||typeof doc.entries!=="object"||Array.isArray(doc.entries))return{state:"invalid",entries:{}};
-  const entries={};
-  for(const name of ADAPTERS){const obj=doc.entries[name];entries[name]=obj&&typeof obj==="object"&&!Array.isArray(obj)?obj:{};}
-  return{state:"available",entries};
+  const store=openStore(event);
+  const reads=await bounded(()=>Promise.all([
+   store.get(CHECKPOINT_KEY,{type:"json"}),
+   ...ADAPTERS.flatMap(name=>Array.from({length:SHARDS},(_,n)=>store.get(shardKey(name,n),{type:"json"})))
+  ]));
+  const legacy=reads[0];
+  if(legacy&&(legacy.version!==1||!legacy.entries||typeof legacy.entries!=="object"||Array.isArray(legacy.entries)))return{state:"invalid",entries:{}};
+  const entries={},shards={};let any=!!legacy;
+  ADAPTERS.forEach((name,i)=>{
+   entries[name]=cleanCheckpoint(legacy&&legacy.entries[name]);shards[name]=[];
+   for(let n=0;n<SHARDS;n++){
+    const doc=reads[1+i*SHARDS+n];
+    if(!doc)continue;
+    if(doc.version!==2||doc.shard!==n||!doc.entries||typeof doc.entries!=="object"||Array.isArray(doc.entries))throw new Error("invalid-checkpoint-shard");
+    any=true;shards[name].push(n);
+    // A migrated shard supersedes the legacy records in that partition.
+    for(const k of Object.keys(entries[name]))if(shardOf(k)===n)delete entries[name][k];
+    for(const [k,v] of Object.entries(cleanCheckpoint(doc.entries)))if(shardOf(k)===n)entries[name][k]=v;
+   }
+  });
+  return{state:any?"available":"empty",entries,shards};
  }catch(err){const reason=reasonOf(err);console.warn("[IGDC_SEARCH_CHECKPOINT_READ]",reason);return{state:"storage-unavailable",reason,entries:{}};}
 }
-// Read-only aggregate health for administrator diagnostic JSON. Never expose URL hashes or revisions.
 async function checkpointHealth(event){
- const doc=await readCheckpoints(event);
- const adapters={};
+ const doc=await readCheckpoints(event),adapters={};
  for(const name of ADAPTERS){
   const records=Object.values(doc.entries&&doc.entries[name]||{});
-  const timestamps=records.map(r=>Number(r&&r.at)).filter(Number.isFinite);
-  const max=timestamps.length?Math.max(...timestamps):0;
-  adapters[name]={acknowledgedUrlCount:records.length,lastAcknowledgementAt:max?new Date(max).toISOString():null};
+  let max=0,pending=0,retry=0;for(const r of records){if(r.state==="pending")pending++;else if(r.state==="retry")retry++;else max=Math.max(max,Number(r.at)||0);}
+  adapters[name]={acknowledgedUrlCount:records.length-pending-retry,pendingUrlCount:pending,retryDeferredUrlCount:retry,lastAcknowledgementAt:max?new Date(max).toISOString():null};
  }
- return {state:doc.state,reason:doc.reason||null,adapters,containsNoUrls:true};
+ return{state:doc.state,reason:doc.reason||null,adapters,containsNoUrls:true,storageVersion:2,shardsPerAdapter:SHARDS};
 }
-async function storeCheckpoints(entries,event){
+async function storeCheckpoints(entries,event,delta){
  try{
-  const sanitized={};
+  const store=openStore(event),writes=[];
   for(const name of ADAPTERS){
-   const rows=Object.entries(entries&&entries[name]||{}).filter(([key,v])=>/^[a-f0-9]{64}$/.test(key)&&v&&/^[a-f0-9]{64}$/.test(String(v.revision||""))&&Number.isFinite(Number(v.at)));
-   rows.sort((a,b)=>Number(b[1].at)-Number(a[1].at));
-   sanitized[name]=Object.fromEntries(rows.slice(0,2500));
+   const records=cleanCheckpoint(entries&&entries[name]),touched=delta&&delta[name]?new Set(delta[name].map(shardOf)):delta?new Set():new Set(Array.from({length:SHARDS},(_,i)=>i));
+   for(const n of touched){
+    const part=Object.fromEntries(Object.entries(records).filter(([k])=>shardOf(k)===n));
+    const doc={version:2,shard:n,entries:part};
+    if(Buffer.byteLength(JSON.stringify(doc),"utf8")>MAX_SHARD_BYTES)return{state:"capacity-exceeded",reason:"checkpoint-shard-capacity"};
+    writes.push([shardKey(name,n),doc]);
+   }
   }
-  await bounded(()=>openStore(event).setJSON(CHECKPOINT_KEY,{version:1,entries:sanitized}));
-  return{state:"stored"};
+  await bounded(()=>Promise.all(writes.map(([key,doc])=>store.setJSON(key,doc))));
+  return{state:"stored",shardsWritten:writes.length};
  }catch(err){const reason=reasonOf(err);console.warn("[IGDC_SEARCH_CHECKPOINT_WRITE]",reason);return{state:"storage-unavailable",reason};}
 }
 module.exports={store,readLatest,readCheckpoints,checkpointHealth,storeCheckpoints,_test:{location,summary,safeNum,reasonOf,errorDetails,runtimeFlags,messagePattern}};

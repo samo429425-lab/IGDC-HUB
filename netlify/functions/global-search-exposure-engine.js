@@ -1,5 +1,5 @@
 "use strict";
-// IGDC / MARU organic discovery v4. No click, rank, traffic or index claims.
+// IGDC / MARU organic discovery v4.1. No click, rank, traffic or index claims.
 const crypto=require("crypto");
 const {buildRegistry,selectChangedUrls}=require("./lib/search-exposure/registry");
 const indexnow=require("./search-adapters/indexnow");
@@ -20,7 +20,7 @@ function admin(event){
  const lhs=Buffer.from(raw.slice(7)),rhs=Buffer.from(secret);
  return lhs.length===rhs.length&&crypto.timingSafeEqual(lhs,rhs);
 }
-function safeError(e){return String(e&&e.message||e||"Adapter error").slice(0,160);}
+function safeError(e){const code=String(e?.code||"");return /^[A-Z][A-Z0-9_]{1,60}$/.test(code)?code:"Search execution error";}
 async function guard(name,fn){
  try{
   const value=await fn();
@@ -44,74 +44,79 @@ function revision(url,item,isDeleted){
  return sha(JSON.stringify(isDeleted?[url,"deleted"]:[
  url,item&&item.updatedAt||"",item&&item.marketVerifiedAt||"",
  item&&item.fingerprint||"",item&&item.marketEvidenceDigest||"",
- item&&item.title||"",item&&item.keywords||[]]));
+ item&&item.title||"",item&&item.description||"",item&&item.image||"",(item&&item.price)??null,item&&item.currency||"",item&&item.keywords||[],item&&item.sourceUrl||"",item&&item.eligibleMarkets||[],item&&item.markets?.map(m=>[m.country,m.evidenceDigest,m.regions,m.nationwide])||[]]));
 }
-function makePlan(reg,urls,deleted,checkpoint,force){
- const targets=new Map((reg.targets||[]).map(item=>[ownedUrl(item.url),item]));
- const deletedSet=new Set(deleted);
- const revisions=new Map(urls.map(url=>[url,revision(url,targets.get(url),deletedSet.has(url))]));
+const RETRY_PENDING_MS=24*3600*1000, RETRY_FAILURE_MS=24*3600*1000;
+function configured(){
+ return [Boolean(String(process.env.INDEXNOW_KEY||"").trim()),Boolean(String(process.env.CHINA_SEARCH_SUBMIT_ENDPOINT||"").trim()),Boolean(String(process.env.REGIONAL_SEARCH_SUBMIT_ENDPOINT||"").trim()),Boolean(String(process.env.BAIDU_SITE_TOKEN||"").trim())];
+}
+function rankOf(item){return item.kind==="software"?0:item.kind==="hub"?1:item.kind==="commerce"?2:item.kind==="commerce-market"?3:4;}
+function receiptMatches(record,revisionValue,now){
+ if(!record||record.revision!==revisionValue||!Number.isFinite(Number(record.at)))return false;
+ return record.state==="pending"?now-Number(record.at)<RETRY_PENDING_MS:record.state==="retry"?now-Number(record.at)<RETRY_FAILURE_MS:true;
+}
+function makePlan(reg,deleted,checkpoint,force,enabled,batchLimit,now){
+ const targets=new Map();
+ for(const item of reg.targets||[]){const u=ownedUrl(item.url);if(u)targets.set(u,item);}
+ const deletedSet=new Set(deleted.filter(url=>!targets.has(url)&&/^https:\/\/igdcglobal\.com\/(?:product\/|media-content\/|igdc-amplify-)/.test(url)));
+ const urls=[...targets.keys()].sort((a,b)=>rankOf(targets.get(a))-rankOf(targets.get(b))||a.localeCompare(b));
+ const candidates=[...deletedSet,...urls];
+ const revisions=new Map(candidates.map(url=>[url,revision(url,targets.get(url),deletedSet.has(url))]));
  const reliable=checkpoint.state==="empty"||checkpoint.state==="available";
- const entries=checkpoint.entries||{};
- const selected=SUBMISSION_ADAPTERS.map(name=>urls.filter(url=>
-  force||!reliable||deletedSet.has(url)||!(entries[name]&&entries[name][sha(url)]&&entries[name][sha(url)].revision===revisions.get(url))));
- return{reliable,selected,revisions};
-}
-function acknowledged(checkpoint,plan,jobs){
- if(!plan.reliable)return null;
- const entries=checkpoint.entries||{};
- let updated=false,count=0;
- SUBMISSION_ADAPTERS.forEach((name,i)=>{
-  // HTTP 202 means a search engine accepted a key-verification request;
-  // it is a receipt, NOT evidence of actual indexing or rank.
-  if(!jobs[i]||!["submitted","pending-verification"].includes(jobs[i].status)||!plan.selected[i].length)return;
-  const previous=entries[name]||{},block={...previous};
-  for(const url of plan.selected[i]){block[sha(url)]={revision:plan.revisions.get(url),at:Date.now()};count++;}
-  entries[name]=block;updated=true;
+ const entries=checkpoint.entries||{},pendingCounts=[];
+ const selected=SUBMISSION_ADAPTERS.map((name,i)=>{
+  if(!enabled[i]||(!reliable&&!force)){pendingCounts.push(null);return [];}
+  const todo=candidates.filter(url=>force||!receiptMatches(entries[name]&&entries[name][sha(url)],revisions.get(url),now));
+  pendingCounts.push(todo.length);return todo.slice(0,batchLimit);
  });
- return updated?{entries,count}:null;
+ return{reliable,selected,revisions,pendingCounts,deletedSet};
+}
+function acknowledged(checkpoint,plan,jobs,now){
+ if(!plan.reliable)return null;
+ const entries=checkpoint.entries||{},delta={};let count=0,pending=0,retry=0;
+ SUBMISSION_ADAPTERS.forEach((name,i)=>{
+  if(!jobs[i]||!["submitted","pending-verification","partial-failure","failed"].includes(jobs[i].status)||!plan.selected[i].length)return;
+  const state=jobs[i].status==="submitted"?"accepted":jobs[i].status==="pending-verification"?"pending":"retry";
+  const block={...entries[name]},keys=[];
+  for(const url of plan.selected[i]){
+   const key=sha(url);
+   block[key]={revision:plan.revisions.get(url),at:now,state};
+   keys.push(key);if(state==="accepted")count++;else if(state==="pending")pending++;else retry++;
+  }
+  entries[name]=block;delta[name]=keys;
+ });
+ return count+pending+retry?{entries,delta,count,pending,retry}:null;
 }
 async function run(options={}){
- const reg=buildRegistry();
- const force=options.force===true;
- const n=Number(options.hours);
- const hours=Number.isFinite(n)?Math.max(1,Math.min(720,n)):96;
- const checkpoint=force?{state:"force",entries:{}}:await ledger.readCheckpoints(options.event);
- const changed=force?reg.targets.map(x=>ownedUrl(x.url)).filter(Boolean):selectChangedUrls(reg,{hours}).map(ownedUrl).filter(Boolean);
+ const reg=buildRegistry(),force=options.force===true;
+ const n=Number(options.hours),hours=Number.isFinite(n)?Math.max(1,Math.min(720,n)):96;
+ const checkpoint=await ledger.readCheckpoints(options.event),now=Date.now();
  const deleted=(Array.isArray(options.deletedUrls)?options.deletedUrls:[]).map(ownedUrl).filter(Boolean).slice(0,200);
- // New or altered approved public URLs must not be lost when their published/updated
- // timestamp was not refreshed. Use durable per-URL revision receipts, never crawl private candidates.
- // This is deliberately a bounded scheduled backlog, not synthetic search traffic.
- const canCheck=checkpoint.state==="available"||checkpoint.state==="empty";
- const hasIndexNow=Boolean(String(process.env.INDEXNOW_KEY||"").trim());
- const ack=checkpoint.entries&&checkpoint.entries.indexnow||{};
- const freshCandidates=(!force&&canCheck&&hasIndexNow)?(reg.targets||[])
-  .map(t=>({t,url:ownedUrl(t.url)})).filter(x=>x.url)
-  .filter(x=>!(ack[sha(x.url)]&&ack[sha(x.url)].revision===revision(x.url,x.t,false)))
-  .sort((a,b)=>{
-   const pa=a.t.kind==="software"?0:a.t.kind==="hub"?1:a.t.kind==="commerce"?2:a.t.kind==="commerce-market"?3:4;
-   const pb=b.t.kind==="software"?0:b.t.kind==="hub"?1:b.t.kind==="commerce"?2:b.t.kind==="commerce-market"?3:4;
-   return pa-pb||a.url.localeCompare(b.url);
-  }).map(x=>x.url):[];
- const batchLimit=force?10000:300;
- // Prioritize not-yet-acknowledged URLs so large backlogs progress across daily runs.
- const urls=[...new Set([...deleted,...freshCandidates,...changed])].slice(0,batchLimit);
- const plan=makePlan(reg,urls,deleted,checkpoint,force);
+ const context=String(process.env.CONTEXT||"").toLowerCase();
+ const allowedEnvironment=!context||context==="production";
+ const enabled=configured().map(x=>x&&allowedEnvironment);
+ const batchLimit=force?1000:300,plan=makePlan(reg,deleted,checkpoint,force,enabled,batchLimit,now);
+ const urls=[...new Set(plan.selected.flat())];
+ const send=(i,fn)=>!allowedEnvironment?Promise.resolve({adapter:SUBMISSION_ADAPTERS[i],status:"disabled",reason:"non-production-deploy"}):
+  !enabled[i]?Promise.resolve({adapter:SUBMISSION_ADAPTERS[i],status:"disabled",reason:"not-configured"}):
+  !plan.reliable&&!force?Promise.resolve({adapter:SUBMISSION_ADAPTERS[i],status:"failed",reason:"durable-checkpoint-unavailable"}):
+  guard(SUBMISSION_ADAPTERS[i],fn);
  const jobs=await Promise.all([
-  guard("indexnow",()=>indexnow.submit(plan.selected[0])),
-  guard("china-search",()=>configurable.submit("china-search","CHINA_SEARCH",plan.selected[1])),
-  guard("regional-search",()=>configurable.submit("regional-search","REGIONAL_SEARCH",plan.selected[2])),
-  guard("baidu",()=>baidu.submit(plan.selected[3]))
+  send(0,()=>indexnow.submit(plan.selected[0])),
+  send(1,()=>configurable.submit("china-search","CHINA_SEARCH",plan.selected[1])),
+  send(2,()=>configurable.submit("regional-search","REGIONAL_SEARCH",plan.selected[2])),
+  send(3,()=>baidu.submit(plan.selected[3]))
  ]);
- const accepted=acknowledged(checkpoint,plan,jobs);
- const checkpointSaved=accepted?await ledger.storeCheckpoints(accepted.entries,options.event):null;
- const duplicatesSkipped=plan.selected.reduce((total,v)=>total+urls.length-v.length,0);
- const audit=summary(jobs);
- const acknowledgedIndexNow=accepted&&checkpointSaved&&checkpointSaved.state==="stored"&&["submitted","pending-verification"].includes(jobs[0].status);
- const acknowledgedFresh=acknowledgedIndexNow?freshCandidates.filter(url=>plan.selected[0].includes(url)).length:0;
- const remainingAfterCheckpoint=acknowledgedIndexNow?Math.max(0,freshCandidates.length-acknowledgedFresh):null;
- const errors=audit.failed+audit.partial;
+ const accepted=acknowledged(checkpoint,plan,jobs,now);
+ const checkpointSaved=accepted?await ledger.storeCheckpoints(accepted.entries,options.event,accepted.delta):null;
+ const duplicatesSkipped=plan.reliable?plan.selected.reduce((total,v,i)=>total+(enabled[i]?Math.max(0,reg.targets.length-(plan.pendingCounts[i]||0)):0),0):0;
+ const audit=summary(jobs),stored=checkpointSaved&&checkpointSaved.state==="stored";
+ const freshCandidates=plan.pendingCounts.reduce((sum,v)=>sum+(v||0),0);
+ const usedUnacknowledged=plan.selected.reduce((sum,v)=>sum+v.length,0);
+ const remainingAfterCheckpoint=plan.reliable?Math.max(0,freshCandidates-(stored?accepted.count:0)):null;
+ const errors=audit.failed+audit.partial+(checkpointSaved&&!stored?1:0);
  const status=errors?(audit.submitted||audit.partial?"partial-failure":"submission-failed"):
-             audit.submitted?"submitted":audit.pending?"pending-verification":urls.length?"sitemap-only":"no-changes";
+              audit.submitted?"submitted":audit.pending?"pending-verification":urls.length?"sitemap-only":"no-changes";
  const results=[
   jobs[0],
   {adapter:"google",status:"sitemap-managed",sitemap:SITEMAP,note:"Crawl discovery only; Google generic Indexing API is not used"},
@@ -119,18 +124,20 @@ async function run(options={}){
   {adapter:"daum",status:"sitemap-managed",sitemap:SITEMAP,note:"Daum Search Registration is an external owner action, not a generic submission API"},
   {adapter:"yahoo",status:"crawl-managed",sitemap:SITEMAP,note:"Yahoo search commonly uses Bing discovery, not an independent push API"},
   jobs[1],jobs[2],jobs[3],
+  {adapter:"google-play",status:"store-console-managed",note:"Store search discovery is measured in Play Console; website URL submissions cannot change store ranking"},
   {adapter:"bilibili",status:"not-a-web-search-engine",note:"Bilibili platform discovery requires an authorized content presence; no automated uploads or ranking simulation"}
  ];
- return{ok:errors===0,status,version:"igdc-global-search-exposure-v4.0.0-marusearch",
+ return{ok:errors===0,status,version:"igdc-global-search-exposure-v4.2.0-front-verified",
   generatedAt:new Date().toISOString(),
-  registry:{version:reg.version,hash:reg.hash,counts:reg.counts,total:reg.targets.length,commerce:reg.commerceCount,countryMarketPages:reg.marketCommerceCount,media:reg.mediaCount,countries:Object.keys(reg.countryCounts||{}).length,countryCounts:reg.countryCounts},
+  registry:{version:reg.version,hash:reg.hash,counts:reg.counts,total:reg.targets.length,commerce:reg.commerceCount,countryMarketPages:reg.marketCommerceCount,media:reg.mediaCount,countries:Object.keys(reg.countryCounts||{}).length,countryCounts:reg.countryCounts,publicProjectionState:reg.publicProjectionState},
   changeWindowHours:force?null:hours,changedUrls:urls.length,submissionSummary:audit,
-  discovery:{unacknowledgedCandidates:freshCandidates.length,batchLimit,
-   usedUnacknowledged:freshCandidates.filter(u=>urls.includes(u)).length,
-   remainingAfterBatch:Math.max(0,freshCandidates.filter(u=>!urls.includes(u)).length),remainingAfterCheckpoint,
+  discovery:{unacknowledgedCandidates:freshCandidates,batchLimit,
+   usedUnacknowledged,
+   remainingAfterBatch:Math.max(0,freshCandidates-usedUnacknowledged),remainingAfterCheckpoint,
+   byAdapter:SUBMISSION_ADAPTERS.map((adapter,i)=>({adapter,configured:enabled[i],pending:plan.pendingCounts[i],selected:plan.selected[i].length})),
    note:"This is a real changed-URL notification queue. It does not conduct user searches or determine ranking."},
   deduplication:{checkpointState:checkpoint.state,duplicatesSkipped,acknowledgedRevisions:accepted?accepted.count:0,
-    checkpointWrite:checkpointSaved?checkpointSaved.state:"no-write",storesUrls:false},
+    checkpointWrite:checkpointSaved?checkpointSaved.state:"no-write",pendingRevisions:accepted?accepted.pending:0,retryDeferred:accepted?accepted.retry:0,storesUrls:false},
   sitemap:SITEMAP,results};
 }
 exports.handler=async event=>{
@@ -157,3 +164,4 @@ exports.handler=async event=>{
  }catch(e){return{statusCode:500,headers,body:JSON.stringify({ok:false,error:safeError(e)})};}
 };
 exports.run=run;
+exports._test={makePlan,receiptMatches,acknowledged,revision,ownedUrl};

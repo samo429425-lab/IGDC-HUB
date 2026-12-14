@@ -1,7 +1,7 @@
 "use strict";
 
 /*
-IGDC / MARU Organic Search Amplifier v1.1.0
+IGDC / MARU Organic Search Amplifier v1.2.0
 ------------------------------------------------------------
 Purpose
 - Independent peripheral engine. DOES NOT modify Sanmaru core.
@@ -24,7 +24,7 @@ const fs = require("fs");
 const path = require("path");
 
 const ENGINE = "IGDC_MARU_ORGANIC_SEARCH_AMPLIFIER";
-const VERSION = "1.1.0";
+const VERSION = "1.3.0";
 const MAX_Q = 180;
 const MAX_RESULTS = 24;
 
@@ -37,14 +37,14 @@ function sanitizeQuery(q){
   return s(q).normalize("NFKC").replace(/[<>;$`]/g," ").replace(/process\.env/gi," ").replace(/\s+/g," ").trim().slice(0,MAX_Q);
 }
 function tokenize(v){
-  return low(v).normalize("NFKC").replace(/[^\p{L}\p{N}\s_-]/gu," ").replace(/[_-]+/g," ").split(/\s+/).filter(Boolean);
+  return low(v).normalize("NFKC").replace(/[^\p{L}\p{M}\p{N}\s_-]/gu," ").replace(/[_-]+/g," ").split(/\s+/).filter(Boolean);
 }
 function json(statusCode, body){
   return {
     statusCode,
     headers:{
       "content-type":"application/json; charset=utf-8",
-      "cache-control":"public, max-age=300, s-maxage=900",
+      "cache-control":"no-store",
       "access-control-allow-origin":"*",
       "access-control-allow-methods":"GET,OPTIONS",
       "x-robots-tag":"noindex, nofollow"
@@ -81,7 +81,9 @@ function localeSpec(lang){
   if(lang==="ko-kr") lang="ko";
   if(lang==="en-us"||lang==="en-gb") lang="en";
   if(lang==="zh-cn") lang="zh";
-  if(lang==="zh-tw"||lang==="zh-hk") lang="zht";
+  if(lang==="zh-tw"||lang==="zh-hk"||lang==="zh-hant") lang="zht";
+  if(lang==="zh-hans") lang="zh";
+  if(lang==="fil"||lang==="fil-ph") lang="tl";
   lang=lang.split("-")[0] || "ko";
   return {key:CFG.locales[lang]?lang:"ko", spec:CFG.locales[lang]||CFG.locales.ko};
 }
@@ -99,44 +101,92 @@ function allOwnedTargets(lang){
     out.push({id:key,name:r.title,url:routeUrl(key,lang),description:r.description,keywords:r.keywords||[],type:"igdc-route"});
   }
   for(const b of (CFG.brands||[])){
-    out.push({id:b.id,name:b.name,url:CFG.baseUrl+b.path,description:b.name+" official IGDC / MARU destination",keywords:[...(b.keywords||[]),...(b.aliases||[])],type:"brand",vertical:b.vertical});
+    out.push({id:b.id,name:b.name,url:CFG.baseUrl+b.path,description:b.name+" official IGDC / MARU destination",keywords:[...(b.keywords||[]),...(b.aliases||[])],type:"brand",vertical:b.vertical,
+      ...(b.id==="maru-media-player-android"?{installUrl:"https://play.google.com/store/apps/details?id=com.maru.mediaplayer",platform:"android"}:b.id==="maru-media-player"?{downloadUrl:CFG.baseUrl+b.path,platform:"windows"}:{})});
   }
   return out;
 }
+// External channels are separate from owned URL registration and sitemap submission.
+function externalChannels(lang){
+  if(localeSpec(lang).key!=="ko") return [];
+  return (CFG.externalChannels||[]).filter(x=>x&&x.id==="smartlivingcafe"&&x.url==="https://blog.naver.com/smartlivingcafe"&&x.language==="ko");
+}
+function externalDiscovery(q,lang){
+  const query=low(q).normalize("NFKC");
+  if(!query) return [];
+  return externalChannels(lang).map(x=>{
+    const matched=(x.keywords||[]).filter(k=>query.includes(low(k))|| (query.length>=3&&low(k).includes(query)));
+    return {...x,matchedKeywords:matched};
+  }).filter(x=>x.matchedKeywords.length>0);
+}
+function normalized(v){
+  return low(v).normalize("NFKC").replace(/[\u200c\u200d]/g," ").replace(/[^\p{L}\p{M}\p{N}]+/gu," ").trim();
+}
+function compact(v){return normalized(v).replace(/\s+/g,"");}
+function matchesPhrase(q,term){
+  const n=normalized(term),c=compact(term),qn=normalized(q),qc=compact(q);
+  if(!n||c.length<3)return false;
+  return (" "+qn+" ").includes(" "+n+" ") || (c.length>=4 && qc.includes(c));
+}
+function playerIntent(q,lang){
+  const terms=Object.values(CFG.playerTerms||{}).flat();
+  return terms.some(t=>matchesPhrase(q,t))||
+    /(?:media|video|audio|music|subtitle|mp4|mkv)\s*player|마루\s*미디어|마루\s*플레이어|maru\s*(?:media|video|audio|player)|播放器|プレーヤー/i.test(q);
+}
 function scoreTarget(q,target,lang){
-  const query=low(q);
-  const qt=tokenize(q);
-  const hay=[target.name,target.description,...(target.keywords||[])].join(" ").toLowerCase();
+  const query=normalized(q),qt=tokenize(q);
+  const hay=normalized([target.name,target.description,...(target.keywords||[])].join(" "));
   const ht=new Set(tokenize(hay));
   let score=0;
   if(query && hay.includes(query)) score+=12;
   for(const t of qt){
     if(ht.has(t)) score+=3;
-    else if(hay.includes(t)) score+=1;
+    else if(t.length>=3&&hay.includes(t)) score+=1;
   }
-  // Localized terminology is destination-specific: never boost every target for the same locale term.
-  const local=((CFG.localizedTerms||{})[localeSpec(lang).key]||[]);
-  const isPlayer=target.id==="maru-media-player";
-  const isPlatform=target.id==="igdc-global-hub" || target.id==="maru-platform" || target.id==="home";
-  for(const term of local){
-    const normalized=low(term);
-    if(!normalized || !(isPlayer || isPlatform)) continue;
-    // First two seeds are player terms; later explicit player aliases also belong to the player.
-    const index=local.indexOf(term);
-    const playerTerm=index<3 || /플레이어|media player|video player|audio player/i.test(normalized);
-    if((isPlayer && !playerTerm) || (isPlatform && playerTerm)) continue;
-    if(query===normalized) score+=4;
-    else if(query.includes(normalized) && normalized.length>=3) score+=2;
+  const android=target.id==="maru-media-player-android",windows=target.id==="maru-media-player";
+  const platform=target.id==="igdc-global-hub"||target.id==="maru-platform"||target.id==="home";
+  const winIntent=/(?:windows|win\s*10|win\s*11|윈도우|desktop|pc용|パソコン|电脑版|電腦版)/i.test(q);
+  const androidIntent=/(?:android|안드로이드|安卓|アンドロイド|андроид|أندرويد|اندروید|mobile|모바일)/i.test(q);
+  if((android||windows)&&playerIntent(q,lang)){
+    score+=android?35:30;
+    if(windows&&winIntent)score+=100;
+    if(android&&androidIntent)score+=100;
+    if(android&&!winIntent)score+=15;
   }
-  if(target.id==="maru-media-player" && /media|video|audio|player|플레이어|미디어|영상|동영상|오디오|음악|播放器|播放|プレーヤー|オーディオ|lecteur|reproductor|spieler|плеер|плеер|صوت/i.test(q)) score+=8;
-  // Additive Android-first discovery: keep the original Windows brand, terms, score and URL unchanged.
-  if(target.id==="maru-media-player-android" && /media|video|audio|player|플레이어|미디어|영상|동영상|오디오|음악|播放器|播放|プレーヤー|オーディオ|lecteur|reproductor|spieler|плеер|صوت/i.test(q)) score+=17;
-  if(target.id==="maru-media-player" && /(windows|win10|win11|윈도우|desktop|pc player|pc용)/i.test(q)) score+=22;
-  if(target.id==="distributionhub" && /distribution|distrib|유통|배급|流通|分销|분배|distribución|distribution/i.test(q)) score+=8;
-  if(target.id==="mediahub" && /media|미디어|媒体|メディア/i.test(q)) score+=6;
+  if(platform){
+    for(const term of (CFG.platformTerms||{})[localeSpec(lang).key]||[]){
+      if(matchesPhrase(q,term))score+=5;
+    }
+  }
+  if(target.id==="distributionhub"&&/distribution|distrib|유통|배급|流通|分销|분배/i.test(q))score+=8;
+  if(target.id==="mediahub"&&/media|미디어|媒体|メディア/i.test(q))score+=6;
   return score;
 }
 
+// Public discovery uses the same front-authorized registry as the sitemap and details.
+// Never search administrator candidate tables or fall back to unverified SearchBank rows.
+function approvedDiscovery(q,country,limit){
+  try{
+    const r=require("./lib/search-exposure/registry").buildRegistry();
+    const rawCountry=String(country||"").trim().toUpperCase();
+    if(rawCountry&&!/^[A-Z]{2}$/.test(rawCountry))return {state:"invalid-country",results:[]};
+    const cc=rawCountry;
+    const terms=normalized(q).split(/\s+/).filter(Boolean).slice(0,12);
+    if(!terms.length)return {state:"empty-query",results:[]};
+    const results=[];
+    for(const item of r.targets||[]){
+      if(item.kind!=="commerce"&&item.kind!=="media")continue;
+      if(cc&&item.kind==="commerce"&&!(item.eligibleMarkets||[]).includes(cc))continue;
+      const name=normalized(item.title), hay=normalized([item.title,item.brand,item.model,item.category,item.description,...(item.keywords||[])].join(" "));
+      if(!terms.every(t=>hay.includes(t)||compact(hay).includes(compact(t))))continue;
+      const score=(name===normalized(q)?100:hay.includes(normalized(q))?45:20)+terms.filter(t=>name.includes(t)).length*5;
+      const url=cc&&item.kind==="commerce"?new URL("/product/"+encodeURIComponent(item.id)+"/"+cc,CFG.baseUrl).href:item.url;
+      results.push({id:item.id,name:item.title,url,type:item.kind,score,description:item.description||"",keywords:item.keywords||[]});
+    }
+    results.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
+    return {state:r.publicProjectionState||"available",results:results.slice(0,limit)};
+  }catch(_e){return {state:"unavailable",results:[]};}
+}
 async function sanmaruReadOnly(q, lang, limit){
   // Peripheral adapter only. Sanmaru source is never modified.
   try{
@@ -181,11 +231,22 @@ function keywordPayload(lang){
     localized:uniq(local),
     brand:uniq(brandSeeds).slice(0,120),
     service:uniq(routeSeeds).slice(0,120),
+    external:uniq(externalChannels(L.key).flatMap(x=>x.keywords||[])),
     policy:{organicOnly:true,noFakeTraffic:true,noAutoClick:true,noKeywordStuffing:true}
   };
 }
 function buildSeo(route,lang){
   const L=localeSpec(lang);
+  const brand=(CFG.brands||[]).find(b=>b.id===route);
+  if(brand){
+    const url=CFG.baseUrl+brand.path;
+    const mobile=brand.id==="maru-media-player-android";
+    const player=mobile||brand.id==="maru-media-player";
+    return {lang:L.key,url,canonical:url,title:brand.name,description:brand.name+" — official IGDC destination",
+      keywords:uniq([...(brand.keywords||[]),...(player?(CFG.playerTerms||{})[L.key]||[]:(CFG.platformTerms||{})[L.key]||[])]).slice(0,30),
+      schema:{"@context":"https://schema.org","@type":mobile?"MobileApplication":player?"SoftwareApplication":"WebSite",
+      name:brand.name,url,...(mobile?{operatingSystem:"Android",installUrl:brand.installUrl}:player?{operatingSystem:"Windows"}:{})}};
+  }
   const r=CFG.routes[route]||CFG.routes.home;
   const url=routeUrl(route in (CFG.routes||{})?route:"home",L.key);
   const sameAs=(CFG.brands||[]).filter(b=>b.path===new URL(url).pathname).map(b=>CFG.baseUrl+b.path);
@@ -236,6 +297,10 @@ function sitemapXml(){
     for(const [,url] of alternatives) add(url,alternatives);
   }
   for(const p of (CFG.extraPages||[])) add(base+p);
+  for(const kind of ["platform","maru"]){
+    const guides=localeKeys.map(lang=>[lang,base+"/igdc-amplify-"+kind+(lang==="ko"?"":"-"+lang)+".html"]);
+    for(const [,url] of guides)add(url,guides);
+  }
   out.push('</urlset>');
   return out.join("\n")+"\n";
 }
@@ -246,6 +311,7 @@ async function handler(event){
   const qp=(event&&event.queryStringParameters)||{};
   const action=low(qp.action||qp.mode||"health");
   const q=sanitizeQuery(qp.q||qp.query||"");
+  if(["discover","expand"].includes(action)&&qp.country&&!/^[A-Z]{2}$/i.test(String(qp.country).trim()))return json(400,{ok:false,error:"INVALID_COUNTRY"});
   const lang=localeSpec(qp.lang||qp.locale||"ko").key;
   const limit=clamp(qp.limit,1,MAX_RESULTS,12);
 
@@ -262,6 +328,7 @@ async function handler(event){
       baseUrl:CFG.baseUrl,
       locales:Object.keys(CFG.locales||{}).length,
       routes:Object.keys(CFG.routes||{}).length,
+      externalChannelCount:externalChannels("ko").length,
       safeguards:{paidAds:false,fakeTraffic:false,autoClick:false,keywordStuffing:false}
     });
   }
@@ -269,7 +336,7 @@ async function handler(event){
   if(action==="manifest"){
     return json(200,{
       ok:true,engine:ENGINE,version:VERSION,
-      baseUrl:CFG.baseUrl,brands:CFG.brands,routes:CFG.routes,
+      baseUrl:CFG.baseUrl,brands:CFG.brands,routes:CFG.routes,externalChannels:externalChannels("ko"),
       locales:Object.keys(CFG.locales||{}),
       sitemap:CFG.baseUrl+"/sitemap.xml"
     });
@@ -281,29 +348,36 @@ async function handler(event){
 
   if(action==="discover"){
     if(!q) return json(400,{ok:false,error:"QUERY_REQUIRED"});
+    const approved=approvedDiscovery(q,qp.country,limit);
     const ranked=allOwnedTargets(lang)
       .map(x=>({...x,score:scoreTarget(q,x,lang)}))
       .filter(x=>x.score>0)
+      .concat(approved.results)
       .sort((a,b)=>b.score-a.score || a.name.localeCompare(b.name))
       .slice(0,limit);
-    return json(200,{ok:true,engine:ENGINE,version:VERSION,query:q,lang,count:ranked.length,results:ranked});
+    return json(200,{ok:true,engine:ENGINE,version:VERSION,query:q,lang,count:ranked.length,results:ranked,publicCatalogState:approved.state,externalResults:externalDiscovery(q,lang)});
   }
 
   if(action==="expand"){
     if(!q) return json(400,{ok:false,error:"QUERY_REQUIRED"});
     const sanmaru=await sanmaruReadOnly(q,lang,limit);
+    const approved=approvedDiscovery(q,qp.country,limit);
     const owned=allOwnedTargets(lang)
       .map(x=>({...x,score:scoreTarget(q,x,lang)}))
       .filter(x=>x.score>0)
       .sort((a,b)=>b.score-a.score)
       .slice(0,limit);
-    const harvested=uniq(sanmaru.items.flatMap(x=>tokenize(x.title)).filter(t=>t.length>=2)).slice(0,60);
+    const allowed=new Set([...owned,...approved.results].map(x=>x.url));
+    const safeItems=sanmaru.items.filter(x=>allowed.has(x.url));
+    const harvested=uniq([...owned,...approved.results].flatMap(x=>tokenize(x.name)).filter(t=>t.length>=2)).slice(0,60);
     return json(200,{
       ok:true,engine:ENGINE,version:VERSION,query:q,lang,
       sanmaru:{available:sanmaru.available,reason:sanmaru.reason,count:sanmaru.items.length},
       expansionTerms:harvested,
       ownedDestinations:owned,
-      sourceItems:sanmaru.items.slice(0,limit),
+      approvedPublicDestinations:approved.results,publicCatalogState:approved.state,
+      externalDestinations:externalDiscovery(q,lang),
+      sourceItems:safeItems.slice(0,limit),
       policy:"read-only; no Sanmaru/SearchBank core mutation"
     });
   }

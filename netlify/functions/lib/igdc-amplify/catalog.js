@@ -9,8 +9,9 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const Market = require("../market-sale-scope.v1");
+const Registry = require("../search-exposure/registry");
 const ORIGIN = "https://igdcglobal.com";
-const VERSION = "igdc-independent-amplify-v3.5-safe-1";
+const VERSION = "igdc-independent-amplify-v3.7-front-verified";
 const MAX_ITEMS = Math.min(80000, Math.max(1000, Number(process.env.IGDC_AMPLIFY_MAX_ITEMS) || 45000));
 const MAX_AGE_DAYS = Math.min(90, Math.max(1, Number(process.env.SEARCH_MARKET_EVIDENCE_MAX_AGE_DAYS) || 30));
 const CACHE_MS = 10000;
@@ -21,7 +22,7 @@ function text(v) { return v == null ? "" : String(v).trim(); }
 function clean(v, max=300) { return text(v).replace(/<[^>]*>/g, " ").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").slice(0,max).trim(); }
 function plain(v) { return v && typeof v === "object" && !Array.isArray(v) ? v : {}; }
 function uniq(v) { return [...new Set(v.map(x=>clean(x,180)).filter(Boolean))]; }
-function validId(v){ const s=text(v);return /^[\p{L}\p{N}_.:@-]{1,200}$/u.test(s) ? s : ""; }
+function validId(v){ const s=text(v);return s!=="."&&s!==".."&&/^[\p{L}\p{N}_.:@-]{1,220}$/u.test(s) ? s : ""; }
 function safeHttps(v) {
   try {
     const url=new URL(text(v));
@@ -91,8 +92,7 @@ function normalize(x){
 }
 function productUrl(id,market=""){
   const c=Market.normalizeCountry(market);
-  const suffix=c?`&market=${encodeURIComponent(c)}`:"";
-  return `${ORIGIN}/.netlify/functions/igdc-amplify-product?id=${encodeURIComponent(id)}${suffix}`;
+  return `${ORIGIN}/product/${encodeURIComponent(id)}${c?"/"+encodeURIComponent(c):""}`;
 }
 function projectionPaths(){return [path.resolve(__dirname,"../../data",SOURCE),path.resolve(process.cwd(),"netlify/functions/data",SOURCE)];}
 function manifestPaths(){return [path.resolve(__dirname,"../../../../data/auto/ip-slot-manifest.json"),path.resolve(process.cwd(),"data/auto/ip-slot-manifest.json")];}
@@ -115,16 +115,22 @@ function sourceStatus(){
 function buildCatalog(){
   if(memo&&Date.now()<memo.until)return memo.value;
   const source=sourceStatus(),map=new Map();let skipped=0, eligible=0;
-  if(source.ready){
-    for(const x of source.items){
-      const t=normalize(x); if(!t){skipped++;continue;}eligible++;
-      if(map.size>=MAX_ITEMS && !map.has(t.id))continue;
-      if(!map.has(t.id))map.set(t.id,t);
+  const authoritative=Registry.commerceDetailRegistry();
+  if(source.ready&&authoritative.source==="canonical_ip_detail_projection"){
+    const rawById=new Map(source.items.map(x=>[validId(x.id||x.contentId||x.productId||x.uid||x.sku),x]));
+    for(const t of authoritative.targets){
+      const raw=rawById.get(t.id)||{},productName=clean(raw.productName||raw.itemName||raw.displayName||t.title,180)||t.title;
+      const maker=clean(raw.manufacturerName||raw.manufacturer,110);
+      const item={id:t.id,title:t.title,productName,names:uniq([productName,t.title,raw.itemName,raw.displayName,raw.name,t.model]),brand:t.brand,maker,seller:t.seller,model:t.model,category:t.category,description:t.description,image:t.image,markets:t.eligibleMarkets,country:t.eligibleMarkets.includes(t.country)?t.country:t.eligibleMarkets[0],price:t.price,currency:t.currency,updatedAt:t.updatedAt,priority:t.commercialPriority,score:t.rankingScore,sourcePresent:true,url:productUrl(t.id),outbound:t.outboundUrl};
+      eligible++;if(map.size>=MAX_ITEMS&&!map.has(item.id))continue;
+      map.set(item.id,item);
     }
+    skipped=Math.max(0,source.items.length-eligible);
   }
+  const ready=source.ready&&authoritative.source==="canonical_ip_detail_projection";
   const items=[...map.values()].sort((a,b)=>a.id.localeCompare(b.id));
   const hash=crypto.createHash("sha256").update(JSON.stringify([source.releaseId,items.map(t=>[t.id,t.title,t.updatedAt,t.markets])])).digest("hex");
-  const value={version:VERSION,ready:source.ready,reason:source.reason,releaseId:source.releaseId,hash,items,
+  const value={version:VERSION,ready,reason:ready?source.reason:"NO_VERIFIED_PUBLIC_FRONT_RELEASE",releaseId:source.releaseId,hash,items,
     counts:{released:source.released,qualified:eligible,indexed:items.length,skipped,overflow:Math.max(0,eligible-items.length)},
     getById(id){return map.get(id)||null;}};
   memo={value,until:Date.now()+CACHE_MS};return value;
@@ -152,6 +158,6 @@ function findProducts(catalog,query,country="",limit=20,offset=0){
   for(const item of catalog.items){if(cc&&!item.markets.includes(cc))continue;
     const s=relevance(item,query);if(s>0)found.push({item,score:s});}
   found.sort((a,b)=>b.score-a.score||b.item.priority-a.item.priority||b.item.score-a.item.score||a.item.id.localeCompare(b.item.id));
-  return {total:found.length,items:found.slice(offset,offset+limit).map(x=>x.item)};
+  return {total:found.length,items:found.slice(offset,offset+limit).map(x=>cc?{...x.item,url:productUrl(x.item.id,cc)}:x.item)};
 }
 module.exports={ORIGIN,VERSION,buildCatalog,productUrl,findProducts,relevance,sourceStatus,normalize,validId,clean,norm,compact,Market};

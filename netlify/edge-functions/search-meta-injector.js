@@ -31,20 +31,20 @@ const BRAND_ALIASES = [
 ];
 
 function pageTypeFromPath(pathname) {
-  const p = String(pathname || "").toLowerCase();
-  for (const key of Object.keys(PAGE_LABELS)) {
-    if (new RegExp(`(?:^|/)${key}(?:_[a-z]+)?(?:\\.html)?$`).test(p)) return key;
+  const p=String(pathname||"").toLowerCase();
+  if(p==="/"||p==="/index"||p==="/index.html")return "home";
+  for(const key of Object.keys(PAGE_LABELS)){
+    if(p===`/${key}`||p===`/${key}.html`)return key;
+    for(const lang of LANGS){
+      if(lang==="ko")continue;
+      if(p===`/${lang}/${key}_${lang}`||p===`/${lang}/${key}_${lang}.html`)return key;
+    }
   }
-  if (p === "/" || /(?:^|\/)index(?:\.html)?$/.test(p)) return "home";
   return "";
 }
-
-function languageFromPath(pathname, searchParams) {
-  const explicit = String(searchParams?.get?.("lang") || "").toLowerCase();
-  if (LANGS.includes(explicit)) return explicit;
-  const seg = String(pathname || "").split("/").filter(Boolean)[0]?.toLowerCase() || "";
-  if (LANGS.includes(seg)) return seg;
-  return "ko";
+function languageFromPath(pathname) {
+  const seg=String(pathname||"").split("/").filter(Boolean)[0]?.toLowerCase()||"";
+  return LANGS.includes(seg)?seg:"ko";
 }
 
 function localizedRoute(page, lang) {
@@ -76,8 +76,8 @@ function metadataBlock(url, page, lang, originalTitle, originalDescription) {
   // Preserve meaningful translated HTML titles/descriptions for search crawlers.
   // Do not replace localized content with English-only boilerplate metadata.
   const defaultTitle = page === "home" ? `${label} | MARU Platform` : `${label} | IGDC Global Platform | MARU Platform`;
-  const title = lang!=="ko" && originalTitle && originalTitle.length>8 ? originalTitle.slice(0,145) : defaultTitle;
-  const description = lang!=="ko" && originalDescription && originalDescription.length>35
+  const title = originalTitle && originalTitle.length>8 ? originalTitle.slice(0,145) : defaultTitle;
+  const description = originalDescription && originalDescription.length>35
     ? originalDescription.slice(0,220) : (PAGE_DESCRIPTIONS[page] || PAGE_DESCRIPTIONS.home);
   const canonical = ORIGIN + localizedRoute(page, lang) + ".html";
   const hreflang = code => code === "ko" ? "ko-KR" : code === "zh" ? "zh-CN" : code === "zht" ? "zh-TW" : code;
@@ -134,7 +134,7 @@ export default async function handler(request, context) {
   if (request.method !== "GET" && request.method !== "HEAD") return context.next();
   const url = new URL(request.url);
   if (BOT_SKIP.some(p => url.pathname.startsWith(p))) return context.next();
-  if (/\/search(?:\.html)?\/?$/i.test(url.pathname)) {
+  if (/\/(?:search|content)(?:\.html)?\/?$/i.test(url.pathname)) {
     const response = await context.next();
     const headers = new Headers(response.headers);
     headers.set("x-robots-tag", "noindex, follow");
@@ -149,17 +149,18 @@ export default async function handler(request, context) {
 
   const response = await context.next();
   const type = String(response.headers.get("content-type") || "").toLowerCase();
-  if (!type.includes("text/html")) return response;
+  if (!response.ok || request.method==="HEAD" || !type.includes("text/html")) return response;
   const html = await response.text();
   if (!/<head[\s>]/i.test(html)) return new Response(html, response);
 
   const lang = languageFromPath(url.pathname, url.searchParams);
   const originalTitle=(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]||"";
   const originalDescription=(html.match(/<meta\b(?=[^>]*name=["']description["'])[^>]*content=["']([^"']*)/i)||[])[1]||"";
-  const injected = cleanHead(html).replace(/<head([^>]*)>/i,
-    `<head$1>\n${metadataBlock(url, page, lang, originalTitle.replace(/<[^>]*>/g," ").trim(), originalDescription.trim())}\n`);
+  const injected = html.replace(/(<head[^>]*>)([\s\S]*?)(<\/head>)/i,
+    (_match,opening,head,closing)=>opening+"\n"+metadataBlock(url,page,lang,originalTitle.replace(/<[^>]*>/g," ").trim(),originalDescription.trim())+"\n"+cleanHead(head)+closing);
   const headers = new Headers(response.headers);
   headers.delete("content-length");
-  headers.set("x-igdc-search-meta", `central-v1:${page}:${lang}`);
+  headers.set("vary",Array.from(new Set((headers.get("vary")||"").split(",").map(v=>v.trim()).filter(Boolean).concat(["User-Agent","Sec-Fetch-Mode","Sec-Fetch-Dest"]))).join(", "));
+  headers.set("x-igdc-search-meta", `central-v3:${page}:${lang}`);
   return new Response(injected, { status: response.status, statusText: response.statusText, headers });
 }

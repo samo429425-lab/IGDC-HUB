@@ -18,8 +18,8 @@ const root=path.resolve(__dirname,"..");
 const manifestPath=path.join(root,"data","auto","ip-slot-manifest.json");
 const outputPath=path.join(root,"netlify","functions","data","search-exposure.public.json");
 const ALLOWED_PAGES=new Set(["home","distribution","network","tour"]);
-const ALLOWED_FILES=new Set(["front.snapshot.json","distribution.snapshot.json","networkhub-snapshot.json","tour-snapshot.json"]);
-const VERSION="search-exposure-public-registry-build-v1.1.0-market-gated";
+const PAGE_FILES={home:"front.snapshot.json",distribution:"distribution.snapshot.json",network:"networkhub-snapshot.json",tour:"tour-snapshot.json"};
+const VERSION="search-exposure-public-registry-build-v1.3.0-front-verified";
 const MARKET_EVIDENCE_MAX_AGE_DAYS=Math.max(1,Math.min(90,Number(process.env.SEARCH_MARKET_EVIDENCE_MAX_AGE_DAYS||30)));
 
 function text(v){return v==null?"":String(v).trim();}
@@ -37,7 +37,7 @@ function safeLocalPath(publicPath){
 function cardRows(doc,page){
   const out=[];
   const add=v=>{if(v&&typeof v==="object")out.push(v);};
-  const addSections=sections=>{for(const value of Object.values(sections||{})){if(Array.isArray(value))value.forEach(add);else if(value&&Array.isArray(value.slots))value.slots.forEach(add);}};
+  const addSections=sections=>{for(const value of Object.values(sections||{})){if(Array.isArray(value))value.forEach(add);else if(value&&value.public!==false&&value.isVisible!==false&&value.enabled!==false&&value.frontSupplyAllowed!==false&&Array.isArray(value.slots))value.slots.forEach(add);}};
   if(page==="home")addSections(doc&&doc.pages&&doc.pages.home&&doc.pages.home.sections);
   else if(page==="distribution")addSections(doc&&doc.pages&&doc.pages.distribution&&doc.pages.distribution.sections);
   else {for(const v of Array.isArray(doc&&doc.items)?doc.items:[])add(v);for(const v of Array.isArray(doc&&doc.slots)?doc.slots:[])add(v);}
@@ -46,29 +46,54 @@ function cardRows(doc,page){
 function safeId(card){
   const publication=plain(card&&card.canonicalPublication);
   const raw=text(card&&card.id||card&&card.contentId||card&&card.productId||publication.candidateId);
-  return /^[\p{L}\p{N}_.:@-]{1,220}$/u.test(raw)?raw:"";
+  return raw!=="."&&raw!==".."&&/^[\p{L}\p{N}_.:@-]{1,220}$/u.test(raw)?raw:"";
 }
-function published(card,country){
-  if(!card||typeof card!=="object"||card.sample===true||card.isSample===true||card.placeholder===true)return false;
+function externalSellerUrl(v){
+  if(!/^https:\/\//i.test(text(v)))return "";
+  try{const u=new URL(text(v)),h=u.hostname.toLowerCase();
+    if(u.username||u.password||h==="igdcglobal.com"||h.endsWith(".igdcglobal.com")||
+      /^(?:example\.(?:com|org|net)|localhost)$/.test(h)||/\.(?:local|internal|test|invalid)$/.test(h)||
+      !h.includes(".")||/^[\d.]+$/.test(h)||h.includes(":"))return "";
+    u.hash="";return u.href;
+  }catch(_e){return "";}
+}
+function sellerUrlOf(card){
+  return [card.externalProductUrl,card.officialProductUrl,card.productPageUrl,card.productDetailUrl,card.detailUrl,card.productUrl,card.product_url,card.productLink,card.originalProductUrl,card.sourceUrl,card.source_url,card.targetUrl,card.target_url,card.displayUrl,card.link,card.href,card.url,plain(card.canonicalSource).url,plain(card.canonicalSource).productUrl].map(externalSellerUrl).find(Boolean)||"";
+}
+function published(card,country,releaseId,page,region){
+  if(!card||typeof card!=="object"||card.sample===true||card.isSample===true||card.placeholder===true||
+     card.replaceableSlot===true||card.seedContent===true||card.deleted===true||card.public===false||card.isPrivate===true||card.blocked===true||card.blockedReason||
+     card.frontMatched===false||card.isVisible===false||card.frontSupplyAllowed===false||card.snapshotEligible===false||card.searchBankEligible===false||
+     [card.status,card.publicationStatus,card.reviewStatus].some(x=>["blocked","hold","held","excluded","draft","pending","unplaced","rejected","deleted","private"].includes(text(x).toLowerCase())))return false;
   const publication=plain(card.canonicalPublication);
-  if(text(publication.status).toLowerCase()!=="published"||!publication.candidateId)return false;
+  if(text(publication.status).toLowerCase()!=="published"||!publication.candidateId||text(publication.releaseId)!==text(releaseId))return false;
   if(!(card.commerceCandidatePublication===true||(card.commerceCandidatePublication&&typeof card.commerceCandidatePublication==="object")))return false;
-  const url=text(card.externalProductUrl||card.officialProductUrl||card.productUrl||card.productPageUrl||card.detailUrl||card.url||card.link||card.affiliateOutboundUrl||card.externalOutboundUrl);
-  if(!url||url==="#"||/example\.(?:com|org|net)/i.test(url))return false;
+  if(!sellerUrlOf(card))return false;
+  const title=text(card.title||card.productName||card.name);
+  if(!title||/^(?:[a-z0-9_ -]+\s+)?(?:product|item)\s+\d+$/i.test(title))return false;
   const scope=plain(card.marketScope), record=plain(scope.marketEvidence);
   const cc=MarketSaleScope.normalizeCountry(country);
   if(!cc||MarketSaleScope.normalizeCountry(scope.marketCountry)!==cc||MarketSaleScope.normalizeCountry(record.country)!==cc)return false;
   const verdict=MarketSaleScope.validateMarketRecord(record,{maxVerificationAgeDays:MARKET_EVIDENCE_MAX_AGE_DAYS,requireFresh:true});
   if(!verdict.ok)return false;
-  if(scope.marketEvidenceDigest&&text(scope.marketEvidenceDigest)!==text(verdict.evidenceDigest))return false;
+  const placement=plain(card.placement),slot=plain(card.ipSlot);
+  const placedRegion=MarketSaleScope.normalizeRegion(placement.region,cc);
+  const requestedRegion=MarketSaleScope.normalizeRegion(region,cc)||"NATIONWIDE";
+  if(placement.page!==page||MarketSaleScope.normalizeCountry(placement.country)!==cc||!placedRegion||
+     (placedRegion!==requestedRegion&&placedRegion!=="NATIONWIDE")||
+     slot.required!==true||MarketSaleScope.normalizeCountry(slot.marketCountry)!==cc||
+     MarketSaleScope.normalizeRegion(slot.marketRegion,cc)!==placedRegion||slot.marketEvidenceDigest!==verdict.evidenceDigest)return false;
+  const scopeVerdict=MarketSaleScope.validateMarketScope(scope,cc,placedRegion,{maxVerificationAgeDays:MARKET_EVIDENCE_MAX_AGE_DAYS,requireFresh:true});
+  if(!scopeVerdict.ok)return false;
+  if(!scope.marketEvidenceDigest||text(scope.marketEvidenceDigest)!==text(verdict.evidenceDigest))return false;
   return !!safeId(card);
 }
 function pick(card){
   const keys=[
-    "id","contentId","productId","uid","sku","title","name","productName","summary","description","subtitle",
+    "id","contentId","productId","uid","sku","title","name","productName","itemName","displayName","manufacturerName","manufacturer","summary","description","subtitle",
     "brand","model","modelName","category","productCategory","section","psom_key","image","imageUrl","imageOriginalUrl","thumb","thumbnail","thumbnailUrl",
-    "price","currency","priority","score","qualityScore","rankingScore","commercialPriority","commercialPriorityClass","managedPriority","manualPinned",
-    "externalProductUrl","officialProductUrl","productUrl","product_url","productPageUrl","detailUrl","checkoutUrl","purchaseUrl","orderUrl","productLink","displayUrl",
+    "updatedAt","updated_at","publishedAt","price","currency","priority","score","qualityScore","rankingScore","commercialPriority","commercialPriorityClass","managedPriority","manualPinned",
+    "externalProductUrl","officialProductUrl","productUrl","product_url","productPageUrl","productDetailUrl","originalProductUrl","detailUrl","checkoutUrl","purchaseUrl","orderUrl","productLink","displayUrl",
     "sourceUrl","source_url","targetUrl","target_url","url","href","link","affiliateOutboundUrl","externalOutboundUrl","outboundUrl",
     "canonicalPublication","commerceCandidatePublication","candidateSelection","ranking","valueAssessment","profitabilityAssessment","sectionRevenueOverride",
     "placement","ipSlot","marketScope","countrySupply","marketAvailability","availabilityCountries","availabilityRegions","nationalAvailability","targetCountry","targetRegion","distributionMarketCountry","distributionMarketRegion","sellerMarketCountry",
@@ -80,7 +105,7 @@ function pick(card){
   return out;
 }
 function routeProjection(card){
-  const keys=["country","region","placement","ipSlot","marketScope","countrySupply","affiliate","extension","linkRevenue","outboundReferral","commerceCandidate","outboundRoute","externalProductUrl","officialProductUrl","productUrl","product_url","productPageUrl","detailUrl","url","link","affiliateOutboundUrl","externalOutboundUrl","sellerResponsibility","searchBankContract","sanmaruSearchBankContract","searchBankUnifiedContract","commerceCandidatePublication"];
+  const keys=["country","region","placement","ipSlot","marketScope","countrySupply","affiliate","extension","linkRevenue","outboundReferral","commerceCandidate","outboundRoute","externalProductUrl","officialProductUrl","productUrl","product_url","productPageUrl","productDetailUrl","originalProductUrl","detailUrl","productLink","sourceUrl","source_url","targetUrl","target_url","displayUrl","canonicalSource","url","href","link","affiliateOutboundUrl","externalOutboundUrl","sellerResponsibility","searchBankContract","sanmaruSearchBankContract","searchBankUnifiedContract","commerceCandidatePublication"];
   const out={};for(const k of keys)if(card&&card[k]!==undefined)out[k]=clone(card[k]);return out;
 }
 function marketRecord(card,country){
@@ -90,36 +115,57 @@ function marketRecord(card,country){
 }
 function mergeRecord(entry,card,country){
   const route=routeProjection(card);
-  entry.searchMarkets[country]=route;
   const record=marketRecord(card,country);
   if(record){
     const existing=entry.marketAvailability.markets.find(x=>text(x&&x.country).toUpperCase()===country);
-    if(!existing)entry.marketAvailability.markets.push(record);
-    else if(Date.parse(text(record.verifiedAt))>Date.parse(text(existing.verifiedAt)))Object.assign(existing,record);
+    if(!existing){entry.marketAvailability.markets.push(record);entry.searchMarkets[country]=route;}
+    else if(Date.parse(text(record.verifiedAt))>Date.parse(text(existing.verifiedAt))){Object.assign(existing,record);entry.searchMarkets[country]=route;}
   }
   const p=Number(card&&card.priority), old=Number(entry.priority);
   if(Number.isFinite(p)&&(!Number.isFinite(old)||p>old))entry.priority=p;
   const s=Number(card&&card.score), oldS=Number(entry.score);
   if(Number.isFinite(s)&&(!Number.isFinite(oldS)||s>oldS))entry.score=s;
 }
-function writeOutput(doc){fs.mkdirSync(path.dirname(outputPath),{recursive:true});fs.writeFileSync(outputPath,JSON.stringify(doc));}
+function writeOutput(doc){fs.mkdirSync(path.dirname(outputPath),{recursive:true});const temp=outputPath+".tmp-"+process.pid;fs.writeFileSync(temp,JSON.stringify(doc));fs.renameSync(temp,outputPath);}
 
 // Record genuine source commit times, never build time, as page lastmod.
 function writeMaruPageManifest(){
-  const pages={};
-  for(const [id,filename] of [["maru-windows","maru-download.html"],["maru-android","maru-android.html"]]){
-    try{
-      const working=execFileSync("git",["hash-object","--",filename],{cwd:root,encoding:"utf8",timeout:2000,stdio:["ignore","pipe","ignore"]}).trim();
-      const committed=execFileSync("git",["rev-parse",`HEAD:${filename}`],{cwd:root,encoding:"utf8",timeout:2000,stdio:["ignore","pipe","ignore"]}).trim();
-      if(!working || working!==committed) continue;
-      const raw=execFileSync("git",["log","-1","--format=%cI","--",filename],{cwd:root,encoding:"utf8",timeout:2000,stdio:["ignore","pipe","ignore"]}).trim();
-      const stamp=Date.parse(raw);
-      if(raw&&Number.isFinite(stamp)&&stamp<=Date.now()+300000) pages[id]=new Date(stamp).toISOString();
-    }catch(_e){ /* No Git history: no invented lastmod. */ }
+  const pages={},fingerprints={},sourceCache=new Map();
+  const config=readJson(path.join(root,"netlify/functions/data/igdc-maru-organic-search.config.json"))||{};
+  const entries=[["maru-windows",["maru-download.html","maru-media-player-update.json"]],["maru-android",["maru-android.html"]],
+    ["player-selection-guide",["igdc-amplify-maru.html","netlify/functions/igdc-amplify-i18n.mjs","netlify/functions/lib/igdc-amplify/i18n-pages.mjs"]],
+    ["organic-directory",["organic-search/index.html"]]];
+  for(const [id,filename] of [["home","home.html"],["distribution","distributionhub.html"],["network","networkhub.html"],["media","mediahub.html"],["tour","tour.html"],["donation","donation.html"],["support","support.html"]])entries.push([id,[filename]]);
+  for(const kind of ["platform","maru"])for(const lang of Object.keys(config.locales||{})){
+    if(kind==="maru"&&lang==="ko")continue;
+    entries.push([`guide-${kind}-${lang}`,["netlify/functions/igdc-amplify-i18n.mjs","netlify/functions/lib/igdc-amplify/i18n-pages.mjs"]]);
+  }
+  for(const [id,files] of entries){
+    const digests=[],dates=[];
+    for(const filename of files){
+      if(sourceCache.has(filename)){
+        const cached=sourceCache.get(filename);
+        if(cached){digests.push([filename,cached.digest]);if(cached.stamp!==null)dates.push(cached.stamp);}
+        continue;
+      }
+      const file=path.join(root,filename);
+      if(!fs.existsSync(file)){sourceCache.set(filename,null);continue;}
+      const cached={digest:sha256Bytes(fs.readFileSync(file)),stamp:null};sourceCache.set(filename,cached);
+      digests.push([filename,cached.digest]);
+      try{
+        const working=execFileSync("git",["hash-object","--",filename],{cwd:root,encoding:"utf8",timeout:2000,stdio:["ignore","pipe","ignore"]}).trim();
+        const committed=execFileSync("git",["rev-parse",`HEAD:${filename}`],{cwd:root,encoding:"utf8",timeout:2000,stdio:["ignore","pipe","ignore"]}).trim();
+        if(!working||working!==committed)continue;
+        const raw=execFileSync("git",["log","-1","--format=%cI","--",filename],{cwd:root,encoding:"utf8",timeout:2000,stdio:["ignore","pipe","ignore"]}).trim();
+        const stamp=Date.parse(raw);if(Number.isFinite(stamp)&&stamp<=Date.now()+300000){dates.push(stamp);cached.stamp=stamp;}
+      }catch(_e){}
+    }
+    if(digests.length)fingerprints[id]=sha256Bytes(Buffer.from(JSON.stringify(digests)));
+    if(dates.length)pages[id]=new Date(Math.max(...dates)).toISOString();
   }
   const filename=path.join(root,"netlify","functions","data","search-exposure-maru-pages.json");
   fs.mkdirSync(path.dirname(filename),{recursive:true});
-  fs.writeFileSync(filename,JSON.stringify({schema:"igdc-maru-search-page-changes-v1",pages})+"\n");
+  fs.writeFileSync(filename,JSON.stringify({schema:"igdc-maru-search-page-changes-v1",pages,fingerprints})+"\n");
 }
 
 function main(){
@@ -130,24 +176,32 @@ function main(){
     process.stdout.write("IGDC Search Exposure Registry · no canonical IP manifest · items=0\n");
     return;
   }
-  const products=new Map();let verifiedSnapshots=0,scannedCards=0,publishedCards=0;
+  const products=new Map(),conflicts=new Set(),seenPaths=new Set();let verifiedSnapshots=0,scannedCards=0,publishedCards=0;
   for(const row of Array.isArray(manifest.snapshots)?manifest.snapshots:[]){
     const page=text(row&&row.page), fileName=text(row&&row.file), country=text(row&&row.country).toUpperCase();
-    if(!ALLOWED_PAGES.has(page)||!ALLOWED_FILES.has(fileName)||!/^[A-Z]{2}$/.test(country))continue;
-    const file=safeLocalPath(row.path);if(!file||path.basename(file)!==fileName||!fs.existsSync(file))continue;
+    if(!ALLOWED_PAGES.has(page)||PAGE_FILES[page]!==fileName||!/^[A-Z]{2}$/.test(country))continue;
+    const file=safeLocalPath(row.path);if(!file||path.basename(file)!==fileName||!fs.existsSync(file))throw new Error("SEARCH_EXPOSURE_PUBLIC_ARTIFACT_MISSING:"+text(row.path));
     const bytes=fs.readFileSync(file), expected=text(row.sha256).toLowerCase();
     if(!/^[a-f0-9]{64}$/.test(expected)||sha256Bytes(bytes)!==expected)throw new Error("SEARCH_EXPOSURE_SCOPED_HASH_MISMATCH:"+text(row.path));
-    const doc=JSON.parse(bytes.toString("utf8"));verifiedSnapshots++;
+    if(seenPaths.has(file))throw new Error("SEARCH_EXPOSURE_DUPLICATE_ARTIFACT:"+text(row.path));
+    seenPaths.add(file);
+    const doc=JSON.parse(bytes.toString("utf8")),meta=plain(doc.meta);
+    if(meta.canonicalReleaseId&&meta.canonicalReleaseId!==manifest.canonicalReleaseId)throw new Error("SEARCH_EXPOSURE_ARTIFACT_RELEASE_MISMATCH:"+text(row.path));
+    if(page!=="distribution"&&(meta.ipSlotSnapshot!==true||meta.geoMatched!==true||meta.targetCountry!==country||meta.ipSlotPolicyDigest!==manifest.ipSlotPolicyDigest||text(meta.targetRegion)!==text(row.region)))throw new Error("SEARCH_EXPOSURE_ARTIFACT_SCOPE_MISMATCH:"+text(row.path));
+    verifiedSnapshots++;
     for(const card of cardRows(doc,page)){
-      scannedCards++;if(!published(card,country))continue;publishedCards++;
+      scannedCards++;if(!published(card,country,manifest.canonicalReleaseId,page,row.region))continue;publishedCards++;
       const id=safeId(card);let entry=products.get(id);
+      if(conflicts.has(id))continue;
+      if(entry&&(sellerUrlOf(entry)!==sellerUrlOf(card)||text(entry.title||entry.productName||entry.name)!==text(card.title||card.productName||card.name)||text(entry.canonicalPublication.candidateId)!==text(card.canonicalPublication.candidateId))){products.delete(id);conflicts.add(id);continue;}
       if(!entry){entry=pick(card);entry.searchMarkets={};entry.marketAvailability={markets:[]};products.set(id,entry);}
       mergeRecord(entry,card,country);
     }
   }
-  const items=[...products.values()].sort((a,b)=>text(a.id).localeCompare(text(b.id)));
-  const payload={schema:"igdc-search-exposure-public-v1",version:VERSION,generatedAt:new Date().toISOString(),source:"canonical-ip-slot-release",canonicalReleaseId:manifest.canonicalReleaseId,ipSlotPolicyDigest:manifest.ipSlotPolicyDigest||null,verifiedSnapshotCount:verifiedSnapshots,scannedCardCount:scannedCards,publishedCardCount:publishedCards,itemCount:items.length,items};
+  const items=[...products.values()].filter(x=>!conflicts.has(x.id)).sort((a,b)=>text(a.id).localeCompare(text(b.id)));
+  const payload={schema:"igdc-search-exposure-public-v1",version:VERSION,generatedAt:new Date().toISOString(),source:"canonical-ip-slot-release",canonicalReleaseId:manifest.canonicalReleaseId,ipSlotPolicyDigest:manifest.ipSlotPolicyDigest||null,verifiedSnapshotCount:verifiedSnapshots,scannedCardCount:scannedCards,publishedCardCount:publishedCards,conflictedProductCount:conflicts.size,itemCount:items.length,items};
   writeOutput(payload);
   process.stdout.write(`IGDC Search Exposure Registry · release=${manifest.canonicalReleaseId} · snapshots=${verifiedSnapshots} · publishedCards=${publishedCards} · products=${items.length}\n`);
 }
-main();
+if(require.main===module)main();
+module.exports={main,published,safeId,sellerUrlOf,cardRows,mergeRecord};

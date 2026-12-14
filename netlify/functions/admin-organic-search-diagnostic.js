@@ -4,12 +4,14 @@
 const AdminSession=require("./lib/global-slot-console-auth");
 const {buildRegistry}=require("./lib/search-exposure/registry");
 const ENGINE=require("./global-search-exposure-engine");
+const PLAY_ASO=require("./lib/igdc-play-aso.v1");
+const PLAY_ASO_CONFIG=require("./data/igdc-maru-organic-search.config.json");
 let RUN_LEDGER;
 try{RUN_LEDGER=require("./lib/igdc-search-exposure-run-ledger");}
 catch(e){if(e&&e.code!=="MODULE_NOT_FOUND")throw e;RUN_LEDGER={readLatest:async()=>({state:"not-installed",record:null})};}
 const ORIGIN="https://igdcglobal.com";
 const PLAY="https://play.google.com/store/apps/details?id=com.maru.mediaplayer";
-const VERSION="igdc-maru-organic-search-admin-diagnostic-v1.7.0-30stage-evidence-verification";
+const VERSION="igdc-maru-organic-search-admin-diagnostic-v1.10.0-play-aso";
 const CHECKS=[
  ["platform-home","IGDC Global Platform","/home.html","platform"],
  ["platform-en","IGDC Global Platform (English)","/igdc-amplify-platform-en.html","platform"],
@@ -115,6 +117,13 @@ async function indexNowKeyCheck(){
   return{configured:true,verification:resp.ok&&body.trim()===key?"confirmed":"not-confirmed",httpStatus:resp.status};
  }catch(e){return{configured:true,verification:"unverified",error:simpleError(e)};}
 }
+function externalBlogRegistration(){
+ const config=require("./data/igdc-maru-organic-search.config.json");
+ const blog=(config.externalChannels||[]).find(x=>x.id==="smartlivingcafe"&&x.url==="https://blog.naver.com/smartlivingcafe");
+ return {configured:!!blog,name:blog?blog.name:null,url:blog?blog.url:null,language:"ko",country:"KR",
+  keywordCount:blog?(blog.keywords||[]).length:0,mode:"external-platform-managed",indexingVerified:false,rankObserved:false,
+  reachability:"not-measured",trafficMeasured:false,submissionManagedBy:"Naver",note:"External channel registration only. Naver Blog manages crawling; actual blog search exposure and traffic require separate evidence."};
+}
 function channels(indexnow){
  const enabled=Boolean(indexnow.configured),verified=indexnow.verification==="confirmed";
  const configuredBaidu=Boolean(process.env.BAIDU_SITE_TOKEN);
@@ -128,6 +137,7 @@ function channels(indexnow){
   {name:"Yandex",method:"sitemap / webmaster",configured:null,submissionVerified:false,rankObserved:false,note:"Webmaster ownership and indexing unverified"},
   {name:"DuckDuckGo",method:"crawler discovery",configured:null,submissionVerified:false,rankObserved:false,note:"No universal search-ranking submission API"},
   {name:"Google Play",method:"Play Console store performance",configured:true,submissionVerified:null,rankObserved:false,note:"Store search visits, clicks and terms require Play Console export"},
+  {name:"Naver Blog / 생활정보 산책",method:"external channel discovery",configured:externalBlogRegistration().configured,submissionVerified:null,rankObserved:false,note:"Naver-managed indexing; registration is not evidence of ranking or traffic"},
   {name:"Bilibili",method:"content platform, not generic web engine",configured:null,submissionVerified:null,rankObserved:false,note:"Platform search requires an authorized published content presence"}
  ];
 }
@@ -198,6 +208,8 @@ function assessSearchOperations({probes,registry,latest,checkpoint,seoFindings,n
  if(runAgeMinutes===null)issueList.push({priority:"review",code:"run-receipt-unavailable",evidence:"runLedger.latest",action:"Verify the Netlify function execution log"});
  else if(runAgeMinutes>1440)issueList.push({priority:"review",code:"run-receipt-older-than-24h",evidence:"runLedger.latest.run_at",minutes:runAgeMinutes,action:"Verify Netlify scheduled function deployment and logs"});
  if(slow.length)issueList.push({priority:"advisory",code:"slow-search-endpoints",evidence:"robotsAndSitemaps/targets.elapsedMs",count:slow.length,action:"Measure dynamic sitemap and product endpoint latency over multiple runs; review caching and data fetches"});
+ if(registry?.publicProjectionDiagnostics?.conflictedProductCount>0)issueList.push({priority:"review",code:"public-product-identity-conflicts",evidence:"registry.publicProjectionDiagnostics.conflictedProductCount",count:registry.publicProjectionDiagnostics.conflictedProductCount,action:"Resolve conflicting product IDs, seller links and candidate identities in the approved front release; never bypass the guard."});
+ if(registry&&registry.available&&registry.publicProjectionState!=="canonical_ip_detail_projection")issueList.push({priority:"review",code:"no-verified-front-search-projection",evidence:"registry.publicProjectionState",action:"Verify the canonical public IP front manifest and search projection; do not publish administrator candidates."});
  if(registry&&registry.available&&countryCount<2)issueList.push({priority:"advisory",code:"single-country-public-registry",evidence:"registry.countsByCountry",count:countryCount,action:"Check the separate country research/publishing pipeline; do not infer absent private inventory"});
  issueList.push({priority:"measurement",code:"web-rank-and-clicks-not-connected",evidence:"searchPerformance",action:"Import Google Search Console and optionally Bing or Naver organic-search reports with matching date ranges"});
  issueList.push({priority:"measurement",code:"play-store-performance-not-connected",evidence:"googlePlay",action:"Import an authorized Play Console store performance report; compare search visits, clicks, and acquisitions separately"});
@@ -245,7 +257,7 @@ async function diagnostic(event){
   ]);
   productSample=sampleProduct;countrySample=sampleCountry;
   registry={available:true,version:r.version,hash:r.hash,counts:r.counts||{},total:r.targets.length,selected,
-   countsByCountry:r.countryCounts||{},sampledPublishedProducts:products.length?1:0,
+   publicProjectionState:r.publicProjectionState||"unverified",publicProjectionDiagnostics:r.publicProjectionDiagnostics||null,countsByCountry:r.countryCounts||{},sampledPublishedProducts:products.length?1:0,
    sampleNote:"Approved-only read-only samples; not an exhaustive crawl or indexation guarantee"};
  }catch(e){registry={available:false,error:simpleError(e)};}
  const allProbes=[...probes,...[productSample,countrySample].filter(Boolean)];
@@ -286,6 +298,7 @@ async function diagnostic(event){
   const downloadAudit={
    deploymentChecks:{expectedSitemapContentType:"application/xml",indexNowKeyEndpoint:"/indexnow-key.txt",indexNowConfigured:key.configured===true,liveSubmissionVerified:false},
    schema:"igdc-maru-search-json-audit-v1",
+   externalBlog:externalBlogRegistration(),
    createdAt:now,
    mode:"read-only-no-search-submission",
    sqlRequired:false,
@@ -298,6 +311,7 @@ async function diagnostic(event){
     netlifyFunctionLogs:"not-accessed",
     playSearchPerformance:"external-play-console-csv-only"
    },
+   playASO:PLAY_ASO.overview(PLAY_ASO_CONFIG),
    execution:submissionEvidence,
    summary:{reachable:allProbes.filter(x=>x.status==="reachable").length,
     needsReview:failed.length,unverified:unknown.length,
@@ -314,13 +328,15 @@ async function diagnostic(event){
   };
  return{schema:VERSION,generatedAt:now,readOnly:true,
   purpose:"IGDC Global Platform and MARU Media Player organic search health and evidence",
-  scope:["IGDC Global Platform","MARU Windows","MARU Android / Google Play"],
+  scope:["IGDC Global Platform","MARU Windows","MARU Android / Google Play","생활정보 산책 (Naver Blog)"],
+  externalBlog:externalBlogRegistration(),
   overview:{status:pageStatus,probesTotal:allProbes.length,reachable:allProbes.filter(x=>x.status==="reachable").length,needsReview:failed.length,unverified:unknown.length},
   engine:{moduleLoaded:typeof ENGINE.run==="function",configuredDailySchedule:"17 3,11,21 * * * (UTC; repository config, not live Netlify confirmation)",lastScheduledExecution:null,lastSubmissionReceipt:null,lastRecordedExecution:ledger&&ledger.record?ledger.record.run_at:null,lastRunAgeMinutes,runWithin24Hours:lastRunAgeMinutes===null?null:lastRunAgeMinutes<=1440,
    recordedSubmissionSummary:ledger&&ledger.record?{status:ledger.record.result_status,changed:ledger.record.changed_count,submitted:ledger.record.submitted_count,pending:ledger.record.pending_count,failed:ledger.record.failed_count,partial:ledger.record.partial_count,providers:ledger.record.details}:null,
    runLedgerState:ledgerState,runLedgerReason:ledgerReason,
    notes:"Read-only persisted run metadata are not evidence of Google indexing or store ranking. A recorded run can be scheduled or manually triggered."},
   registry,multilingualSearch,routingCrosscheck,downloadAudit,operationalEvidence:operations,
+  playASO:PLAY_ASO.overview(PLAY_ASO_CONFIG),
   liveSeoInspection:{status:unknown.length?"incomplete":failed.length||seoFindings.length?"needs-review":"observed",
    findings:seoFindings,inspectedPages:allProbes.filter(x=>x.seoSignals).length,
    note:"Only selected URLs were inspected. Search ranking and indexed status require external search console evidence."},
@@ -332,7 +348,7 @@ async function diagnostic(event){
   targets:allProbes.filter(x=>x.group!=="technical"),
   indexNowKey:indexnowSafe(key),
   channels:channels(key),
-  googlePlay:{packageName:"com.maru.mediaplayer",listingUrl:PLAY,listingLinkPresent:probes.some(x=>x.id==="maru-android"&&x.hasPlayLink===true),searchVisits:null,storeClicks:null,ctr:null,searchTerms:null,rank:null,source:"Play Console CSV required; never infer rank from links or visits",csvAnalyzerAvailable:true,trackingScope:"Android MARU 1.0.208 / regional search acquisition"},
+  googlePlay:{packageName:"com.maru.mediaplayer",listingUrl:PLAY,listingLinkPresent:probes.some(x=>x.id==="maru-android"&&x.hasPlayLink===true),searchVisits:null,storeClicks:null,ctr:null,searchTerms:null,rank:null,source:"Play Console CSV required; never infer rank from links or visits",csvAnalyzerAvailable:true,trackingScope:"Android MARU / regional search acquisition (version measured only by Play Console)"},
   searchPerformance:{webSearchImpressions:null,webSearchClicks:null,averagePosition:null,
    actualRankingMeasured:false,actualDownloadsMeasured:false,
    source:"Search Console, Bing Webmaster, Naver Search Advisor, Google Play Console and download stats are separate authorized sources; none were accessed by this read-only endpoint"},
@@ -341,10 +357,19 @@ async function diagnostic(event){
 }
 function indexnowSafe(key){return{configured:key.configured,verification:key.verification,httpStatus:key.httpStatus||null,reason:key.reason||null,error:key.error||null};}
 exports.handler=async(event)=>{
- if(String(event&&event.httpMethod||"GET").toUpperCase()!=="GET")return json(405,{ok:false,error:"Read-only GET only"});
+ const method=String(event&&event.httpMethod||"GET").toUpperCase();
+ const aso=event?.queryStringParameters?.action==="play-aso";
+ if(method!=="GET"&&!(aso&&method==="POST"))return json(405,{ok:false,error:"GET or authorized ASO analysis POST only"});
  try{
   const actor=await AdminSession.resolveUser(event),cap=AdminSession.capability(actor);
   if(!(cap&& (cap.read||cap.mediaRead||cap.owner)))return json(403,{ok:false,error:"Administrator read capability required"});
+  if(aso){
+   if(method==="GET")return json(200,{ok:true,report:PLAY_ASO.overview(PLAY_ASO_CONFIG)});
+   // A POST only analyzes provided exports in memory; no external writes, logging or persistence.
+   if(typeof event.body!=="string"||event.isBase64Encoded||Buffer.byteLength(event.body,"utf8")>2000000)return json(400,{ok:false,error:"INVALID_OR_OVERSIZE_REPORT"});
+   try{return json(200,{ok:true,report:PLAY_ASO.analyze(JSON.parse(event.body),PLAY_ASO_CONFIG)});}
+   catch(err){return json(400,{ok:false,error:typeof err.code==="string"&&/^[A-Z_]+$/.test(err.code)?err.code:"INVALID_REPORT"});}
+  }
   return json(200,{ok:true,report:await diagnostic(event)});
  }catch(e){const status=[401,403,503].includes(Number(e&&e.statusCode))?e.statusCode:500;return json(status,{ok:false,error:status===500?"Diagnostic unavailable":simpleError(e),code:e&&e.code||null});}
 };

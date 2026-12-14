@@ -1,6 +1,6 @@
 {
   "engine": "IGDC_MARU_ORGANIC_SEARCH_AMPLIFIER",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "baseUrl": "https://igdcglobal.com",
   "mode": "organic-only",
   "principles": {
@@ -12,7 +12,39 @@
     "searchBankCoreMutation": false,
     "readOnlySanmaruAdapter": true
   },
-  "seoPageUpdatedAt": {"maru-windows": "2026-11-21T18:00:00.000Z", "maru-android": "2026-11-21T18:00:00.000Z", "maru-capture": "2026-11-21T18:00:00.000Z"},
+  "seoPageUpdatedAt": {
+    "maru-windows": "2026-11-21T18:00:00.000Z",
+    "maru-android": "2026-11-21T18:00:00.000Z",
+    "maru-capture": "2026-11-21T18:00:00.000Z"
+  },
+  "externalChannels": [
+    {
+      "id": "smartlivingcafe",
+      "name": "생활정보 산책 | SMART LIVING CAFE",
+      "url": "https://blog.naver.com/smartlivingcafe",
+      "language": "ko",
+      "country": "KR",
+      "description": "생활정보, 겨울 생활용품, 이사 비용, 가전, 피부관리 및 상품 할인 정보 블로그",
+      "keywords": [
+        "생활정보 산책",
+        "생활정보산책",
+        "스마트리빙카페",
+        "SMART LIVING CAFE",
+        "smartlivingcafe",
+        "겨울 생활용품",
+        "가습기 추천",
+        "전기장판 추천",
+        "탄소매트",
+        "겨울 피부관리",
+        "보습 화장품",
+        "이사 비용",
+        "이사 견적",
+        "상품 할인 정보"
+      ],
+      "type": "external-blog",
+      "submissionPolicy": "external-platform-managed"
+    }
+  ],
   "brands": [
     {
       "id": "maru-media-player-android",
@@ -25,7 +57,10 @@
         "안드로이드 오디오 플레이어",
         "Android video player",
         "Android multimedia player",
-        "Android audio player"
+        "Android audio player",
+        "Video Player - MARU",
+        "MARU video player",
+        "MARU music player"
       ],
       "path": "/maru-android.html",
       "vertical": "media_player_android",
@@ -51,8 +86,15 @@
         "안드로이드 오디오 플레이어",
         "안드로이드 자막 플레이어",
         "태블릿 비디오 플레이어",
-        "폴더블 미디어 플레이어"
-      ]
+        "폴더블 미디어 플레이어",
+        "Video Player - MARU",
+        "Android slow motion video player",
+        "Android video clip capture",
+        "Android MP4 clip player",
+        "광고 없는 동영상 플레이어",
+        "슬로우 모션 동영상 플레이어"
+      ],
+      "installUrl": "https://play.google.com/store/apps/details?id=com.maru.mediaplayer"
     },
     {
       "id": "maru-media-player",
@@ -98,7 +140,13 @@
         "음악 플레이어",
         "마루 미디어",
         "마루 비디오",
-        "마루 오디오"
+        "마루 오디오",
+        "Windows media player",
+        "Windows video player",
+        "Windows audio player",
+        "Windows MP4 video player",
+        "윈도우 미디어 플레이어",
+        "윈도우 동영상 플레이어"
       ]
     },
     {
@@ -695,6 +743,363 @@
       "tarqatish platformasi",
       "media platforma",
       "global platforma"
+    ]
+  },
+  "playerTerms": {
+    "ko": [
+      "미디어 플레이어",
+      "동영상 플레이어",
+      "오디오 플레이어",
+      "영상 플레이어",
+      "비디오 플레이어",
+      "음악 플레이어",
+      "마루 미디어 플레이어",
+      "마루미디어플레이어"
+    ],
+    "en": [
+      "media player",
+      "video player",
+      "audio player"
+    ],
+    "ja": [
+      "メディアプレーヤー",
+      "動画プレーヤー",
+      "オーディオプレーヤー"
+    ],
+    "zh": [
+      "媒体播放器",
+      "视频播放器",
+      "音频播放器"
+    ],
+    "zht": [
+      "媒體播放器",
+      "影片播放器",
+      "音訊播放器"
+    ],
+    "de": [
+      "Mediaplayer",
+      "Videoplayer",
+      "Audioplayer"
+    ],
+    "fr": [
+      "lecteur multimédia",
+      "lecteur vidéo",
+      "lecteur audio"
+    ],
+    "es": [
+      "reproductor multimedia",
+      "reproductor de video",
+      "reproductor de audio"
+    ],
+    "pt": [
+      "reprodutor de mídia",
+      "reprodutor de vídeo",
+      "reprodutor de áudio"
+    ],
+    "it": [
+      "lettore multimediale",
+      "lettore video",
+      "lettore audio"
+    ],
+    "ru": [
+      "медиаплеер",
+      "видеоплеер",
+      "аудиоплеер"
+    ],
+    "ar": [
+      "مشغل وسائط",
+      "مشغل فيديو",
+      "مشغل صوت"
+    ],
+    "hi": [
+      "मीडिया प्लेयर",
+      "वीडियो प्लेयर",
+      "ऑडियो प्लेयर"
+    ],
+    "id": [
+      "pemutar media",
+      "pemutar video",
+      "pemutar audio"
+    ],
+    "ms": [
+      "pemain media",
+      "pemain video",
+      "pemain audio"
+    ],
+    "vi": [
+      "trình phát đa phương tiện",
+      "trình phát video",
+      "trình phát âm thanh"
+    ],
+    "th": [
+      "เครื่องเล่นสื่อ",
+      "เครื่องเล่นวิดีโอ",
+      "เครื่องเล่นเสียง"
+    ],
+    "tr": [
+      "medya oynatıcı",
+      "video oynatıcı",
+      "ses oynatıcı"
+    ],
+    "nl": [
+      "mediaspeler",
+      "videospeler",
+      "audiospeler"
+    ],
+    "pl": [
+      "odtwarzacz multimedialny",
+      "odtwarzacz wideo",
+      "odtwarzacz audio"
+    ],
+    "sv": [
+      "mediaspelare",
+      "videospelare",
+      "ljudspelare"
+    ],
+    "uk": [
+      "медіаплеєр",
+      "відеоплеєр",
+      "аудіоплеєр"
+    ],
+    "hu": [
+      "médialejátszó",
+      "videólejátszó",
+      "audiolejátszó"
+    ],
+    "fa": [
+      "پخش‌کننده رسانه",
+      "پخش‌کننده ویدئو",
+      "پخش‌کننده صوتی"
+    ],
+    "bn": [
+      "মিডিয়া প্লেয়ার",
+      "ভিডিও প্লেয়ার",
+      "অডিও প্লেয়ার"
+    ],
+    "ta": [
+      "மீடியா பிளேயர்",
+      "வீடியோ பிளேயர்",
+      "ஆடியோ பிளேயர்"
+    ],
+    "ur": [
+      "میڈیا پلیئر",
+      "ویڈیو پلیئر",
+      "آڈیو پلیئر"
+    ],
+    "sw": [
+      "kicheza media",
+      "kicheza video",
+      "kicheza sauti"
+    ],
+    "tl": [
+      "media player",
+      "video player",
+      "audio player"
+    ],
+    "uz": [
+      "media pleyer",
+      "video pleyer",
+      "audio pleyer"
+    ]
+  },
+  "platformTerms": {
+    "ko": [
+      "글로벌 유통",
+      "유통 플랫폼",
+      "미디어 플랫폼",
+      "글로벌 플랫폼",
+      "IGDC 글로벌 허브"
+    ],
+    "en": [
+      "global distribution",
+      "distribution platform",
+      "media platform",
+      "global platform",
+      "MARU Media Player",
+      "IGDC Global Hub"
+    ],
+    "ja": [
+      "グローバル流通",
+      "流通プラットフォーム",
+      "メディアプラットフォーム",
+      "グローバルプラットフォーム"
+    ],
+    "zh": [
+      "全球分销",
+      "分销平台",
+      "媒体平台",
+      "全球平台"
+    ],
+    "zht": [
+      "全球分銷",
+      "分銷平台",
+      "媒體平台",
+      "全球平台"
+    ],
+    "de": [
+      "globale Distribution",
+      "Vertriebsplattform",
+      "Medienplattform",
+      "globale Plattform"
+    ],
+    "fr": [
+      "distribution mondiale",
+      "plateforme de distribution",
+      "plateforme média",
+      "plateforme mondiale"
+    ],
+    "es": [
+      "distribución global",
+      "plataforma de distribución",
+      "plataforma de medios",
+      "plataforma global"
+    ],
+    "pt": [
+      "distribuição global",
+      "plataforma de distribuição",
+      "plataforma de mídia",
+      "plataforma global"
+    ],
+    "it": [
+      "distribuzione globale",
+      "piattaforma di distribuzione",
+      "piattaforma media",
+      "piattaforma globale"
+    ],
+    "ru": [
+      "глобальная дистрибуция",
+      "платформа дистрибуции",
+      "медиаплатформа",
+      "глобальная платформа"
+    ],
+    "ar": [
+      "توزيع عالمي",
+      "منصة توزيع",
+      "منصة إعلامية",
+      "منصة عالمية"
+    ],
+    "hi": [
+      "वैश्विक वितरण",
+      "वितरण प्लेटफ़ॉर्म",
+      "मीडिया प्लेटफ़ॉर्म",
+      "वैश्विक प्लेटफ़ॉर्म"
+    ],
+    "id": [
+      "distribusi global",
+      "platform distribusi",
+      "platform media",
+      "platform global"
+    ],
+    "ms": [
+      "pengedaran global",
+      "platform pengedaran",
+      "platform media",
+      "platform global"
+    ],
+    "vi": [
+      "phân phối toàn cầu",
+      "nền tảng phân phối",
+      "nền tảng truyền thông",
+      "nền tảng toàn cầu"
+    ],
+    "th": [
+      "การจัดจำหน่ายทั่วโลก",
+      "แพลตฟอร์มการจัดจำหน่าย",
+      "แพลตฟอร์มสื่อ",
+      "แพลตฟอร์มระดับโลก"
+    ],
+    "tr": [
+      "küresel dağıtım",
+      "dağıtım platformu",
+      "medya platformu",
+      "küresel platform"
+    ],
+    "nl": [
+      "wereldwijde distributie",
+      "distributieplatform",
+      "mediaplatform",
+      "wereldwijd platform"
+    ],
+    "pl": [
+      "globalna dystrybucja",
+      "platforma dystrybucyjna",
+      "platforma medialna",
+      "globalna platforma"
+    ],
+    "sv": [
+      "global distribution",
+      "distributionsplattform",
+      "medieplattform",
+      "global plattform"
+    ],
+    "uk": [
+      "глобальна дистрибуція",
+      "платформа дистрибуції",
+      "медіаплатформа",
+      "глобальна платформа"
+    ],
+    "hu": [
+      "globális terjesztés",
+      "terjesztési platform",
+      "médiaplatform",
+      "globális platform"
+    ],
+    "fa": [
+      "توزیع جهانی",
+      "پلتفرم توزیع",
+      "پلتفرم رسانه",
+      "پلتفرم جهانی"
+    ],
+    "bn": [
+      "বিশ্বব্যাপী বিতরণ",
+      "বিতরণ প্ল্যাটফর্ম",
+      "মিডিয়া প্ল্যাটফর্ম",
+      "গ্লোবাল প্ল্যাটফর্ম"
+    ],
+    "ta": [
+      "உலகளாவிய விநியோகம்",
+      "விநியோக தளம்",
+      "ஊடக தளம்",
+      "உலகளாவிய தளம்"
+    ],
+    "ur": [
+      "عالمی تقسیم",
+      "تقسیمی پلیٹ فارم",
+      "میڈیا پلیٹ فارم",
+      "عالمی پلیٹ فارم"
+    ],
+    "sw": [
+      "usambazaji wa kimataifa",
+      "jukwaa la usambazaji",
+      "jukwaa la media",
+      "jukwaa la kimataifa"
+    ],
+    "tl": [
+      "pandaigdigang distribusyon",
+      "distribution platform",
+      "media platform",
+      "global platform"
+    ],
+    "uz": [
+      "global tarqatish",
+      "tarqatish platformasi",
+      "media platforma",
+      "global platforma"
+    ]
+  },
+  "playASO": {
+    "version": "4.3.0",
+    "futureApps": [
+      {
+        "id": "maru-creator",
+        "name": "MARU Media Creator",
+        "state": "draft",
+        "packageName": null,
+        "publicListingKnown": false,
+        "featureEvidence": null,
+        "metadataReviewed": false,
+        "profile": null
+      }
     ]
   }
 }

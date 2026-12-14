@@ -16,39 +16,24 @@ const crypto = require("crypto");
 const ProfitabilityGate = require("../commerce-profitability-gate.v1");
 const MarketSaleScope = require("../market-sale-scope.v1");
 
-const ORIGIN = (process.env.URL || process.env.DEPLOY_PRIME_URL || "https://igdcglobal.com").replace(/\/+$/, "");
-const VERSION = "igdc-public-search-registry-v3.0.0-country-aware";
+const ORIGIN = "https://igdcglobal.com";
+const VERSION = "igdc-public-search-registry-v3.2.0-front-verified";
 const MARKET_EVIDENCE_MAX_AGE_DAYS = Math.max(1, Math.min(90, Number(process.env.SEARCH_MARKET_EVIDENCE_MAX_AGE_DAYS || 30)));
 
-const COMMERCE_SNAPSHOTS = Object.freeze([
-  "netlify/functions/data/search-exposure.public.json",
-  "netlify/functions/data/search-bank.snapshot.json",
-  "netlify/functions/search-bank.snapshot.json",
-  "data/search-bank.snapshot.json",
-  "netlify/functions/data/distribution.snapshot.json",
-  "netlify/functions/data/networkhub-snapshot.json",
-  "netlify/functions/data/tour-snapshot.json",
-  "netlify/functions/data/front.snapshot.json"
-]);
-const MEDIA_SNAPSHOTS = Object.freeze([
-  "netlify/functions/data/search-bank.snapshot.json",
-  "netlify/functions/search-bank.snapshot.json",
-  "data/search-bank.snapshot.json",
-  "netlify/functions/data/media.snapshot.json"
-]);
+const MEDIA_SNAPSHOT = "netlify/functions/data/media.snapshot.json";
 
 const HUB_TARGETS = Object.freeze([
-  ["home", "IGDC Global Platform | MARU Platform", "/home", 100],
-  ["distribution", "IGDC Global Distribution Hub", "/distributionhub", 98],
-  ["network", "IGDC Global Network Hub", "/networkhub", 92],
-  ["media", "IGDC Global Media Hub", "/mediahub", 92],
-  ["tour", "IGDC Global Travel & Tour", "/tour", 90],
-  ["donation", "IGDC Global Donation", "/donation", 75],
+  ["home", "IGDC Global Platform | MARU Platform", "/home.html", 100],
+  ["distribution", "IGDC Global Distribution Hub", "/distributionhub.html", 98],
+  ["network", "IGDC Global Network Hub", "/networkhub.html", 92],
+  ["media", "IGDC Global Media Hub", "/mediahub.html", 92],
+  ["tour", "IGDC Global Travel & Tour", "/tour.html", 90],
+  ["donation", "IGDC Global Donation", "/donation.html", 75],
   ["maru-windows", "MARU Media Player for Windows", "/maru-download.html", 96],
   ["support", "IGDC Help & Download Center", "/support.html", 70],
   ["maru-android", "MARU Media Player for Android", "/maru-android.html", 96],
   ["player-selection-guide", "MARU Media Player Windows and Android Selection Guide", "/igdc-amplify-maru.html", 94],
-  ["maru-capture", "MARU Capture Windows Screen Capture", "/maru-download.html#captureDownload", 95],
+  ["organic-directory", "IGDC / MARU official search and language directory", "/organic-search/index.html", 95],
   ["verified-market-directory", "IGDC Global Verified Country Product Directory", "/.netlify/functions/public-commerce-search-index", 91]
 ]);
 
@@ -61,9 +46,10 @@ function uniq(values){ return [...new Set((values||[]).map(text).filter(Boolean)
 function abs(p){ try { return new URL(p, ORIGIN).href; } catch(_e){ return ""; } }
 function clean(v,max=420){ return text(v).replace(/<[^>]*>/g," ").replace(/\s+/g," ").slice(0,max).trim(); }
 function validHttps(v){
+  if(!text(v))return "";
   try {
     const u=new URL(text(v),ORIGIN);
-    if(u.protocol!=="https:") return "";
+    if(u.protocol!=="https:"||u.username||u.password) return "";
     if(/^(?:example\.(?:com|org|net)|localhost)$/i.test(u.hostname)) return "";
     return u.href;
   } catch(_e){ return ""; }
@@ -75,7 +61,7 @@ function validImage(v){
 }
 function genericTitle(v){
   const s=low(v);
-  return !s || /^(?:product|item|details?|상품|제품|상품명 확인 중)$/.test(s) || /(?:^|\s)(?:sample|dummy|placeholder|test)\s*\d*$/i.test(s);
+  return !s || /^(?:product|item|details?|상품|제품|상품명 확인 중)$/.test(s) || /^(?:[a-z0-9_ -]+\s+)?(?:product|item)\s+\d+$/i.test(s) || /(?:^|\s)(?:sample|dummy|placeholder|test)\s*\d*$/i.test(s);
 }
 function placeholder(x){
   if(!x || typeof x!=="object") return true;
@@ -85,27 +71,27 @@ function placeholder(x){
   return genericTitle(title) || /placeholder|sample-card|\/sample\//i.test(image);
 }
 function blocked(x){
-  const status=low(x && (x.status||x.publicationStatus||x.reviewStatus));
-  return !!(x && (x.deleted===true || x.public===false || x.isPrivate===true || x.blocked===true || x.blockedReason || ["blocked","hold","held","excluded","draft","pending","unplaced","rejected","deleted"].includes(status)));
+  const statuses=[x&&x.status,x&&x.publicationStatus,x&&x.reviewStatus].map(low);
+  return !!(x && (x.deleted===true || x.public===false || x.isPrivate===true || x.blocked===true || x.blockedReason || statuses.some(status=>["blocked","hold","held","excluded","draft","pending","unplaced","rejected","deleted","private"].includes(status))));
 }
 function commercePublished(x){
   if(!x || typeof x!=="object" || placeholder(x) || blocked(x)) return false;
   const cp=plain(x.canonicalPublication);
-  if(low(cp.status)!=="published") return false;
+  if(low(cp.status)!=="published"||!text(cp.candidateId)) return false;
   const ccp=x.commerceCandidatePublication;
   if(!(ccp===true || (ccp && typeof ccp==="object"))) return false;
-  if(x.frontSupplyAllowed===false || x.snapshotEligible===false || x.searchBankEligible===false) return false;
+  if(x.frontMatched===false || x.isVisible===false || x.frontSupplyAllowed===false || x.snapshotEligible===false || x.searchBankEligible===false) return false;
   return true;
 }
 function mediaPublished(x){
   if(!x || typeof x!=="object" || placeholder(x) || blocked(x)) return false;
-  if(x.frontSupplyAllowed!==true || x.searchBankEligible===false || x.snapshotEligible===false) return false;
+  if(x.frontSupplyAllowed!==true || x.frontMatched===false || x.isVisible===false || x.searchBankEligible===false || x.snapshotEligible===false) return false;
   const contract=plain(x.mediaReleaseContract), release=plain(x.releaseContract);
   const released=contract.eligible===true || release.eligible===true || release.approved===true || x.realContent===true;
   const verified=x.verified===true || x.officialSource===true || low(x.verificationStatus)==="approved_for_snapshot";
   return released && verified;
 }
-function idOf(x){ return text(x && (x.id||x.contentId||x.productId||x.itemId||x.uid||x.sku||x.slotId)); }
+function idOf(x){ const id=text(x && (x.id||x.contentId||x.productId||x.itemId||x.uid||x.sku||x.slotId)); return id!=="."&&id!==".."&&/^[\p{L}\p{N}_.:@-]{1,220}$/u.test(id)?id:""; }
 function updatedOf(x){
   return text(x && (x.updatedAt||x.updated_at||x.publishedAt||plain(x.canonicalPublication).publishedAt||plain(x.mediaReleaseContract).releasedAt||plain(x.releaseContract).releasedAt));
 }
@@ -153,9 +139,16 @@ function collectObjects(doc, predicate){
   visit(doc,0);
   return out;
 }
-function sourceUrlOf(x){
-  return validHttps(x.externalProductUrl||x.productPageUrl||x.productDetailUrl||x.detailUrl||x.productUrl||x.originalProductUrl||x.url||x.href);
+function externalSellerUrl(v){
+  if(!/^https:\/\//i.test(text(v)))return "";
+  try{const u=new URL(text(v)),h=u.hostname.toLowerCase();
+    if(u.username||u.password||h==="igdcglobal.com"||h.endsWith(".igdcglobal.com")||
+      /^(?:example\.(?:com|org|net)|localhost)$/.test(h)||/\.(?:local|internal|test|invalid)$/.test(h)||
+      !h.includes(".")||/^[\d.]+$/.test(h)||h.includes(":"))return "";
+    u.hash="";return u.href;
+  }catch(_e){return "";}
 }
+function sourceUrlOf(x){return [x.externalProductUrl,x.officialProductUrl,x.productPageUrl,x.productDetailUrl,x.detailUrl,x.productUrl,x.product_url,x.productLink,x.originalProductUrl,x.sourceUrl,x.source_url,x.targetUrl,x.target_url,x.displayUrl,x.link,x.href,x.url,plain(x.canonicalSource).url,plain(x.canonicalSource).productUrl].map(externalSellerUrl).find(Boolean)||"";}
 function sellerOf(x){
   const src=plain(x.canonicalSource), supplier=plain(x.supplier), seller=plain(x.seller);
   return clean(src.name||seller.name||supplier.name||x.supplierName||x.sellerName,120);
@@ -164,7 +157,7 @@ function sellerOf(x){
 let countryCatalogCache=null;
 function countryCatalog(){
   if(countryCatalogCache) return countryCatalogCache;
-  const doc=readJson("netlify/functions/data/country-region-registry.v1.json") || {};
+  const doc=readJson("netlify/functions/data/country-region-registry.v1.json") || (()=>{try{return require("../../data/country-region-registry.v1.json");}catch(_e){return {};}})();
   const map={};
   for(const row of array(doc.countries)){
     const code=MarketSaleScope.normalizeCountry(row&&row.code);
@@ -206,7 +199,7 @@ function verifiedMarketsOf(x){
   }
   return [...byCountry.values()].sort((a,b)=>a.country.localeCompare(b.country));
 }
-function normalizeCommerceItem(x){
+function normalizeCommerceItem(x,approvedMarkets){
   if(!commercePublished(x)) return null;
   const id=idOf(x), title=clean(x.title||x.productName||x.name,180), sourceUrl=sourceUrlOf(x);
   if(!id || id.length>220 || !/^[\p{L}\p{N}_.:@-]+$/u.test(id) || !title || !sourceUrl) return null;
@@ -219,7 +212,7 @@ function normalizeCommerceItem(x){
   const price=Number.isFinite(priceRaw)&&priceRaw>0&&/^[A-Z]{3}$/.test(currency)?priceRaw:null;
   const country=MarketSaleScope.normalizeCountry(x.country||plain(x.placement).country||plain(x.ipSlot).marketCountry||plain(x.marketScope).marketCountry);
   const region=MarketSaleScope.normalizeRegion(x.region||plain(x.placement).region||plain(x.marketScope).marketRegion,country);
-  const seller=sellerOf(x), markets=verifiedMarketsOf(x);
+  const seller=sellerOf(x), markets=Array.isArray(approvedMarkets)?approvedMarkets:verifiedMarketsOf(x);
   if(!markets.length) return null;
   return {
     kind:"commerce", id, candidateId:text(plain(x.canonicalPublication).candidateId), title, description, image, brand, model, category, seller,
@@ -233,7 +226,7 @@ function normalizeCommerceItem(x){
     commercialPriority:commercialPriorityOf(x),
     rankingScore:rankingScoreOf(x),
     pinned:pinnedOf(x),
-    keywords:uniq([title,brand,model,category,seller,country,region,...markets.map(m=>m.nameEn),...markets.map(m=>m.nameKo)]),
+    keywords:uniq([title,clean(x.productName,180),clean(x.itemName,180),clean(x.displayName,180),clean(x.manufacturerName||x.manufacturer,110),brand,model,category,seller,country,region,...markets.map(m=>m.nameEn),...markets.map(m=>m.nameKo)]),
     fingerprint:text(plain(x.canonicalPublication).candidateFingerprint||plain(x.canonicalPublication).sourceDigest||plain(x.canonicalPublication).evidenceDigest)
   };
 }
@@ -300,29 +293,34 @@ function dedupe(items){
   });
 }
 function commerceTargets(){
-  const rows=[];
-  for(const rel of COMMERCE_SNAPSHOTS){
-    const doc=readJson(rel); if(!doc) continue;
-    for(const x of collectObjects(doc,v=>!!(v.canonicalPublication||v.commerceCandidatePublication))) rows.push(normalizeCommerceItem(x));
-  }
-  return dedupe(rows).filter(Boolean).slice(0,45000);
+  return commerceDetailRegistry().targets.slice(0,45000);
 }
 // Product detail identity is not SEO URL deduplication. A canonical card in
 // two approved sections may have two distinct IDs pointing to the same seller
 // URL. Keep both for exact-ID lookup without altering public search ranking.
 // The current build's hash-verified IP projection is authoritative, including
-// an intentionally empty release. A previous no-manifest deployment retains
-// its original reader; it does not invent a publication.
+// an intentionally empty release. Missing/invalid evidence fails closed.
 function detailTargetsFromProjection(doc){
-  if(!doc||doc.schema!=="igdc-search-exposure-public-v1"||doc.source!=="canonical-ip-slot-release"||!text(doc.canonicalReleaseId)||!Array.isArray(doc.items)||doc.itemCount!==doc.items.length)return null;
+  if(!doc||doc.schema!=="igdc-search-exposure-public-v1"||doc.source!=="canonical-ip-slot-release"||!text(doc.canonicalReleaseId)||!Number.isSafeInteger(doc.verifiedSnapshotCount)||doc.verifiedSnapshotCount<1||!Array.isArray(doc.items)||doc.itemCount!==doc.items.length)return null;
   const seen=new Map(),conflicts=new Set();
   for(const row of doc.items){
-    const item=normalizeCommerceItem(row);if(!item)continue;
-    // The original seller URL is identity-bound. Never merge evidence from a
-    // different seller destination or market-specific variant into this page.
-    const routes=plain(row.searchMarkets);
-    item.markets=item.markets.filter(m=>!routes[m.country]||sourceUrlOf(routes[m.country])===item.sourceUrl);
-    item.eligibleMarkets=item.markets.map(m=>m.country);if(!item.markets.length)continue;
+    if(!row||text(plain(row.canonicalPublication).releaseId)!==text(doc.canonicalReleaseId))continue;
+    const routes=plain(row.searchMarkets),source=sourceUrlOf(row),markets=[];
+    for(const [cc,route] of Object.entries(routes)){
+      const scope=plain(route&&route.marketScope),record=plain(scope.marketEvidence),placement=plain(route&&route.placement),slot=plain(route&&route.ipSlot);
+      if(!/^[A-Z]{2}$/.test(cc)||cc==="KP"||countryCatalog()[cc]?.enabled===false||
+        MarketSaleScope.normalizeCountry(scope.marketCountry)!==cc||MarketSaleScope.normalizeCountry(record.country)!==cc||
+        !source||sourceUrlOf(route)!==source)continue;
+      const verdict=MarketSaleScope.validateMarketRecord(record,{maxVerificationAgeDays:MARKET_EVIDENCE_MAX_AGE_DAYS,requireFresh:true});
+      if(!verdict.ok||!scope.marketEvidenceDigest||text(scope.marketEvidenceDigest)!==text(verdict.evidenceDigest))continue;
+      const region=MarketSaleScope.normalizeRegion(placement.region,cc);
+      if(!["home","distribution","network","tour"].includes(placement.page)||MarketSaleScope.normalizeCountry(placement.country)!==cc||!region||
+        slot.required!==true||MarketSaleScope.normalizeCountry(slot.marketCountry)!==cc||MarketSaleScope.normalizeRegion(slot.marketRegion,cc)!==region||slot.marketEvidenceDigest!==verdict.evidenceDigest||
+        !MarketSaleScope.validateMarketScope(scope,cc,region,{maxVerificationAgeDays:MARKET_EVIDENCE_MAX_AGE_DAYS,requireFresh:true}).ok)continue;
+      markets.push({country:cc,nameEn:marketName(cc,"en"),nameKo:marketName(cc,"ko"),regions:uniq(array(record.regions).map(v=>MarketSaleScope.normalizeRegion(v,cc)).filter(Boolean)),nationwide:record.nationwide===true,verifiedAt:text(record.verifiedAt),evidenceDigest:text(verdict.evidenceDigest)});
+    }
+    const item=normalizeCommerceItem(row,markets.sort((a,b)=>a.country.localeCompare(b.country)));
+    if(!item)continue;
     const prior=seen.get(item.id);
     if(prior){if(prior.sourceUrl!==item.sourceUrl||prior.title!==item.title||(prior.candidateId&&item.candidateId&&prior.candidateId!==item.candidateId))conflicts.add(item.id);else{prior.candidateId=prior.candidateId||item.candidateId;prior.markets=mergeMarkets(prior.markets,item.markets);prior.eligibleMarkets=prior.markets.map(m=>m.country);}}
     else seen.set(item.id,item);
@@ -333,17 +331,24 @@ let productDetailCache=null;
 function commerceDetailRegistry(){
   const now=Date.now();if(productDetailCache&&now<productDetailCache.until)return productDetailCache.value;
   const doc=readJson("netlify/functions/data/search-exposure.public.json");
-  const projected=detailTargetsFromProjection(doc);
-  const targets=projected===null?commerceTargets():projected;
+  const manifest=readJson("data/auto/ip-slot-manifest.json");
+  const manifestMatches=!manifest||(doc&&manifest.schema==="canonical-ip-slot-release-manifest-v1"&&manifest.canonicalReleaseId===doc.canonicalReleaseId&&(manifest.ipSlotPolicyDigest||null)===(doc.ipSlotPolicyDigest||null));
+  const projected=manifestMatches?detailTargetsFromProjection(doc):null;
+  const targets=projected===null?[]:projected;
   let until=now+30000;for(const item of targets)for(const market of item.markets){const stamp=Date.parse(market.verifiedAt);if(Number.isFinite(stamp))until=Math.min(until,stamp+MARKET_EVIDENCE_MAX_AGE_DAYS*86400000);}
   const hash=crypto.createHash("sha256").update(JSON.stringify(targets.map(x=>[x.id,x.sourceUrl,x.fingerprint,x.eligibleMarkets,x.markets.map(m=>m.evidenceDigest)]))).digest("hex");
-  const value={targets,hash,source:projected===null?"legacy_published_search_reader":"canonical_ip_detail_projection"};productDetailCache={value,until};return value;
+  const diagnostics={verifiedSnapshotCount:projected===null?null:doc.verifiedSnapshotCount,publishedCardCount:projected===null?null:Number.isSafeInteger(doc.publishedCardCount)?doc.publishedCardCount:null,conflictedProductCount:projected===null?null:Number.isSafeInteger(doc.conflictedProductCount)?doc.conflictedProductCount:null,projectedItemCount:projected===null?null:doc.itemCount,eligibleItemCount:targets.length,excludedAfterProjection:projected===null?null:doc.itemCount-targets.length};
+  const value={targets,hash,diagnostics,source:projected===null?"no_verified_public_front_release":"canonical_ip_detail_projection"};productDetailCache={value,until};return value;
 }
 function mediaTargets(){
+  const doc=readJson(MEDIA_SNAPSHOT),meta=plain(doc&&doc.meta);
+  if(!doc||meta.contentReady!==true||meta.sampleOnly===true)return [];
   const rows=[];
-  for(const rel of MEDIA_SNAPSHOTS){
-    const doc=readJson(rel); if(!doc) continue;
-    for(const x of collectObjects(doc,v=>v&&typeof v==="object"&&(v.mediaReleaseContract||v.releaseContract||v.realContent===true||v.frontSupplyAllowed===true))) rows.push(normalizeMediaItem(x));
+  // Only the actual front media snapshot, never the administrator/SearchBank pool.
+  for(const section of Object.values(plain(doc.sections))){
+    if(!Array.isArray(section)&&(section?.public===false||section?.isVisible===false||section?.frontSupplyAllowed===false||section?.enabled===false))continue;
+    const slots=Array.isArray(section)?section:array(section&&section.slots);
+    for(const x of slots)rows.push(normalizeMediaItem(x));
   }
   return dedupe(rows).filter(Boolean).slice(0,10000);
 }
@@ -371,25 +376,36 @@ function marketCommerceTargets(commerce){
 }
 function hubTargets(){
   const doc=plain(readJson("netlify/functions/data/search-exposure-maru-pages.json"));
-  const changed=plain(doc.pages);
-  const configured=plain(plain(readJson("netlify/functions/data/igdc-maru-organic-search.config.json")).seoPageUpdatedAt);
-  return HUB_TARGETS.map(([id,title,route,priority])=>{
-    const raw=id.startsWith("maru-")?text(changed[id]||configured[id]):"";
-    const parsed=Date.parse(raw);
+  const changed=plain(doc.pages),fingerprints=plain(doc.fingerprints);
+  const config=plain(readJson("netlify/functions/data/igdc-maru-organic-search.config.json"));
+  const configured=plain(config.seoPageUpdatedAt);
+  const entries=HUB_TARGETS.slice();
+  for(const kind of ["platform","maru"]){
+    for(const lang of Object.keys(plain(config.locales))){
+      if(!/^[a-z]{2,3}$/.test(lang))continue;
+      if(kind==="maru"&&lang==="ko")continue; // the original selection guide already covers this URL
+      entries.push([`guide-${kind}-${lang}`,kind==="maru"?"MARU Media Player":"IGDC Global Platform",`/igdc-amplify-${kind}${lang==="ko"?"":"-"+lang}.html`,kind==="maru"?94:85]);
+    }
+  }
+  return entries.map(([id,title,route,priority])=>{
+    const raw=text(changed[id]||configured[id]),parsed=Date.parse(raw);
     const updatedAt=raw&&Number.isFinite(parsed)&&parsed<=Date.now()+300000?new Date(parsed).toISOString():"";
-    return {kind:id.startsWith("maru-")?"software":"hub",id,title,url:abs(route),priority,commercialPriority:0,rankingScore:priority,updatedAt,keywords:uniq([title,"IGDC Global","IGDC Platform","MARU Platform"])};
+    const kind=id.startsWith("maru-")||id.startsWith("guide-maru")||id==="player-selection-guide"?"software":"hub";
+    return {kind,id,title,url:abs(route),priority,commercialPriority:0,rankingScore:priority,updatedAt,
+      fingerprint:text(fingerprints[id]),keywords:uniq([title,"IGDC Global","IGDC Platform","MARU Platform"])};
   });
 }
 function buildRegistry(){
-  const commerce=commerceTargets(), marketCommerce=marketCommerceTargets(commerce), media=mediaTargets(), hubs=hubTargets();
+  const detail=commerceDetailRegistry(),commerce=detail.targets.slice(0,45000), marketCommerce=marketCommerceTargets(commerce), media=mediaTargets(), hubs=hubTargets().filter(t=>t.id!=="verified-market-directory"||marketCommerce.length>0);
   const targets=[...commerce,...marketCommerce,...media,...hubs].sort(compareTargets);
-  const hash=crypto.createHash("sha256").update(JSON.stringify(targets.map(x=>[x.kind,x.id,x.marketCountry||"",x.title,x.url,x.updatedAt,x.commercialPriority,x.rankingScore,x.fingerprint||"",x.marketEvidenceDigest||""]))).digest("hex");
+  const hash=crypto.createHash("sha256").update(JSON.stringify(targets.map(x=>[x.kind,x.id,x.marketCountry||"",x.title,x.url,x.updatedAt,x.commercialPriority,x.rankingScore,x.fingerprint||"",x.marketEvidenceDigest||"",x.description||"",x.image||"",x.price??null,x.currency||"",x.sourceUrl||"",x.eligibleMarkets||[]]))).digest("hex");
   const countryCounts={};
   for(const t of marketCommerce) countryCounts[t.marketCountry]=(countryCounts[t.marketCountry]||0)+1;
   return {
     version:VERSION, generatedAt:new Date().toISOString(), hash, targets,
     counts:targets.reduce((m,x)=>(m[x.kind]=(m[x.kind]||0)+1,m),{}),
     countryCounts,
+    publicProjectionState:detail.source,publicProjectionDiagnostics:detail.diagnostics,
     commerceCount:commerce.length,
     marketCommerceCount:marketCommerce.length,
     mediaCount:media.length,
