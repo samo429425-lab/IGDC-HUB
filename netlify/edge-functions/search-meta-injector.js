@@ -134,7 +134,7 @@ export default async function handler(request, context) {
   if (request.method !== "GET" && request.method !== "HEAD") return context.next();
   const url = new URL(request.url);
   if (BOT_SKIP.some(p => url.pathname.startsWith(p))) return context.next();
-  if (/\/(?:search|content)(?:\.html)?\/?$/i.test(url.pathname)) {
+  if (/\/(?:search|content)(?:\.html)?\/?$/i.test(url.pathname) || (/^\/igdc-amplify-search(?:\.html)?\/?$/i.test(url.pathname) && url.searchParams.has("q"))) {
     const response = await context.next();
     const headers = new Headers(response.headers);
     headers.set("x-robots-tag", "noindex, follow");

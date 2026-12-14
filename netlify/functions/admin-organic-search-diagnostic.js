@@ -6,13 +6,14 @@ const {buildRegistry}=require("./lib/search-exposure/registry");
 const ENGINE=require("./global-search-exposure-engine");
 const PLAY_ASO=require("./lib/igdc-play-aso.v1");
 const INTEGRATED=require("./lib/igdc-search-integrated-audit.v1");
+const DEEP=require("./lib/igdc-search-deep-audit.v1");
 const PLAY_ASO_CONFIG=require("./data/igdc-maru-organic-search.config.json");
 let RUN_LEDGER;
 try{RUN_LEDGER=require("./lib/igdc-search-exposure-run-ledger");}
 catch(e){if(e&&e.code!=="MODULE_NOT_FOUND")throw e;RUN_LEDGER={readLatest:async()=>({state:"not-installed",record:null})};}
 const ORIGIN="https://igdcglobal.com";
 const PLAY="https://play.google.com/store/apps/details?id=com.maru.mediaplayer";
-const VERSION="igdc-maru-organic-search-admin-diagnostic-v1.11.0-integrated-audit";
+const VERSION="igdc-maru-organic-search-admin-diagnostic-v1.12.0-integrated-audit";
 const CHECKS=[
  ["platform-home","IGDC Global Platform","/home.html","platform"],
  ["platform-en","IGDC Global Platform (English)","/igdc-amplify-platform-en.html","platform"],
@@ -73,13 +74,13 @@ async function probe(id,label,path,group){
   try{
    response=await fetch(url,{method:"GET",headers:{"accept":"text/html,application/xml,text/plain;q=0.8","user-agent":"IGDC-ReadOnly-Diagnostic/1.0"},redirect:"follow",signal:controller.signal,cache:"no-store"});
    if(response.body&&typeof response.body.getReader==="function"){
-    const reader=response.body.getReader();let chunks=0;
+    const reader=response.body.getReader(),decoder=new TextDecoder();let chunks=0;
     while(chunks<byteLimit){
      const part=await reader.read();if(part.done)break;
-     body+=new TextDecoder().decode(part.value,{stream:true});
+     body+=decoder.decode(part.value,{stream:true});
      chunks+=part.value.length;
     }
-    if(chunks>=byteLimit){truncated=true;await reader.cancel().catch(()=>{});}
+    if(chunks>=byteLimit){truncated=true;await reader.cancel().catch(()=>{});}else body+=decoder.decode();
    }else{const raw=await response.text();truncated=raw.length>byteLimit;body=raw.slice(0,byteLimit);}
   }finally{clearTimeout(timeout);}
   const statusCode=response.status,ctype=String(response.headers.get("content-type")||"").toLowerCase();
@@ -99,8 +100,8 @@ async function probe(id,label,path,group){
    contentType:ctype.split(";")[0],title:cleanText(title).slice(0,120)||null,canonical:canonical||null,htmlTruncated:truncated,
    seoSignals:signals,
    hasNoindex,hasPlayLink:html?pageHasPlay:null,htmlOrSitemapRecognized:hasMarker,
-   checks:{httpOk:response.ok,contentTypeOk:correctType,markerPresent:hasMarker,indexableHint:!hasNoindex},
-   note:!response.ok?"The origin returned a non-success status":xml&&ctype.includes("html")?"Sitemap returned HTML instead of XML; inspect Netlify rewrites":!correctType||!hasMarker?"Unexpected response content":hasNoindex?"Noindex signal detected":!productValid?"Product route returned an unrelated shell or missing canonical/product schema":"Reachability is not proof of search ranking"};
+   checks:{httpOk:response.ok,contentTypeOk:correctType,markerPresent:hasMarker,indexableHint:!hasNoindex,fullDocumentRead:!truncated},
+   note:xml&&truncated?"Partial XML sample only; use deep sitemap audit for entire document":!response.ok?"The origin returned a non-success status":xml&&ctype.includes("html")?"Sitemap returned HTML instead of XML; inspect Netlify rewrites":!correctType||!hasMarker?"Unexpected response content":hasNoindex?"Noindex signal detected":!productValid?"Product route returned an unrelated shell or missing canonical/product schema":"Reachability is not proof of search ranking"};
  }catch(e){
   return{id,label,group,url,status:"unverified",httpStatus:null,elapsedMs:Date.now()-started,error:simpleError(e),
    note:"Live probe inconclusive; hosting, network policy, or timeout may be responsible"};
@@ -208,6 +209,7 @@ function assessSearchOperations({probes,registry,latest,checkpoint,seoFindings,n
  if((seoFindings||[]).length)issueList.push({priority:"critical",code:"seo-page-findings",evidence:"liveSeoInspection.findings",count:seoFindings.length,action:"Review each affected page and its canonical, description, and structured data"});
  if(runAgeMinutes===null)issueList.push({priority:"review",code:"run-receipt-unavailable",evidence:"runLedger.latest",action:"Verify the Netlify function execution log"});
  else if(runAgeMinutes>1440)issueList.push({priority:"review",code:"run-receipt-older-than-24h",evidence:"runLedger.latest.run_at",minutes:runAgeMinutes,action:"Verify Netlify scheduled function deployment and logs"});
+ if(registry?.hash&&latest?.registry_hash&&registry.hash!==latest.registry_hash)issueList.push({priority:"review",code:"registry-revision-not-last-run",evidence:"registry.hash/runLedger.latest.registry_hash",action:"Compare current-revision checkpoint coverage; a deployment or data update may explain the difference. Do not force resubmission."});
  if(slow.length)issueList.push({priority:"advisory",code:"slow-search-endpoints",evidence:"robotsAndSitemaps/targets.elapsedMs",count:slow.length,action:"Measure dynamic sitemap and product endpoint latency over multiple runs; review caching and data fetches"});
  if(registry?.publicProjectionDiagnostics?.conflictedProductCount>0)issueList.push({priority:"review",code:"public-product-identity-conflicts",evidence:"registry.publicProjectionDiagnostics.conflictedProductCount",count:registry.publicProjectionDiagnostics.conflictedProductCount,action:"Resolve conflicting product IDs, seller links and candidate identities in the approved front release; never bypass the guard."});
  if(registry&&registry.available&&registry.publicProjectionState!=="canonical_ip_detail_projection")issueList.push({priority:"review",code:"no-verified-front-search-projection",evidence:"registry.publicProjectionState",action:"Verify the canonical public IP front manifest and search projection; do not publish administrator candidates."});
@@ -241,13 +243,15 @@ function assessSearchOperations({probes,registry,latest,checkpoint,seoFindings,n
 async function diagnostic(event){
  const now=new Date().toISOString();
  const multilingualSearch=multilingualDiscoveryAudit();
- const [probes,key,ledger,checkpoint]=await Promise.all([
+ const [probes,key,ledger,checkpointDocument]=await Promise.all([
   Promise.all(CHECKS.map(row=>probe(...row))),indexNowKeyCheck(),RUN_LEDGER.readLatest(event),
-  typeof RUN_LEDGER.checkpointHealth==="function"?RUN_LEDGER.checkpointHealth(event):Promise.resolve({state:"not-installed"})
+  typeof RUN_LEDGER.readCheckpoints==="function"?RUN_LEDGER.readCheckpoints(event):Promise.resolve({state:"not-installed"})
  ]);
- let registry,productSample=null,countrySample=null;
+ const checkpoint=typeof RUN_LEDGER.checkpointHealth==="function"?await RUN_LEDGER.checkpointHealth(event,checkpointDocument):{state:"not-installed"};
+ let registry,currentRevisionCoverage=null,productSample=null,countrySample=null;
  try{
   const r=buildRegistry();
+  if(typeof ENGINE.currentCoverage==="function")currentRevisionCoverage=ENGINE.currentCoverage(r,checkpointDocument);
   const selected=(r.targets||[]).filter(x=>["maru-android","maru-windows","home"].includes(x.id)).map(x=>({id:x.id,url:x.url,updatedAt:x.updatedAt||null}));
   const products=(r.targets||[]).filter(x=>x.kind==="commerce"&&typeof x.url==="string");
   const markets=(r.targets||[]).filter(x=>x.kind==="commerce-market"&&typeof x.url==="string");
@@ -341,7 +345,7 @@ async function diagnostic(event){
   liveSeoInspection:{status:unknown.length?"incomplete":failed.length||seoFindings.length?"needs-review":"observed",
    findings:seoFindings,inspectedPages:allProbes.filter(x=>x.seoSignals).length,
    note:"Only selected URLs were inspected. Search ranking and indexed status require external search console evidence."},
-  transmissionEvidence:{latestReceipt:latest?"recorded":"missing",checkpoint,lastRecordedBacklog:latest&&latest.discovery||null,
+  transmissionEvidence:{latestReceipt:latest?"recorded":"missing",checkpoint,currentRevisionCoverage,registryMatchesLatestRun:registry?.hash&&latest?.registry_hash?registry.hash===latest.registry_hash:null,lastRecordedBacklog:latest&&latest.discovery||null,
    currentIndexNowKeyVerified:key.verification==="confirmed",
    scheduledTriggerVerified:false,searchEngineIndexedVerified:false,
    note:"Checkpoint counts are receipt evidence, never indexing or ranking guarantees."},
@@ -361,11 +365,24 @@ exports.handler=async(event)=>{
  const method=String(event&&event.httpMethod||"GET").toUpperCase();
  const aso=event?.queryStringParameters?.action==="play-aso";
  const integrated=event?.queryStringParameters?.action==="integrated-search-audit";
+ const deep=event?.queryStringParameters?.action==="search-deep-audit";
  if(method!=="GET"&&!(aso&&method==="POST"))return json(405,{ok:false,error:"GET or authorized ASO analysis POST only"});
  try{
   const actor=await AdminSession.resolveUser(event),cap=AdminSession.capability(actor);
   if(!(cap&& (cap.read||cap.mediaRead||cap.owner)))return json(403,{ok:false,error:"Administrator read capability required"});
   if(integrated)return json(200,{ok:true,report:await INTEGRATED.integrated(event,diagnostic)});
+  if(deep){
+   const q=event.queryStringParameters||{};
+   if(q.kind==="languages"&&/^\d{1,2}$/.test(String(q.batch??""))){
+    const batch=Number(q.batch);if(batch>=Math.ceil(DEEP.languageTargets(PLAY_ASO_CONFIG).length/DEEP.BATCH))return json(400,{ok:false,error:"INVALID_LANGUAGE_BATCH"});
+    return json(200,{ok:true,report:await DEEP.languages(PLAY_ASO_CONFIG,batch)});
+   }
+   if(Object.hasOwn(DEEP.ROOTS,q.kind)&&/^\d{1,2}$/.test(String(q.part??""))&&Number(q.part)<=12){
+    const part=Number(q.part);if(part&&!["global","direct","amplify","baidu"].includes(q.kind))return json(400,{ok:false,error:"INVALID_SITEMAP_BATCH"});
+    return json(200,{ok:true,report:await DEEP.sitemap(q.kind,part,buildRegistry())});
+   }
+   return json(400,{ok:false,error:"INVALID_DEEP_AUDIT_REQUEST"});
+  }
   if(aso){
    if(method==="GET")return json(200,{ok:true,report:PLAY_ASO.overview(PLAY_ASO_CONFIG)});
    // A POST only analyzes provided exports in memory; no external writes, logging or persistence.

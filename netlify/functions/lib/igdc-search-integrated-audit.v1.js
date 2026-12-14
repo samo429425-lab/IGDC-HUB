@@ -2,7 +2,7 @@
 /* Read-only official search evidence; never submit, mutate, or log credentials.
    Fixed origins, bounded responses, explicit missing states, no inferred ranks. */
 const crypto=require("node:crypto");
-const VERSION="4.4.0";
+const VERSION="4.5.0";
 const ORIGIN="https://igdcglobal.com";
 const DAY=86400000, MAX_BYTES=2*1024*1024, TIMEOUT=6500;
 const targets=[
@@ -82,10 +82,10 @@ async function google(env,fetcher,now){
   if(typeof tokenDoc.access_token!=="string"||!tokenDoc.access_token||tokenDoc.access_token.length>8192)fail("PROVIDER_TOKEN_MISSING");
   const headers={authorization:"Bearer "+tokenDoc.access_token,"content-type":"application/json"};
   const period=ranges(now);
-  async function query(range,page){
+  async function query(range,page,term){
    try{
     const body={startDate:range.startDate,endDate:range.endDate,type:"web",dataState:"final",rowLimit:1,aggregationType:page?"byPage":"byProperty"};
-    if(page)body.dimensionFilterGroups=[{filters:[{dimension:"page",operator:"equals",expression:page}]}];
+    if(page||term)body.dimensionFilterGroups=[{filters:[...(page?[{dimension:"page",operator:"equals",expression:page}]:[]),...(term?[{dimension:"query",operator:"equals",expression:term}]:[])]}];
     const res=await request("https://www.googleapis.com/webmasters/v3/sites/"+encodeURIComponent(p)+"/searchAnalytics/query",{method:"POST",headers,body:JSON.stringify(body)},fetcher);
     return{...googleMetric(res),period:range};
    }catch(e){return{...safeFailure(e),period:range};}
@@ -101,11 +101,13 @@ async function google(env,fetcher,now){
    }catch(e){return{...safeFailure(e),url};}
   }
   // One token exchange, one parallel bounded batch; no URL submission.
-  const jobs=await Promise.all([...Object.values(period).map(r=>query(r)),...targets.map(t=>query(period.current28,t[2])),...targets.map(t=>inspect(t[2]))]);
+  const watchTerms=["MARU Media Player","video player","media player","마루 미디어 플레이어","동영상 플레이어","미디어 플레이어"];
+  const jobs=await Promise.all([...Object.values(period).map(r=>query(r)),...targets.map(t=>query(period.current28,t[2])),...targets.map(t=>inspect(t[2])),...watchTerms.map(term=>query(period.current28,null,term))]);
   const windows=Object.fromEntries(Object.keys(period).map((k,i)=>[k,jobs[i]]));
   const pages=targets.map((t,i)=>({id:t[0],url:t[2],performance:jobs[4+i],indexInspection:jobs[4+targets.length+i]}));
+  const queryWatch=watchTerms.map((term,i)=>({term,...jobs[4+targets.length*2+i]}));
   const good=jobs.some(x=>x.state==="measured"||x.state==="observed"),bad=jobs.some(x=>x.state==="unavailable");
-  return{state:good?(bad?"partial":"connected"):bad?"unavailable":"no-data",source:"Google Search Console API",property:p,metrics:windows.current28.metrics,windows,changes:{sevenDay:delta(windows.current7,windows.previous7),twentyEightDay:delta(windows.current28,windows.previous28)},pages,note:"Final web-search data only. Page metrics are exact canonical URL samples, not totals for each whole product family. Missing rows are not zero; averages are supplied by Google."};
+  return{state:good?(bad?"partial":"connected"):bad?"unavailable":"no-data",source:"Google Search Console API",property:p,metrics:windows.current28.metrics,windows,changes:{sevenDay:delta(windows.current7,windows.previous7),twentyEightDay:delta(windows.current28,windows.previous28)},pages,queryWatch,queryWatchScope:"Six fixed editorial seed queries, not a list of user queries; missing rows remain unknown. Exact match only.",note:"Final web-search data only. Page metrics are exact canonical URL samples, not totals for each whole product family. Missing rows are not zero; averages are supplied by Google."};
  }catch(e){return safeFailure(e);}
 }
 function bingDate(v){
@@ -147,7 +149,8 @@ function receipt(report,name){
  const pick=name==="Bing"||name==="Naver"?"indexnow":name==="Baidu"?"baidu":name==="China Search"?"china-search":name==="Regional Search"?"regional-search":null;
  const p=pick==="indexnow"?(last?.indexnow_providers||[]).find(x=>x.engine===(name==="Naver"?"naver-indexnow":"indexnow-network")):null;
  const r=pick?(last?.details||[]).find(x=>x.engine===pick):null;
- return{lastRunAt:last?.run_at||null,adapter:pick,latestProviderStatus:p?.status||null,latestProviderHttpStatus:p?.http_status??null,latestAdapterStatus:r?.state||null,adapterCheckpoint:pick?adapters[pick]||null:null,scope:pick==="indexnow"?"Shared IndexNow adapter; network receipt is not provider-specific indexing.":"Adapter receipt only; not index proof."};
+ const historical=pick==="indexnow"?last?.provider_last_receipts?.[name==="Naver"?"naver-indexnow":"indexnow-network"]:null;
+ return{lastRunAt:last?.run_at||null,adapter:pick,latestProviderStatus:p?.status||null,latestProviderHttpStatus:p?.http_status??null,latestAdapterStatus:r?.state||null,lastActualProviderReceipt:historical||null,adapterCheckpoint:pick?adapters[pick]||null:null,scope:pick==="indexnow"?"Shared IndexNow adapter; network receipt is not provider-specific indexing.":"Adapter receipt only; not index proof."};
 }
 function combine(report,metrics,now=Date.now()){
  const channels=Array.isArray(report?.channels)?report.channels:[];
@@ -162,7 +165,7 @@ function combine(report,metrics,now=Date.now()){
  const t=targets.map(([id,label,url,probeId])=>({id,label,url,publicPage:(report?.targets||[]).find(x=>x.id===probeId)||null,google:metrics.google.pages?.find(x=>x.id===id)||null}));
  const registry=report?.registry||{},proj=registry.publicProjectionDiagnostics||{};
  const eligible=integer(proj.eligibleItemCount),projected=integer(proj.projectedItemCount);
- return{schema:"igdc-integrated-search-audit-v4.4.0",version:VERSION,generatedAt:new Date(now).toISOString(),readOnly:true,technicalState:report?.technicalError?"unavailable":"reported",portalCount:rows.length,portals:rows,targets:t,publicCoverage:{state:registry.publicProjectionState||"unverified",verifiedSnapshots:integer(proj.verifiedSnapshotCount),publishedCards:integer(proj.publishedCardCount),projectedProducts:projected,eligibleProducts:eligible,projectionRetentionRate:projected>0&&eligible!==null&&eligible<=projected?eligible/projected:null,verifiedProductScopeCount:integer(proj.verifiedProductScopeCount),multiRegionProductCountryPairs:integer(proj.multiRegionProductCountryPairs),verifiedProductScopesByCountry:proj.verifiedProductScopesByCountry||null,searchTargets:integer(registry.total),countryCounts:registry.countsByCountry||{},note:"Projection retention is not external search exposure rate; cards and unique products are different units."},googlePlay:{apps:report?.playASO?.apps||[],listingLinkPresent:report?.googlePlay?.listingLinkPresent??null,performanceState:"authorized-Play-Console-export-required",metrics:null,ranking:null,note:"Store listing clicks and acquisitions are separate; no automatic store ranking claim."},funnel:{windowsDownloads:null,androidInstalls:null,igdcRegistrations:null,source:"Existing download/revenue report or authorized analytics export required; search clicks alone do not establish attribution."},technicalReport:report||null,notes:["Configured, reachable, submitted, indexed and displayed are distinct states.","No common denominator exists for an overall cross-portal exposure percentage.","No secrets, fabricated search requests, indexing writes or automatic clicks."]};
+ return{schema:"igdc-integrated-search-audit-v4.5.0",version:VERSION,generatedAt:new Date(now).toISOString(),readOnly:true,technicalState:report?.technicalError?"unavailable":"reported",currentRevisionCoverage:report?.transmissionEvidence?.currentRevisionCoverage||null,registryMatchesLatestRun:report?.transmissionEvidence?.registryMatchesLatestRun??null,portalCount:rows.length,portals:rows,targets:t,publicCoverage:{state:registry.publicProjectionState||"unverified",verifiedSnapshots:integer(proj.verifiedSnapshotCount),publishedCards:integer(proj.publishedCardCount),projectedProducts:projected,eligibleProducts:eligible,projectionRetentionRate:projected>0&&eligible!==null&&eligible<=projected?eligible/projected:null,verifiedProductScopeCount:integer(proj.verifiedProductScopeCount),multiRegionProductCountryPairs:integer(proj.multiRegionProductCountryPairs),verifiedProductScopesByCountry:proj.verifiedProductScopesByCountry||null,searchTargets:integer(registry.total),countryCounts:registry.countsByCountry||{},note:"Projection retention is not external search exposure rate; cards and unique products are different units."},googlePlay:{apps:report?.playASO?.apps||[],listingLinkPresent:report?.googlePlay?.listingLinkPresent??null,performanceState:"authorized-Play-Console-export-required",metrics:null,ranking:null,note:"Store listing clicks and acquisitions are separate; no automatic store ranking claim."},funnel:{windowsDownloads:null,androidInstalls:null,igdcRegistrations:null,source:"Existing download/revenue report or authorized analytics export required; search clicks alone do not establish attribution."},technicalReport:report||null,notes:["Configured, reachable, submitted, indexed and displayed are distinct states.","No common denominator exists for an overall cross-portal exposure percentage.","No secrets, fabricated search requests, indexing writes or automatic clicks."]};
 }
 async function integrated(event,diagnostic,options={}){
  const now=options.now??Date.now(),env=options.env||process.env,fetcher=options.fetcher||globalThis.fetch;

@@ -25,7 +25,7 @@ function summary(report){
     indexnow_providers:(report&&report.results||[]).filter(x=>x&&x.adapter==="indexnow")
      .flatMap(x=>Array.isArray(x.providers)?x.providers:[]).slice(0,3).map(x=>({
       engine:String(x.engine||"").slice(0,40),status:String(x.status||"").slice(0,40),
-      http_status:Number.isInteger(Number(x.http&&x.http.statusCode))?Number(x.http.statusCode):null
+      http_status:x.http?.statusCode!=null&&Number.isInteger(Number(x.http.statusCode))?Number(x.http.statusCode):null
      })),
     discovery:{
      unacknowledged_count:safeNum(report&&report.discovery&&report.discovery.unacknowledgedCandidates),
@@ -40,10 +40,11 @@ function summary(report){
      duplicates_skipped:safeNum(report&&report.deduplication&&report.deduplication.duplicatesSkipped),
      pending_revisions:safeNum(report?.deduplication?.pendingRevisions),retry_deferred:safeNum(report?.deduplication?.retryDeferred)
     },
+    deletion_lifecycle:report?.deletionLifecycle?{state:String(report.deletionLifecycle.state||"unknown").slice(0,64),candidate_count:report.deletionLifecycle.candidateCount==null?null:safeNum(report.deletionLifecycle.candidateCount),checked:report.deletionLifecycle.checked==null?null:safeNum(report.deletionLifecycle.checked),confirmed_gone:report.deletionLifecycle.confirmedGone==null?null:safeNum(report.deletionLifecycle.confirmedGone),history_write:String(report.deletionLifecycle.historyWrite||"no-write").slice(0,64)}:null,
     details:(report&&report.results||[]).filter(x=>x&&x.adapter).slice(0,16).map(x=>({
       engine:String(x.adapter).slice(0,40),
       state:String(x.status||"unknown").slice(0,48),
-      count:Number.isFinite(Number(x.count))?safeNum(x.count):null
+      count:x.count!=null&&Number.isFinite(Number(x.count))?safeNum(x.count):null
     }))
   };
 }
@@ -149,7 +150,17 @@ async function bounded(operation){
 async function store(report,event){
   try{
     const record=summary(report);
-    await bounded(()=>openStore(event).setJSON(KEY,record));
+    await bounded(async()=>{
+      const s=openStore(event),old=await s.get(KEY,{type:"json"});
+      const receipts={};
+      for(const [name,x] of Object.entries(old?.provider_last_receipts||{})){
+       if(["indexnow-network","naver-indexnow"].includes(name)&&x&&["received","pending-verification","failed"].includes(x.status)&&Number.isFinite(Date.parse(x.at)))receipts[name]={status:x.status,http_status:Number.isInteger(x.http_status)?x.http_status:null,at:x.at};
+      }
+      for(const x of old?.indexnow_providers||[]){if(["indexnow-network","naver-indexnow"].includes(x.engine)&&!receipts[x.engine]&&["received","pending-verification","failed"].includes(x.status)&&Number.isFinite(Date.parse(old.run_at)))receipts[x.engine]={status:x.status,http_status:Number.isInteger(x.http_status)?x.http_status:null,at:old.run_at};}
+      for(const x of record.indexnow_providers)if(["indexnow-network","naver-indexnow"].includes(x.engine)&&["received","pending-verification","failed"].includes(x.status))receipts[x.engine]={status:x.status,http_status:x.http_status,at:record.run_at};
+      record.provider_last_receipts=receipts;
+      await s.setJSON(KEY,record);
+    });
     return{state:"stored"};
    }catch(e){const reason=reasonOf(e);const diagnostic=errorDetails(e,event,"write");console.warn("[IGDC_SEARCH_RECEIPT_WRITE]",reason,diagnostic.name,diagnostic.code,diagnostic.status);return{state:"storage-unavailable",reason,diagnostic};}
 }
@@ -199,8 +210,8 @@ async function readCheckpoints(event){
   return{state:any?"available":"empty",entries,shards};
  }catch(err){const reason=reasonOf(err);console.warn("[IGDC_SEARCH_CHECKPOINT_READ]",reason);return{state:"storage-unavailable",reason,entries:{}};}
 }
-async function checkpointHealth(event){
- const doc=await readCheckpoints(event),adapters={};
+async function checkpointHealth(event,existing){
+ const doc=existing||await readCheckpoints(event),adapters={};
  for(const name of ADAPTERS){
   const records=Object.values(doc.entries&&doc.entries[name]||{});
   let max=0,pending=0,retry=0;for(const r of records){if(r.state==="pending")pending++;else if(r.state==="retry")retry++;else max=Math.max(max,Number(r.at)||0);}
@@ -224,4 +235,13 @@ async function storeCheckpoints(entries,event,delta){
   return{state:"stored",shardsWritten:writes.length};
  }catch(err){const reason=reasonOf(err);console.warn("[IGDC_SEARCH_CHECKPOINT_WRITE]",reason);return{state:"storage-unavailable",reason};}
 }
-module.exports={store,readLatest,readCheckpoints,checkpointHealth,storeCheckpoints,_test:{location,summary,safeNum,reasonOf,errorDetails,runtimeFlags,messagePattern}};
+const PUBLIC_ROUTE_HISTORY_KEY="public-route-history-v1";
+async function readPublicRouteHistory(event){
+ try{const record=await bounded(()=>openStore(event).get(PUBLIC_ROUTE_HISTORY_KEY,{type:"json"}));return record?{state:"available",record}:{state:"empty",record:null};}
+ catch(_){return{state:"history-storage-unavailable",record:null};}
+}
+async function storePublicRouteHistory(record,event){
+ try{if(!record||Buffer.byteLength(JSON.stringify(record),"utf8")>4*1024*1024)return{state:"capacity-exceeded"};await bounded(()=>openStore(event).setJSON(PUBLIC_ROUTE_HISTORY_KEY,record));return{state:"stored"};}
+ catch(_){return{state:"history-storage-unavailable"};}
+}
+module.exports={store,readLatest,readCheckpoints,checkpointHealth,storeCheckpoints,readPublicRouteHistory,storePublicRouteHistory,_test:{location,summary,safeNum,reasonOf,errorDetails,runtimeFlags,messagePattern}};
