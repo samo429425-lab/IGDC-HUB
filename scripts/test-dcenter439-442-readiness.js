@@ -1,0 +1,58 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const M=require('../netlify/functions/lib/distribution-center-monitor423'),I=require('../netlify/functions/lib/distribution-center-intelligence413'),R=require('../netlify/functions/lib/distribution-center-readiness436');
+const now=Date.parse('2026-12-15T01:00:00Z'),iso=n=>new Date(n).toISOString(),at=iso(now);
+const ids=['domeme','domeggook','ownerclan','domesin','specialoffer'];
+const sample=(extra={})=>({schema:'igdc.supply142-watch/1',revision:146,group:'beauty',state:'observed_sample',at,complete:true,providers:ids.map((provider,i)=>({provider,code:'observed',matched:i===0?1:0})),rows:[{provider:'domeme',id:'123',observed_at:at,stock:0,cost:200,shipping:100}],changes:[{provider:'domeme',id:'123',changed:['stock']}],alerts:[{provider:'domeme',id:'123',reasons:['observed_zero_stock']}],...extra});
+const mon=x=>M.project(x,'beauty',now);
+// 439: verify scheduled sample coverage, freshness and integrity independently of status labels.
+test('439.01 complete sample matches actual provider row counts',()=>{const x=mon(sample());assert.equal(x.complete,true);assert.equal(x.observed_rows,1);assert.deepEqual(x.count_mismatch_providers,[]);});
+test('439.02 a missing row is not complete',()=>{const x=mon(sample({rows:[]}));assert.equal(x.complete,false);assert.deepEqual(x.count_mismatch_providers,['domeme']);});
+test('439.03 provider reported count unknown is not complete',()=>{const s=sample();s.providers[0].matched=null;assert.equal(mon(s).complete,false);});
+test('439.04 duplicate identical row is still a coverage conflict',()=>{const s=sample();s.rows.push({...s.rows[0]});const x=mon(s);assert.equal(x.complete,false);assert.equal(x.conflicting_rows,1);assert.equal(x.alerts.length,0);});
+test('439.05 future row withheld from sample and alerts',()=>{const s=sample();s.rows[0].observed_at=iso(now+1);const x=mon(s);assert.equal(x.invalid_rows,1);assert.equal(x.complete,false);assert.equal(x.alerts.length,0);});
+test('439.06 expired row cannot count as current sample',()=>{const s=sample();s.rows[0].observed_at=iso(now-600001);assert.equal(mon(s).invalid_rows,1);});
+test('439.07 provider timeout row cannot be counted',()=>{const s=sample();s.providers[0].code='provider_timeout';assert.equal(mon(s).observed_rows,0);});
+test('439.08 malformed rows and truncated samples stay partial',()=>{for(const rows of [null,Array(501).fill(sample().rows[0])]){const x=mon(sample({rows}));assert.equal(x.truncated_rows,true);assert.equal(x.complete,false);}});
+test('439.09 freshness uses precise time rather than rounded minutes',()=>{const ts=iso(now-180*60000-1);const s=sample({at:ts});s.rows[0].observed_at=ts;const x=mon(s);assert.equal(x.state,'stale_sample');assert.equal(x.complete,false);});
+test('439.10 malformed supplier id never contributes to counts',()=>{const s=sample();s.rows[0].id='../../secret';const x=mon(s);assert.equal(x.invalid_rows,1);assert.equal(x.observed_rows,0);assert.equal(x.complete,false);});
+// 440: cross-schema headquarters identity, scope and search checks.
+const raw=(extra={})=>({id:'r1',title:'검토 제조사',official_url:'https://firm.co.kr/',status:'approval_pending',source_ref:'commerce-country-supplier-discovery',updated_at:at,source_payload:{targetCountry:'KR',targetRegion:'NATIONWIDE',supplierProfile:{name:'검토 제조사',type:'manufacturer',officialUrl:'https://firm.co.kr/'},brokerageVerification:{official:true,responsibleEntity:true,legalIdentity:true,supplierResearchEligible:true,supplierReviewEligible:true,trustEvidenceReady:true},...extra}});
+const proj=x=>I.project(x,'KR',now);
+test('440.01 two consistent schemas accepted',()=>assert.ok(proj(raw({aiAutomation:{country:'KR',region:'NATIONWIDE'}}))));
+test('440.02 conflicting legacy country rejected',()=>assert.equal(proj(raw({targetCountry:'JP',aiAutomation:{country:'KR',region:'NATIONWIDE'}})),null));
+test('440.03 conflicting current country rejected',()=>assert.equal(proj(raw({aiAutomation:{country:'JP'}})),null));
+test('440.04 conflicting legacy subdivision rejected',()=>assert.equal(proj(raw({targetRegion:'KR-11',aiAutomation:{country:'KR',region:'NATIONWIDE'}})),null));
+test('440.05 conflicting current subdivision rejected',()=>assert.equal(proj(raw({aiAutomation:{region:'KR-11'}})),null));
+test('440.06 official address fragment rejected before normalization',()=>assert.equal(proj({...raw(),official_url:'https://firm.co.kr/#private'}),null));
+test('440.07 supplier profile URL fragment rejected',()=>{const x=raw();x.source_payload.supplierProfile.officialUrl='https://firm.co.kr/#review';assert.equal(proj(x),null);});
+test('440.08 long official site no longer hides valid company or category match',()=>{const x={name:'제조사',website:'https://firm.co.kr/'+'a'.repeat(310),type:'manufacturer'};assert.equal(I.termsMatch(x,'제조사 제조업체'),true);assert.equal(I.termsMatch(x,'other'),false);});
+test('440.09 pagination ceiling reports incomplete scope',async()=>{const rows=Array.from({length:51},(_,i)=>({...raw(),id:'r'+i}));const store={rest:(t,q)=>q,request:async()=>rows};const r=await I.ledger({offset:1000},{now,store});assert.equal(r.next,null);assert.equal(r.partial,true);assert.equal(r.page_limit_reached,true);assert.equal(r.coverage_scope,'hq_nationwide_ledger_page_only');});
+test('440.10 missing scope cannot be treated as current country',()=>assert.equal(proj(raw({targetCountry:undefined})),null));
+// 441: actionable evidence state, not invented readiness.
+const h={providers:{domeme:'configured_not_tested'},approved_feed_pages:1,retail_quote_pages:2,retail_site_count:0,rank_evidence_count:1};
+const r={state:'observed_checkpoint',research:{freshness:'recent'}};const m={state:'review_only',groups:[{state:'observed_sample',complete:true}]};
+const a=(hh=h,rr=r,mm=m)=>R.assess(hh,rr,mm);const get=(o,k)=>o.checks.find(x=>x.id===k);
+test('441.01 complete reports do not imply trade readiness',()=>{const x=a();assert.equal(x.live_ready,false);assert.equal(x.checks.length,6);assert.equal(get(x,'trade').reason,'verify_contract_and_settlement');});
+test('441.02 configured supply is unverified, not successful',()=>assert.equal(get(a(),'supply').state,'configured_unverified'));
+test('441.03 no supplier route is actionable',()=>assert.equal(get(a({...h,providers:{},approved_feed_pages:0}),'supply').reason,'no_supply_route'));
+test('441.04 configuration failure takes precedence over present credentials',()=>assert.equal(get(a({...h,approved_feed_state:'configuration_error'}),'supply').reason,'feed_configuration_error'));
+test('441.05 missing independent market route is actionable',()=>assert.equal(get(a({...h,retail_quote_pages:0,retail_site_count:0}),'market').reason,'no_independent_retail_route'));
+test('441.06 invalid retail configuration is explicit',()=>assert.equal(get(a({...h,retail_quote_state:'configuration_error'}),'market').reason,'retail_configuration_error'));
+test('441.07 paused HQ research does not look healthy',()=>assert.equal(get(a(h,{...r,research:{freshness:'recent',operator_paused:true}}),'research').reason,'research_paused'));
+test('441.08 absent and disabled monitor have different reasons',()=>{assert.equal(get(a(h,r,null),'monitor').state,'unknown');assert.equal(get(a(h,r,{state:'disabled',groups:[]}),'monitor').reason,'monitor_disabled');});
+test('441.09 stale sample cannot report recent observation',()=>assert.equal(get(a(h,r,{state:'review_only',groups:[{state:'stale_sample',complete:true}]}),'monitor').reason,'no_recent_complete_sample'));
+test('441.10 no rank evidence distinguished from unavailable report',()=>{assert.equal(get(a({...h,rank_evidence_count:0}),'trust').reason,'rank_evidence_missing');assert.equal(get(a(null),'trust').state,'unknown');assert.equal(get(a(),'trust').state,'configured_unverified');});
+// 442: UI wiring and isolation checks. Browser fixture checks are reported separately.
+const ui=fs.readFileSync('distribution-center/archive60-ui.js','utf8'),css=fs.readFileSync('distribution-center/archive60.css','utf8'),index=fs.readFileSync('distribution-center/index.html','utf8');
+const render=ui.split('function drawReady436()')[1].split('const readyControls436')[0];
+test('442.01 assessment shown in existing readiness panel',()=>{assert.match(render,/readiness436.assessment/);assert.match(render,/readyInfo436.append\(box\)/);});
+test('442.02 check is read only and does not request other endpoints',()=>assert.doesNotMatch(render,/fetch\(|request\(|mark\(|savePlan/));
+test('442.03 missing assessment remains backwards compatible',()=>assert.match(render,/checks\?\.schema==='igdc.procurement-action-checks\/1'/));
+test('442.04 unexpected live-ready claim not rendered',()=>assert.match(render,/checks.live_ready===false/));
+test('442.05 untrusted labels restricted to known own properties',()=>{for(const k of ['labels','states','reasons'])assert.match(render,new RegExp('Object.hasOwn\\('+k));});
+test('442.06 bounded action list and no raw HTML injection',()=>{assert.match(render,/checks.checks.slice\(0,6\)/);assert.doesNotMatch(render,/innerHTML|outerHTML/);});
+test('442.07 monitoring row inconsistency is visibly explained',()=>assert.match(ui,/자료 불일치 · 제외/));
+test('442.08 no extra download state, existing scope-reset remains',()=>{assert.match(ui,/function clear371\(\).*readiness436=null/);assert.match(ui,/ready371\(readyJson436,valid&&!!readiness436/);});
+test('442.09 CSS is scoped and responsive',()=>{assert.match(css,/\.dc436-summary \.dc442-check/);assert.match(css,/@media\(max-width:360px\)/);});
+test('442.10 correct cache revisions',()=>{assert.match(index,/archive60-ui.js\?v=(?:442|444|448|451|457|474|480)/);assert.match(index,/archive60.css\?v=(?:442|444|448|451|474|480)/);});

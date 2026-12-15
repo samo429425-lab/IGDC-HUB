@@ -1,0 +1,9 @@
+'use strict';
+(function(root){
+ const labels={auth_issuer_config:'Auth0 발급자 설정 확인',auth_public_client_missing:'Auth0 공개 클라이언트 설정 확인',auth_management_config:'Auth0 회원 조회 서비스 설정 확인',auth_service_unavailable:'Auth0 연결 장애',auth_service_response:'Auth0 응답 오류',auth_service_invalid_response:'Auth0 응답 형식 오류',dcenter_partial_config:'유통 DB 설정 일부 누락',dcenter_missing_config:'유통 DB 설정 누락',dcenter_invalid_url:'유통 DB 주소 설정 오류',archive_db_unavailable:'원장 DB 연결 실패',archive_db_invalid_response:'원장 DB 응답 형식 오류',archive_db_write_unknown:'저장 결과 미확인 · 원장 재조회 필요',local_rate_limit:'호출 제한 · 잠시 후 다시 조회',login_required:'로그인 재확인',permission_denied:'현재 관리 권한 확인',state_conflict:'동시 변경 · 원장 재조회',rate_limited:'호출 제한',service_unavailable:'서비스 연결 확인 필요'};
+ function retryAfter(value,now=Date.now()){if(typeof value!=='string'||!value.trim())return 0;const v=value.trim(),n=/^\d+$/.test(v)?Number(v):Math.ceil((Date.parse(v)-now)/1000);return Number.isFinite(n)&&n>0?Math.min(86400,n):0;}
+ function describe(status,body,retry=0){const code=body?.error_code;const label=typeof code==='string'&&Object.hasOwn(labels,code)?labels[code]:null;return label?label+' (HTTP '+status+')'+(status===429&&retry?' · '+retry+'초 후 조회':''):typeof body?.error==='string'&&body.error.length<=400?body.error:'서버 요청 오류 (HTTP '+status+')';}
+ function readback(response,country,ids,validRows){if(!Array.isArray(ids)||ids.length<1||ids.length>50||new Set(ids).size!==ids.length||response?.country!==country||response.more!==false)throw Error('원장 응답 범위 오류');const rows=validRows(response.rows,country);if(rows.some(r=>!ids.includes(r.id)))throw Error('원장 상품 범위 오류');return rows;}
+ function actionable(state){return ['session_only','archive_rechecked'].includes(state);}
+ const api={retryAfter,describe,readback,actionable};if(typeof module==='object'&&module.exports)module.exports=api;else root.DCenterOperation480=api;
+})(typeof window==='undefined'?globalThis:window);

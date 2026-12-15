@@ -1,0 +1,5 @@
+'use strict';
+const known=new Set(['auth_issuer_config','auth_public_client_missing','auth_management_config','auth_service_unavailable','auth_service_response','auth_service_invalid_response','dcenter_partial_config','dcenter_missing_config','dcenter_invalid_url','archive_db_unavailable','archive_db_invalid_response','archive_db_write_unknown']);
+function failure(err){const status=Number.isInteger(err?.statusCode)&&err.statusCode>=400&&err.statusCode<=599?err.statusCode:500;const local=status===429&&err?.discoveryCode==='local_rate_limit';const code=local?'local_rate_limit':known.has(err?.code)&&status===503?err.code:({401:'login_required',403:'permission_denied',409:'state_conflict',429:'rate_limited',503:'service_unavailable'})[status]||'request_failed';return {status,code};}
+function dbFailure(method,invalid=false){const read=method==='GET';const code=read?(invalid?'archive_db_invalid_response':'archive_db_unavailable'):'archive_db_write_unknown';return Object.assign(Error(read?'저장 상품 DB 연결 또는 응답 확인 필요':'저장 결과 미확인 · 원장을 다시 조회한 후 진행하세요.'),{statusCode:503,code});}
+module.exports={failure,dbFailure};

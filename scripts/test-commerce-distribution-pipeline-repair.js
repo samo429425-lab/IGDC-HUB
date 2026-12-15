@@ -30,12 +30,12 @@ async function testScopedLedger(){
   },select:async()=>[]
  };
  const {handler}=mocksLoaded('netlify/functions/commerce-candidate-management-ledger.js',{
-   './lib/global-slot-console-auth':{resolveUser:async()=>({roles:['owner']})},
+   './lib/distribution-center-auth':{requireCommerceHeadquarters:async()=>({roles:['owner'],role:'owner',sub:'test-operator',headquartersRole:'owner'})},
    './lib/global-slot-console-supabase':store
  });
  let offset=0,collected=[],calls=0,sawEmptyContinuation=false;
  do{
-  const result=await handler({httpMethod:'GET',queryStringParameters:{country:'KR',region:'NATIONWIDE',limit:'75',offset:String(offset)}});
+  const auth=require('../netlify/functions/lib/distribution-center-auth'),original=auth.requireCommerceHeadquarters;let result;try{auth.requireCommerceHeadquarters=async()=>({roles:['owner'],role:'owner',sub:'test-operator',headquartersRole:'owner'});result=await handler({httpMethod:'GET',queryStringParameters:{country:'KR',region:'NATIONWIDE',limit:'75',offset:String(offset)}});}finally{auth.requireCommerceHeadquarters=original;}
   assert.equal(result.statusCode,200,result.body);
   const parsed=JSON.parse(result.body);collected.push(...parsed.candidates.map(x=>x.candidateId));calls++;
   if(!parsed.candidates.length&&parsed.pagination.hasMore)sawEmptyContinuation=true;
@@ -66,7 +66,7 @@ async function testExclusionCleanup(){
   }
  };
  const handler=mocksLoaded('netlify/functions/commerce-candidate-queue-control.js',{
-  './lib/global-slot-console-auth':{resolveUser:async()=>({roles:['owner'],sub:'test-operator'})},
+  './lib/distribution-center-auth':{requireCommerceHeadquarters:async()=>({roles:['owner'],role:'owner',sub:'test-operator',headquartersRole:'owner'})},
   './lib/global-slot-console-supabase':store,
   './lib/commerce-country-automation.v1':{syncCandidateManagementResearchVisibilityByInput:async()=>({ok:true})}
  }).handler;
