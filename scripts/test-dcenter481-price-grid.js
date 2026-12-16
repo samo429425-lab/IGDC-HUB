@@ -1,0 +1,16 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const P=require('../distribution-center/pricing60-core');
+const plan={cost:19000,fulfillment:2000,other:1000,shipping:0,fee:5,margin:15,discount:2,tax:'standard',cost_evidence:'fixture verified cost',market:39000,market_evidence:'fixture market',market_date:'2026-12-15'};
+const now=new Date('2026-12-16T00:00:00Z');
+test('481 comparison fields round-trip separately',()=>{const p=P.normalize({...plan,factory_cost:14000,wholesale_cost:17500});assert.equal(p.factory_cost,14000);assert.equal(p.wholesale_cost,17500);assert.equal(p.cost,19000);assert.deepEqual(P.normalize(JSON.parse(JSON.stringify(p))),p);});
+test('481 old plan does not receive invented reference prices',()=>{const p=P.normalize(plan);assert.ok(!Object.hasOwn(p,'factory_cost')&&!Object.hasOwn(p,'wholesale_cost'));});
+test('481 references never substitute for actual cost or evidence',()=>{const q=P.estimate({...plan,cost:null,cost_evidence:'',factory_cost:10000,wholesale_cost:14000},'KR',now);assert.equal(q.ready,false);assert.equal(q.total,undefined);});
+test('481 independent references never change fee/tax/sale/profit',()=>{const a=P.estimate(plan,'KR',now),b=P.estimate({...plan,factory_cost:1,wholesale_cost:99999},'KR',now);for(const k of ['base','tax','fee','total','expenses','profit','margin','ready'])assert.equal(a[k],b[k]);});
+test('481 invalid reference prices rejected',()=>{for(const k of ['factory_cost','wholesale_cost'])for(const n of [-1,1.5,'2000',Infinity,1000000001])assert.throws(()=>P.normalize({...plan,[k]:n}));});
+test('481 clearing references preserves real purchase cost',()=>{const p=P.normalize({...plan,factory_cost:null,wholesale_cost:null});assert.equal(p.factory_cost,null);assert.equal(p.wholesale_cost,null);assert.equal(p.cost,19000);});
+const ui=fs.readFileSync('distribution-center/archive60-ui.js','utf8'),css=fs.readFileSync('distribution-center/archive60.css','utf8'),html=fs.readFileSync('distribution-center/index.html','utf8');
+test('481 grid is wired into original price worksheet, not daily panel',()=>{assert.match(ui,/if\(mode==='price'\)\{d.dataset.priceView=priceDetail481\?'detail':'grid'/);assert.match(ui,/for\(const row of visible\)compactPrice481\(row,body\);controls\(\);return/);assert.match(ui,/visible.filter\(r=>r.id===priceDetail481&&same\(scope\)\)/);});
+test('481 detail retains existing editor and scoped actions',()=>{assert.match(ui,/function priceOpen481\(row\)\{if\(working\|\|mode!=='price'\|\|!d.open\|\|!same\(scope\)/);assert.match(ui,/priceInputs\(row,tr\);const manage/);assert.match(ui,/action\(\(\)=>savePlans\(\[row\]\)\)/);});
+test('481 five columns with responsive container fallbacks',()=>{assert.match(css,/data-price-view=grid[^{}]*>tbody\{display:grid;grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);for(const n of [4,3,2])assert.match(css,new RegExp('grid-template-columns:repeat\\('+n+',minmax\\(0,1fr\\)\\)'));});
+test('481 versioned assets in admin, not public page',()=>{for(const name of ['archive60-ui.js','archive60.css','pricing60-core.js'])assert.ok(html.includes(name+'?v=481'));const publicHtml=fs.readFileSync('distribution-center/product.html','utf8');assert.ok(!publicHtml.includes('archive60-ui.js'));});
