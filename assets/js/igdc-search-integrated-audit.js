@@ -109,7 +109,7 @@
  const stateLabel=s=>({connected:"공식 API 연결",measured:"실측",partial:"일부 확인",recorded:"기록 확인",imported:"로컬 자료", "partial-import":"일부 자료","not-configured":"API 미설정","external-console-required":"콘솔 자료 필요","no-data":"보고된 자료 없음",unavailable:"확인 실패"})[s]||"미확인";
  function safeError(e){return /^[A-Z0-9_]+$/.test(String(e?.message||""))?String(e.message).slice(0,80):"REQUEST_OR_FORMAT_FAILED";}
  // v4.5.1 administrator-only evidence summary; do not change server API schema.
- const ADMIN_REVISION="4.5.1";
+ const ADMIN_REVISION="4.6.1";
  const int=v=>Number.isSafeInteger(v)&&v>=0?v:null;
  const time=v=>typeof v==="string"&&v.length<=40&&Number.isFinite(Date.parse(v))?new Date(v).toISOString():null;
  const obj=v=>v&&typeof v==="object"&&!Array.isArray(v)?v:null;
@@ -142,7 +142,7 @@
   const local=Array.isArray(report?.localEvidence)?report.localEvidence:[];
   const portals=(Array.isArray(report?.portals)?report.portals:[]).map(p=>({name:p.name,configuration:p.configurationState||"unverified",receipt:p.submission?.latestProviderStatus||p.submission?.lastActualProviderReceipt?.status||p.submission?.latestAdapterStatus||null,performance:p.performance?.state||"unverified",localEvidence:local.find(x=>x.provider===({Google:"google",Bing:"bing",Naver:"naver","Google Play":"google-play"}[p.name]))?.state||"not-provided"}));
   const countries=Object.entries(t.registry?.countsByCountry||{}).filter(([k,v])=>/^[A-Z]{2}$/.test(k)&&int(v)!==null&&v>0).map(([country,count])=>({country,count}));
-  return{schema:"igdc-operational-summary-v4.5.1",generatedAt:time(t.generatedAt),currentSnapshot:s,comparison:priorState==="invalid"?{state:"invalid-previous-report"}:compareSnapshots(s,prior),technical:{reachable:int(t.overview?.reachable),sampleTotal:int(t.overview?.probesTotal),needsReview:int(t.overview?.needsReview),keyVerified:t.indexNowKey?.verification==="confirmed"?true:t.indexNowKey?.verification?false:null,deepState:d.state||"unavailable",languageSummary:d.languageSummary||null,sitemapRoots:roots.map(x=>({kind:x.kind,state:x.state,issues:x.issues||[]})),registryChangedDuringAudit:d.registryChangedDuringAudit===true},countryCoverage:{countries,publicOnly:true},playLocaleCoverage:{configuredSiteLanguages:langs.length||null,storeLocales:Array.isArray(locales)&&locales.length?locales.length:null,distinctMappedSiteLanguages:mapped.length||null,missingSiteLanguages:langs.length&&mapped.length?missing:null,unexpectedSiteLanguages:langs.length&&mapped.length?extra:null},portals,windowsDownloadRequestsState:report?.windowsDownloadRequests?.state||"unavailable",note:"Read-only observations. Current revision receipts, indexing, impressions, clicks, downloads and installations are distinct. Historical comparison is optional administrator-local data, not independently authenticated."};
+  return{schema:"igdc-operational-summary-v4.5.1",generatedAt:time(t.generatedAt),currentSnapshot:s,comparison:priorState==="invalid"?{state:"invalid-previous-report"}:compareSnapshots(s,prior),technical:{reachable:int(t.overview?.reachable),sampleTotal:int(t.overview?.probesTotal),needsReview:int(t.overview?.needsReview),keyVerified:t.indexNowKey?.verification==="confirmed"?true:t.indexNowKey?.verification?false:null,deepState:d.state||"unavailable",languageSummary:d.languageSummary||null,sitemapRoots:roots.map(x=>({kind:x.kind,state:x.state,issues:x.issues||[],languageLinks:x.languageLinks||null})),routeLinkCoverage:d.routeLinkCoverage||null,registryChangedDuringAudit:d.registryChangedDuringAudit===true},countryCoverage:{countries,publicOnly:true},playLocaleCoverage:{configuredSiteLanguages:langs.length||null,storeLocales:Array.isArray(locales)&&locales.length?locales.length:null,distinctMappedSiteLanguages:mapped.length||null,missingSiteLanguages:langs.length&&mapped.length?missing:null,unexpectedSiteLanguages:langs.length&&mapped.length?extra:null},portals,windowsDownloadRequestsState:report?.windowsDownloadRequests?.state||"unavailable",note:"Read-only observations. Current revision receipts, indexing, impressions, clicks, downloads and installations are distinct. Historical comparison is optional administrator-local data, not independently authenticated."};
  }
  function install(win,doc){
   const root=doc.getElementById("igdc-organic-search-diagnostic");if(!root||doc.getElementById("igdc-os-integrated-download"))return false;
@@ -182,6 +182,8 @@
    f("이전 진단 비교",cmp.state==="comparable"?`접수 변화 ${cmp.acceptedDelta>=0?"+":""}${n(cmp.acceptedDelta)}개 · 미접수 변화 ${cmp.remainingDelta>=0?"+":""}${n(cmp.remainingDelta)}개 · 최근 실행 ${cmp.runAdvanced===true?"갱신":cmp.runAdvanced===false?"동일 또는 이전":"미확인"}`:({"registry-changed":"원장 변경 · 접수량 직접 비교 불가","not-provided":"이전 JSON 미입력","invalid-previous-report":"이전 JSON 형식 오류","invalid-time-order":"이전 JSON 시각 확인 필요","coverage-unavailable":"접수 자료 부족"}[cmp.state]||"미확인"));
    f("운영 경로",`${n(t.reachable)} / ${n(t.sampleTotal)} · 재검토 ${n(t.needsReview)}개`);
    f("정밀검증",`${({checked:"통과","needs-review":"검토 필요",incomplete:"미완료","incomplete-with-findings":"미완료·검토 필요","not-requested":"미실행",unavailable:"미확인"}[t.deepState]||"미확인")} · 다국어 ${n(t.languageSummary?.received)} / 120 · 검토 ${n(t.languageSummary?.needsReview)} · 사이트맵 루트 ${t.sitemapRoots.length} / 5`);
+   const links=t.routeLinkCoverage;
+   f("공통 다국어 검색 연결",links?.state==="checked"?`기존 프론트 ${n(links.frontChecked)} / 210 · 검색 안내 ${n(links.guideChecked)} / 60 · 오류 0`:links?.state==="needs-review"?`재검토 · 기존 프론트 ${n(links.frontChecked)} / 210 · 검색 안내 ${n(links.guideChecked)} / 60` : "미확인 · 사이트맵 정밀검증 필요");
    f("공개 상품 국가",o.countryCoverage.countries.length?o.countryCoverage.countries.map(x=>x.country+" "+n(x.count)).join(" / "):"미확인");
    f("Play 언어 대응",`${n(p.storeLocales)}개 스토어 로케일 / ${n(p.distinctMappedSiteLanguages)}개 사이트 언어 · 미대응 ${p.missingSiteLanguages===null?"미확인":p.missingSiteLanguages.join(", ")||"없음"}`);
    f("Windows 다운로드",stateLabel(o.windowsDownloadRequestsState)+" · 설치/검색 기여 별도");
@@ -190,12 +192,20 @@
   const head=make("thead"),hr=make("tr");["검색 포털","연결·최근 접수","실제 실적 상태","노출 / 클릭"].forEach(t=>hr.appendChild(make("th",t)));head.appendChild(hr);table.appendChild(head);const body=make("tbody");table.appendChild(body);const scroll=make("div");scroll.className="os-scroll";scroll.appendChild(table);panel.appendChild(scroll);
   host.appendChild(panel);
   function show(report){
+   const g=(report.portals||[]).find(p=>p.name==="Google")?.performance;
+   const d=g?.maruDiscovery; const line=make("div");line.appendChild(make("strong","MARU 일반 검색어 실적 (한국어·영어 표본, 28일) : "));
+   const seg=d?.segments?.genericKoEnNonBrand,cur=seg?.current28?.metrics,prev=seg?.previous28?.metrics;
+   line.appendChild(doc.createTextNode(cur?`노출 ${cur.impressions.toLocaleString()} / 클릭 ${cur.clicks.toLocaleString()} · 이전 28일 ${prev?`노출 ${prev.impressions.toLocaleString()} / 클릭 ${prev.clicks.toLocaleString()}`:"자료 없음"}`:stateLabel(g?.state==="not-configured"?g.state:seg?.current28?.state||d?.state)+" · 실제 노출 증가 미확인"));summaryBox.appendChild(line);
+   for(const [id,label] of [["nonBrandAllLanguages","전체 언어 MARU/마루 미포함 검색어"],["windowsLanding","Windows 다운로드 페이지"],["androidLanding","Android 안내 페이지"],["localizedGuides","다국어 플레이어 안내"]]){
+    const x=d?.segments?.[id],a=x?.current28?.metrics,b=x?.previous28?.metrics,l=make("div");l.appendChild(make("strong",label+" (28일) : "));
+    l.appendChild(doc.createTextNode(a?`노출 ${a.impressions.toLocaleString()} / 클릭 ${a.clicks.toLocaleString()} · 이전 ${b?`노출 ${b.impressions.toLocaleString()} / 클릭 ${b.clicks.toLocaleString()}`:"미확인"}`:stateLabel(x?.current28?.state||g?.state)));summaryBox.appendChild(l);
+   }
    body.replaceChildren();for(const p of report.portals||[]){const tr=make("tr"),local=report.localEvidence?.find(x=>x.provider===({"Google":"google","Bing":"bing","Naver":"naver","Google Play":"google-play"}[p.name]));
     const m=p.performance?.metrics,receipt=p.submission?.latestProviderStatus||p.submission?.lastActualProviderReceipt?.status||p.submission?.latestAdapterStatus||"접수 미확인";
     const fields=[p.name,(p.configurationState||"미확인")+" · "+receipt,stateLabel(p.performance?.state)+(local?.state==="imported"||local?.state==="partial-import"?" / 로컬 CSV 있음":""),m?.impressions!=null&&m?.clicks!=null?`${m.impressions.toLocaleString()} / ${m.clicks.toLocaleString()}`:local?.observedRowSums?.impressions!=null||local?.observedRowSums?.clicks!=null?`${local.observedRowSums.impressions??"—"} / ${local.observedRowSums.clicks??"—"} (CSV 행 합계)`:"— / —"];
     fields.forEach(x=>tr.appendChild(make("td",x)));body.appendChild(tr);}
   }
-  function save(report){report.adminAuditRevision=ADMIN_REVISION;const blob=new win.Blob([JSON.stringify(report,null,2)+"\n"],{type:"application/json;charset=utf-8"}),url=win.URL.createObjectURL(blob),a=make("a");a.href=url;a.download="IGDC_Search_Integrated_Audit_v4.5.1_"+new Date().toISOString().replace(/[:.]/g,"-")+".json";a.style.display="none";doc.body.appendChild(a);a.click();a.remove();win.setTimeout(()=>win.URL.revokeObjectURL(url),1000);}
+  function save(report){report.adminAuditRevision=ADMIN_REVISION;const blob=new win.Blob([JSON.stringify(report,null,2)+"\n"],{type:"application/json;charset=utf-8"}),url=win.URL.createObjectURL(blob),a=make("a");a.href=url;a.download="IGDC_Search_Integrated_Audit_v4.6.1_"+new Date().toISOString().replace(/[:.]/g,"-")+".json";a.style.display="none";doc.body.appendChild(a);a.click();a.remove();win.setTimeout(()=>win.URL.revokeObjectURL(url),1000);}
   async function imported(){
    const list=[["igdc-os-gsc-csv","google"],["igdc-os-play-csv","google-play"],["igdc-os-bing-csv","bing"],["igdc-os-naver-csv","naver"]];
    return Promise.all(list.map(async([id,provider])=>{const f=doc.getElementById(id)?.files?.[0];if(!f)return{provider,state:"not-provided",metrics:null};try{return localCsv(await readFile(f),provider,confirm.checked);}catch(e){return{provider,state:"invalid-or-unconfirmed",reason:safeError(e),metrics:null};}}));
@@ -228,8 +238,12 @@
     if(x.state==="needs-review"&&(x.xmlRoot==="sitemapindex"||(x.kind==="baidu"&&x.parts>1)))return false;
     return x.state==="checked"||x.state==="needs-review";
    });
+   const staticLinks=roots.find(x=>x.kind==="static")?.languageLinks;
+   const guideLinks=checks.sitemaps.find(x=>x.kind==="amplify"&&x.part===1)?.languageLinks||roots.find(x=>x.kind==="amplify")?.languageLinks;
+   const validLinks=(x,expected)=>x&&x.checked===expected&&x.invalid===0&&x.missingRoutes===0&&x.unexpected===0;
+   checks.routeLinkCoverage={state:!staticLinks||!guideLinks?"unavailable":validLinks(staticLinks,210)&&validLinks(guideLinks,60)?"checked":"needs-review",frontChecked:staticLinks?.checked??null,guideChecked:guideLinks?.checked??null,static:staticLinks||null,amplify:guideLinks||null};
    const distinct=new Set(checks.languagePages.map(x=>x.path));
-   const completed=checks.expectedLanguagePages===120&&distinct.size===120&&checks.languagePages.length===120&&rootComplete&&!checks.errors.length&&!checks.registryChangedDuringAudit&&!checks.languagePages.some(x=>x.state==="unavailable")&&!checks.sitemaps.some(x=>x.state==="unavailable");
+   const completed=checks.expectedLanguagePages===120&&distinct.size===120&&checks.languagePages.length===120&&rootComplete&&checks.routeLinkCoverage.state!=="unavailable"&&!checks.errors.length&&!checks.registryChangedDuringAudit&&!checks.languagePages.some(x=>x.state==="unavailable")&&!checks.sitemaps.some(x=>x.state==="unavailable");
    const findings=checks.languagePages.filter(x=>x.state==="needs-review").length+checks.sitemaps.filter(x=>x.state==="needs-review").length;
    checks.state=completed?(findings?"needs-review":"checked"):findings?"incomplete-with-findings":"incomplete";
    checks.languageSummary={received:checks.languagePages.length,unique:distinct.size,checked:checks.languagePages.filter(x=>x.state==="checked").length,needsReview:checks.languagePages.filter(x=>x.state==="needs-review").length,unavailable:checks.languagePages.filter(x=>x.state==="unavailable").length};
@@ -248,12 +262,11 @@
     const report=technical.value.report;report.localEvidence=local.status==="fulfilled"?local.value:null;
     for(const p of report.portals||[]){const provider=({"Google":"google","Bing":"bing","Naver":"naver","Google Play":"google-play"})[p.name];if(provider)p.localEvidence=report.localEvidence?.find(x=>x.provider===provider)||null;}
     try{report.windowsDownloadRequests=windows.status==="fulfilled"?windowsSummary(windows.value):{state:"unavailable",reason:safeError(windows.reason)};}catch(e){report.windowsDownloadRequests={state:"unavailable",reason:safeError(e)};}
-    show(report);
     if(deep.checked){try{report.deepAudit=await deepAudit(auth,report);}catch(e){report.deepAudit={state:"incomplete",reason:safeError(e)};}}
     else report.deepAudit={state:"not-requested"};
     let prior=null,priorState="not-provided";
     const previousFile=previous.files?.[0];if(previousFile){try{prior=snapshot(JSON.parse(await readFile(previousFile)));priorState=prior&&prior.at?"provided":"invalid";}catch(_){priorState="invalid";}}
-    report.adminAuditRevision=ADMIN_REVISION;report.operationalSummary=operationalSummary(report,prior,priorState);showOperations(report.operationalSummary);
+    report.adminAuditRevision=ADMIN_REVISION;report.operationalSummary=operationalSummary(report,prior,priorState);showOperations(report.operationalSummary);show(report);
     report.downloadedAt=new Date().toISOString();save(report);
     status.textContent=(report.technicalState==="unavailable"?"기술 점검 일부 미완료 · ":"")+"종합 JSON 저장 요청 완료 · 포털 "+report.portalCount+"개 · 정밀점검 "+(report.deepAudit?.state||"미확인")+" · 미확인 실적은 미확인으로 기록했습니다.";
    }catch(e){status.textContent="종합 점검 오류 · "+safeError(e);try{save({schema:"igdc-integrated-search-audit-error-v4.5.0",readOnly:true,generatedAt:new Date().toISOString(),error:safeError(e)});}catch(_){}}

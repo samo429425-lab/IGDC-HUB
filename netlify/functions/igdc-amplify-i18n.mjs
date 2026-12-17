@@ -1,6 +1,6 @@
 // IGDC independent localized discovery pages — static URLs, dynamic server-rendered HTML.
 // Does not modify Netlify configuration, existing UI pages, product ranking, or front data.
-import { PAGES, LANGUAGES, LANGUAGE_NAMES } from "./lib/igdc-amplify/i18n-pages.mjs";
+import { PAGES, LANGUAGES, LANGUAGE_NAMES, MARU_WINDOWS_RELEASE_COPY, MARU_WINDOWS_EVIDENCE_VERSION } from "./lib/igdc-amplify/i18n-pages.mjs";
 
 const ORIGIN = "https://igdcglobal.com";
 const RTL = new Set(["ar", "fa", "ur"]);
@@ -26,13 +26,15 @@ function renderPage(kind,lang) {
  const url=publicUrl(kind,lang), title=esc(d.title), desc=esc(d.description);
  const playLink=kind==="maru"?`<p class="note"><a href="https://play.google.com/store/apps/details?id=com.maru.mediaplayer" target="_blank" rel="noopener noreferrer">${esc(PLAY_LABELS[lang]||PLAY_LABELS.en)}</a></p>`:"";
  // Only curated text/data from the previous 30-language release is used.
+ const release=kind==="maru"?MARU_WINDOWS_RELEASE_COPY[lang]:null;
+ const releaseSection=release?`<section aria-label="Windows ${esc(MARU_WINDOWS_EVIDENCE_VERSION)}"><h2>${esc(release.heading)}</h2><p><strong>Windows ${esc(MARU_WINDOWS_EVIDENCE_VERSION)}</strong> — ${esc(release.note)}</p><p><a href="/maru-download.html#maru-use-cases">Windows · MP4 / ${esc(MARU_WINDOWS_EVIDENCE_VERSION)}</a> · <a href="/maru-android.html#android-use-cases">Android · MARU Media Player</a></p></section>`:"";
  const ld=JSON.stringify(d.schema).replace(/</g,"\\u003c");
  return `<!doctype html>\n<html lang="${esc(pageLang(lang))}"${RTL.has(lang)?' dir="rtl"':''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`+
  `<title>${title}</title><meta name="description" content="${desc}"><meta name="robots" content="index,follow,max-image-preview:large">`+
  `<link rel="canonical" href="${url}">\n${alternates(kind)}\n`+
  `<meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${url}">`+
  `<script type="application/ld+json">${ld}</script><style>${CSS}</style></head>`+
- `<body><main><nav aria-label="IGDC official navigation">${d.navigation}</nav><article class="card">${d.article}${playLink}${languageNav(kind)}</article><footer>${d.footer}</footer></main></body></html>`;
+ `<body><main><nav aria-label="IGDC official navigation">${d.navigation}</nav><article class="card">${d.article}${releaseSection}${playLink}${languageNav(kind)}</article><footer>${d.footer}</footer></main></body></html>`;
 }
 export default async function handler(request) {
   const pathname=new URL(request.url).pathname;

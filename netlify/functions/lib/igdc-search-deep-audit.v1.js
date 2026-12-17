@@ -3,6 +3,7 @@
    The browser calls bounded batches; a failed batch never becomes a successful full audit. */
 const ORIGIN="https://igdcglobal.com", MAX_XML=12*1024*1024, MAX_HTML=720000, BATCH=6;
 const ROOTS={static:"/sitemap.xml",global:"/sitemap-global.xml",direct:"/.netlify/functions/global-search-sitemap",amplify:"/.netlify/functions/igdc-amplify-sitemap",baidu:"/.netlify/functions/igdc-amplify-baidu-sitemap"};
+const Routes=require("./search-route-links.v1");
 const DIRECTORY=ORIGIN+"/.netlify/functions/public-commerce-search-index";
 function err(code){throw Object.assign(new Error(code),{code});}
 function owned(value){try{const u=new URL(value);return u.origin===ORIGIN&&!u.username&&!u.password&&!u.hash?u.href:null;}catch(_){return null;}}
@@ -15,7 +16,7 @@ function sitemapXml(xml){
  // mismatched XML nesting. This is not a general XML/XSD validator.
  if(typeof xml!=="string"||Buffer.byteLength(xml)>MAX_XML||/<!DOCTYPE|<!ENTITY|<!\[CDATA\[/i.test(xml))err("INVALID_XML");
  const text=xml.replace(/^\uFEFF/,"").replace(/<!--[\s\S]*?-->/g,"").replace(/^\s*<\?xml[^?]*\?>/i,"");
- const token=/<[^>]+>|[^<]+/g,stack=[],locs=[];let m,at=0,root=null,entry=null,locText="",closed=false;
+ const token=/<[^>]+>|[^<]+/g,stack=[],locs=[],alternateRows=new Map();let m,at=0,root=null,entry=null,locText="",closed=false;
  while((m=token.exec(text))){
   if(m.index!==at)err("XML_TOKEN");at=token.lastIndex;const s=m[0];
   if(s.startsWith("<")){
@@ -25,12 +26,13 @@ function sitemapXml(xml){
    if(end){
     if(self||stack.pop()!==name)err("XML_NESTING");
     if(stack.length===2&&local==="loc"){if(!entry||entry.loc!==null)err("DUPLICATE_LOC");if(/&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[\da-f]+;)/i.test(locText))err("INVALID_ENTITY");entry.loc=decode(locText.trim());locText="";}
-    if(stack.length===1&&local===(root==="urlset"?"url":"sitemap")){if(!entry?.loc)err("MISSING_LOC");locs.push(entry.loc);entry=null;if(locs.length>50000)err("SITEMAP_LIMIT");}
+    if(stack.length===1&&local===(root==="urlset"?"url":"sitemap")){if(!entry?.loc)err("MISSING_LOC");locs.push(entry.loc);if(entry.alternates.length)alternateRows.set(entry.loc,entry.alternates);entry=null;if(locs.length>50000)err("SITEMAP_LIMIT");}
     if(!stack.length)closed=true;
    }else{
     if(!stack.length){if(root||closed||!["urlset","sitemapindex"].includes(local)||self)err("XML_ROOT");root=local;}
-    else if(stack.length===1){if(local!==(root==="urlset"?"url":"sitemap")||self)err("XML_ENTRY");entry={loc:null};}
+    else if(stack.length===1){if(local!==(root==="urlset"?"url":"sitemap")||self)err("XML_ENTRY");entry={loc:null,alternates:[]};}
     else if(stack.length===2&&local==="loc"){if(self)err("MISSING_LOC");locText="";}
+    else if(stack.length===2&&name==="xhtml:link"&&root==="urlset"){const a=attrs(s);if(entry.alternates.length>=64)err("ALTERNATE_LIMIT");entry.alternates.push({tag:a.hreflang,url:a.href,rel:a.rel});}
     else if(stack.length>=3&&stack[2]?.split(":").pop()==="loc")err("INVALID_LOC");
     if(!self)stack.push(name);
    }
@@ -40,7 +42,7 @@ function sitemapXml(xml){
   }
  }
  if(at!==text.length||stack.length||!root||!closed)err("XML_TRUNCATED");
- return{kind:root,locs};
+ return{kind:root,locs,alternateRows};
 }
 async function readOwned(path,max,fetcher=globalThis.fetch){
  let url=owned(ORIGIN+path);if(!url)err("UNOWNED_URL");
@@ -96,8 +98,22 @@ function auditSitemap(xml,kind,reg,part=0,headerHash=null){
   // Only known local generated parts may be followed, never arbitrary XML URLs.
   if(!["amplify"].includes(kind)||parts>12||d.locs.some((u,i)=>u!==partUrl(kind,i+1)))issues.push("INDEX_PARTS_NOT_SUPPORTED");
  }
+ // Verify reciprocal language groups without treating products as translations.
+ let languageLinks=null;
+ if(d.kind==="urlset"&&kind!=="baidu"){
+  const required=kind==="static"?Routes.FRONT:kind==="amplify"&&(!part||part===1)?Routes.GUIDES:[];
+  const complete=kind==="global"||kind==="direct"?Routes.completeFamilies(expected):new Set(required);
+  const missingRoutes=required.flatMap(f=>Routes.familyRows(f)).filter(x=>!seen.has(x.url)).length;
+  let checked=0,invalid=0,unexpected=0;
+  for(const u of seen){const f=Routes.familyOf(u);if(f&&complete.has(f)){checked++;if(!Routes.verifyAlternates(d.alternateRows.get(u),f))invalid++;}
+   else if(d.alternateRows.has(u))unexpected++;}
+  if(missingRoutes)issues.push("LANGUAGE_ROUTE_MISSING");
+  if(invalid)issues.push("LANGUAGE_ALTERNATE_MISMATCH");
+  if(unexpected)issues.push("UNEXPECTED_LANGUAGE_ALTERNATES");
+  languageLinks={checked,invalid,missingRoutes,unexpected,completeFamilies:[...complete]};
+ }
  if(duplicates)issues.push("DUPLICATE_URLS");if(foreign)issues.push("NON_OWNED_URLS");if(privateCount)issues.push("PRIVATE_OR_LEGACY_URLS");if(unapproved)issues.push("UNAPPROVED_DETAIL_URLS");
- return{state:issues.length?"needs-review":d.kind==="sitemapindex"?"index-parts-required":"checked",kind,part,xmlRoot:d.kind,locCount:d.locs.length,uniqueOwned:seen.size,duplicates,foreign,privateOrLegacy:privateCount,unapprovedDetails:unapproved,missing,extra,expectedCount,parts,sameRevision,registryHash:reg?.hash||null,issues,fullDocumentRead:true,note:"Protocol structure and approved URL membership audit, not a search index report or XSD validation."};
+ return{state:issues.length?"needs-review":d.kind==="sitemapindex"?"index-parts-required":"checked",kind,part,xmlRoot:d.kind,locCount:d.locs.length,uniqueOwned:seen.size,duplicates,foreign,privateOrLegacy:privateCount,unapprovedDetails:unapproved,missing,extra,expectedCount,parts,sameRevision,registryHash:reg?.hash||null,languageLinks,issues,fullDocumentRead:true,note:"Protocol structure and approved URL membership audit, not a search index report or XSD validation."};
 }
 async function sitemap(kind,part,reg,fetcher){
  if(!Object.hasOwn(ROOTS,kind)||!Number.isInteger(part)||part<0||part>12||(part&&!["global","direct","amplify","baidu"].includes(kind)))err("INVALID_SITEMAP_BATCH");

@@ -2,7 +2,7 @@
 /* Read-only official search evidence; never submit, mutate, or log credentials.
    Fixed origins, bounded responses, explicit missing states, no inferred ranks. */
 const crypto=require("node:crypto");
-const VERSION="4.5.0";
+const VERSION="4.6.1";
 const ORIGIN="https://igdcglobal.com";
 const DAY=86400000, MAX_BYTES=2*1024*1024, TIMEOUT=6500;
 const targets=[
@@ -82,10 +82,10 @@ async function google(env,fetcher,now){
   if(typeof tokenDoc.access_token!=="string"||!tokenDoc.access_token||tokenDoc.access_token.length>8192)fail("PROVIDER_TOKEN_MISSING");
   const headers={authorization:"Bearer "+tokenDoc.access_token,"content-type":"application/json"};
   const period=ranges(now);
-  async function query(range,page,term){
+  async function query(range,page,term,extraFilters=[]){
    try{
-    const body={startDate:range.startDate,endDate:range.endDate,type:"web",dataState:"final",rowLimit:1,aggregationType:page?"byPage":"byProperty"};
-    if(page||term)body.dimensionFilterGroups=[{filters:[...(page?[{dimension:"page",operator:"equals",expression:page}]:[]),...(term?[{dimension:"query",operator:"equals",expression:term}]:[])]}];
+    const body={startDate:range.startDate,endDate:range.endDate,type:"web",dataState:"final",rowLimit:1,aggregationType:page||extraFilters.some(f=>f.dimension==="page")?"auto":"byProperty"};
+    if(page||term||extraFilters.length)body.dimensionFilterGroups=[{filters:[...(page?[{dimension:"page",operator:"equals",expression:page}]:[]),...(term?[{dimension:"query",operator:"equals",expression:term}]:[]),...extraFilters]}];
     const res=await request("https://www.googleapis.com/webmasters/v3/sites/"+encodeURIComponent(p)+"/searchAnalytics/query",{method:"POST",headers,body:JSON.stringify(body)},fetcher);
     return{...googleMetric(res),period:range};
    }catch(e){return{...safeFailure(e),period:range};}
@@ -102,12 +102,26 @@ async function google(env,fetcher,now){
   }
   // One token exchange, one parallel bounded batch; no URL submission.
   const watchTerms=["MARU Media Player","video player","media player","마루 미디어 플레이어","동영상 플레이어","미디어 플레이어"];
-  const jobs=await Promise.all([...Object.values(period).map(r=>query(r)),...targets.map(t=>query(period.current28,t[2])),...targets.map(t=>inspect(t[2])),...watchTerms.map(term=>query(period.current28,null,term))]);
+  // Include both known canonical variants; query filters exclude unrelated IGDC pages.
+  const playerPage={dimension:"page",operator:"includingRegex",expression:"^https://igdcglobal[.]com/(maru-download|maru-android|igdc-amplify-maru(-[a-z]{2,3})?)([.]html)?$"};
+  const brand={dimension:"query",operator:"includingRegex",expression:"(?i)(maru|마루)"};
+  const nonBrand={...brand,operator:"excludingRegex"};
+  const generic={dimension:"query",operator:"includingRegex",expression:"(?i)(video player|media player|audio player|subtitle|playback speed|frame capture|동영상 플레이어|미디어 플레이어|영상 플레이어|자막|배속|프레임 캡처|mp4)"};
+  const pageFamily=name=>({dimension:"page",operator:"includingRegex",expression:"^https://igdcglobal[.]com/"+name+"([.]html)?$"});
+  const scopes=[{id:"allPlayerPages",filters:[playerPage]},{id:"brandMatched",filters:[playerPage,brand]},{id:"genericKoEnNonBrand",filters:[playerPage,nonBrand,generic]},
+   {id:"nonBrandAllLanguages",filters:[playerPage,nonBrand]},
+   {id:"windowsLanding",filters:[pageFamily("maru-download")]},
+   {id:"androidLanding",filters:[pageFamily("maru-android")]},
+   {id:"localizedGuides",filters:[pageFamily("igdc-amplify-maru(-[a-z]{2,3})?")]}];
+  const [jobs,playerJobs]=await Promise.all([
+   Promise.all([...Object.values(period).map(r=>query(r)),...targets.map(t=>query(period.current28,t[2])),...targets.map(t=>inspect(t[2])),...watchTerms.map(term=>query(period.current28,null,term))]),
+   Promise.all(scopes.flatMap(({filters})=>[query(period.current28,null,null,filters),query(period.previous28,null,null,filters)]))]);
+  const maruDiscovery={state:playerJobs.every(x=>x.state==="measured")?"measured":playerJobs.some(x=>x.state==="measured")?"partial":playerJobs.some(x=>x.state==="unavailable")?"unavailable":"no-data",scope:"Player landing pages and localized guide URLs; Google page-filtered web search",segments:Object.fromEntries(scopes.map(({id},i)=>[id,{current28:playerJobs[i*2],previous28:playerJobs[i*2+1],change:delta(playerJobs[i*2],playerJobs[i*2+1])}])),note:"Generic segment covers selected Korean/English terms only. The all-language segment excludes only literal MARU/마루 matches, not every possible brand spelling or anonymized query. Windows/Android landing and localized guide metrics are distinct page scopes, not platform installation attribution. Segments may not sum to total. Suppressed/missing queries are not zero. Download or install attribution is not measured."};
   const windows=Object.fromEntries(Object.keys(period).map((k,i)=>[k,jobs[i]]));
   const pages=targets.map((t,i)=>({id:t[0],url:t[2],performance:jobs[4+i],indexInspection:jobs[4+targets.length+i]}));
   const queryWatch=watchTerms.map((term,i)=>({term,...jobs[4+targets.length*2+i]}));
-  const good=jobs.some(x=>x.state==="measured"||x.state==="observed"),bad=jobs.some(x=>x.state==="unavailable");
-  return{state:good?(bad?"partial":"connected"):bad?"unavailable":"no-data",source:"Google Search Console API",property:p,metrics:windows.current28.metrics,windows,changes:{sevenDay:delta(windows.current7,windows.previous7),twentyEightDay:delta(windows.current28,windows.previous28)},pages,queryWatch,queryWatchScope:"Six fixed editorial seed queries, not a list of user queries; missing rows remain unknown. Exact match only.",note:"Final web-search data only. Page metrics are exact canonical URL samples, not totals for each whole product family. Missing rows are not zero; averages are supplied by Google."};
+  const allJobs=[...jobs,...playerJobs]; const good=allJobs.some(x=>x.state==="measured"||x.state==="observed"),bad=allJobs.some(x=>x.state==="unavailable");
+  return{state:good?(bad?"partial":"connected"):bad?"unavailable":"no-data",source:"Google Search Console API",property:p,metrics:windows.current28.metrics,windows,changes:{sevenDay:delta(windows.current7,windows.previous7),twentyEightDay:delta(windows.current28,windows.previous28)},pages,queryWatch,maruDiscovery,queryWatchScope:"Six fixed editorial seed queries, not a list of user queries; missing rows remain unknown. Exact match only.",note:"Final web-search data only. Page metrics are exact canonical URL samples, not totals for each whole product family. Missing rows are not zero; averages are supplied by Google."};
  }catch(e){return safeFailure(e);}
 }
 function bingDate(v){

@@ -2,6 +2,7 @@
 // Read-only search sitemap. Do not advertise private or unverified records.
 const {buildRegistry}=require("./lib/search-exposure/registry");
 const crypto=require("crypto");
+const {completeFamilies,alternateXml}=require("./lib/search-route-links.v1");
 const ORIGIN="https://igdcglobal.com",MAX_URLS=45000,DIRECTORY_PAGE_SIZE=80;
 // Bounded warm-instance cache avoids rebuilding large approved snapshots for every crawler.
 // A fresh Netlify instance always recomputes. This does not cache or publish private candidates.
@@ -38,12 +39,14 @@ function lastmod(v){
  if(!Number.isFinite(d)||d>Date.now()+300000)return "";
  return new Date(d).toISOString();
 }
-function urlset(targets){
- const rows=['<?xml version="1.0" encoding="UTF-8"?>','<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'];
+function urlset(targets,complete){
+ const rows=['<?xml version="1.0" encoding="UTF-8"?>','<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">'];
  for(const t of targets){
   rows.push("  <url>","    <loc>"+esc(t.url)+"</loc>");
   const stamp=lastmod(t.updatedAt||t.marketVerifiedAt);
   if(stamp)rows.push("    <lastmod>"+stamp+"</lastmod>");
+  const alt=alternateXml(t.url,complete);
+  if(alt)rows.push(alt);
   rows.push("  </url>");
  }
  return rows.concat("</urlset>").join("\n")+"\n";
@@ -63,7 +66,7 @@ exports.handler=async event=>{
   const renderKey=parts>1&&!part?"index":String(part||1);
   let entry=rendered.get(renderKey);
   if(!entry){
-   const body=parts>1&&!part?indexXml(parts):urlset(targets.slice(((part||1)-1)*MAX_URLS,(part||1)*MAX_URLS));
+   const body=parts>1&&!part?indexXml(parts):urlset(targets.slice(((part||1)-1)*MAX_URLS,(part||1)*MAX_URLS),completeFamilies(targets.map(x=>x.url)));
    const etag='"'+crypto.createHash("sha256").update(body).digest("hex")+'"';
    entry={body,etag};rendered.set(renderKey,entry);
   }
