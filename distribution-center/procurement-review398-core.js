@@ -14,9 +14,32 @@
   const q=B.quoteSummary(row,results,now);const quotes=q.offers.map(x=>x.total).filter(n=>cash(n,1));
   const observed=[];for(const r of Array.isArray(results)?results:[]){if(r?.id!==row.id||r.country!==row.country||r.revision!==row.revision||r.source!==row.record?.source_url||!['coupang','gmarket','auction','ssg','lotteon','oliveyoung'].includes(r.market)||r.read_only!==true||r.benchmark!==null||!fresh(r.checked_at,now))continue;
    const same=(Array.isArray(results)?results:[]).filter(x=>x?.market===r.market&&x.id===row.id&&x.country===row.country&&x.revision===row.revision&&x.source===row.record?.source_url&&x.read_only===true&&x.benchmark===null);if(same.length!==1)continue;
-   const offers=new Map(),bad=new Set();for(const o of Array.isArray(r.offers)?r.offers:[]){if(o?.currency!=='KRW'||o.comparable!==true||o.verified!==false||o.checkout_total!==null||!['brand_model_candidate_only','gtin_candidate_only'].includes(o.identity)||!cash(o.price,1)||typeof o.key!=='string'||!o.key.startsWith(r.market+':'))continue;if(offers.has(o.key)&&offers.get(o.key)!==o.price)bad.add(o.key);offers.set(o.key,o.price);}for(const o of Array.isArray(r.page_observations)?r.page_observations:[]){if(o?.source!=='approved_live_product_page'||o.market!==r.market||o.currency!=='KRW'||o.checkout_total!==null||o.shipping!==null||!fresh(o.checked_at,now)||!cash(o.price,1)||typeof o.key!=='string'||!o.key.startsWith(r.market+':'))continue;if(offers.has(o.key)&&offers.get(o.key)!==o.price)bad.add(o.key);offers.set(o.key,o.price);}for(const k of bad)offers.delete(k);if(offers.size)observed.push({market:r.market,price:Math.min(...offers.values())});}
+   const offers=new Map(),bad=new Set();for(const o of Array.isArray(r.offers)?r.offers:[]){if(o?.currency!=='KRW'||o.comparable!==true||o.verified!==false||o.checkout_total!==null||!['brand_model_candidate_only','gtin_candidate_only'].includes(o.identity)||!cash(o.price,1)||typeof o.key!=='string'||!o.key.startsWith(r.market+':'))continue;if(offers.has(o.key)&&offers.get(o.key)!==o.price)bad.add(o.key);offers.set(o.key,o.price);}for(const o of Array.isArray(r.page_observations)?r.page_observations:[]){if(o?.source!=='approved_live_product_page'||!['exact_title_model','gtin_brand_model_display_only'].includes(o.identity)||o.market!==r.market||o.currency!=='KRW'||o.checkout_total!==null||o.shipping!==null||!fresh(o.checked_at,now)||!cash(o.price,1)||typeof o.key!=='string'||!o.key.startsWith(r.market+':'))continue;if(offers.has(o.key)&&offers.get(o.key)!==o.price)bad.add(o.key);offers.set(o.key,o.price);}for(const k of bad)offers.delete(k);if(offers.size)observed.push({market:r.market,price:Math.min(...offers.values())});}
   const displays=observed.map(x=>x.price);const quoteMin=quotes.length>=2?Math.min(...quotes):null,displayMin=displays.length?Math.min(...displays):null;
   return {quote_min:quoteMin,quote_channels:quotes.length,display_min:displayMin,display_channels:displays.length,display_below_quote:quoteMin!==null&&displayMin!==null&&displayMin<quoteMin,comparison_basis:quoteMin!==null&&!(displayMin!==null&&displayMin<quoteMin)?'approved_quote_min':displayMin!==null?'indicative_display_min':null,comparison_total:quoteMin===null?displayMin:displayMin===null?quoteMin:Math.min(quoteMin,displayMin)};
+ }
+ // One read-only price decision, using the existing pricing engine and the exact current market scope.
+ function decision(row,plan,results,now=Date.now()){
+  const out={state:'scope_or_identity_hold',read_only:true,publish_allowed:false,price_write_allowed:false,order_allowed:false,market:null,recommended_total:null,recommended_base:null,estimated_profit:null,maximum_cost:null};
+  if(row?.country!=='KR'||row.pinned||row.registration?.state!=='unconfirmed'||row.record?.capture_type!=='structured_product'||row.record?.identity_review||row.record?.variant_conflict||!safe(row.record?.brand)||!safe(row.record?.model)||!safe(row.record?.source_url))return out;
+  const m=market(row,results,now);out.market=m;let p;try{p=P.normalize(plan||{});}catch{return {...out,state:'invalid_price_conditions'};}
+  if(p.cost_review_suppressed||!p.cost_evidence||!cash(p.cost,1))return {...out,state:'purchase_evidence_required'};
+  if(!cash(m.quote_min,1)||m.quote_channels<2)return {...out,state:'independent_market_quotes_required'};
+  if(m.display_below_quote)return {...out,state:'lower_market_lead_requires_check'};
+  if(!cash(p.fulfillment)||!cash(p.other)||!cash(p.shipping)||p.fee===null||p.margin===null||p.discount===null||!p.tax||p.tax!=='standard'&&!p.tax_evidence)return {...out,state:'cost_conditions_missing'};
+  if(row.sourcing?.fee_bps!=null&&row.sourcing.fee_bps!==Math.round(p.fee*100))return {...out,state:'fee_mismatch'};
+  const age=p.market_date?(Date.parse(new Date(now+9*3600000).toISOString().slice(0,10))-Date.parse(p.market_date))/86400000:Infinity;
+  const benchmark=cash(p.market,1)&&p.market_evidence&&age>=0&&age<=7?Math.min(p.market,m.quote_min):m.quote_min;
+  const ceiling=Math.min(benchmark-1,Math.floor(benchmark*(1-p.discount/100)));
+  out.benchmark=benchmark;
+  if(ceiling<1)return {...out,state:'price_above_target'};
+  // The market comparison includes shipping. Keep a strict price advantage even at zero requested discount.
+  const reviewed={...p,market:ceiling,discount:0,market_evidence:'approved current quote comparison (review only)',market_date:new Date(now+9*3600000).toISOString().slice(0,10),base:null};
+  const q=P.quote(reviewed,row.country,new Date(now)),r=P.resaleReview(reviewed,row.country,{},new Date(now));
+  out.maximum_cost=r.maximum_cost;
+  if(!q.ready||!cash(q.total,1)||q.total>ceiling)return {...out,state:'price_above_target'};
+  if(p.base!==null){const fixed=P.quote({...reviewed,base:p.base},row.country,new Date(now));if(!fixed.ready)return {...out,state:'manual_price_requires_review',recommended_total:q.total,recommended_base:q.base,estimated_profit:q.profit};return {...out,state:'manual_price_meets_review',recommended_total:fixed.total,recommended_base:fixed.base,estimated_profit:fixed.profit};}
+  return {...out,state:'candidate_price_review',recommended_total:q.total,recommended_base:q.base,estimated_profit:q.profit};
  }
  // Recompute supplied bulk evidence; keep each quantity in a separate group.
  function bulkEvidence(c,a){const q=c.bulk_quote;if(!q||q.verified!==false||q.currency!=='KRW'||a.payment_mode!=='prepay'||!a.local_unit_reported||!a.source||!a.observed_at||!Number.isSafeInteger(a.moq)||a.moq<2||a.stock<a.moq||q.quantity!==a.moq||!cash(a.cost,1)||!cash(a.shipping)||!['unit','lot'].includes(q.cost_basis)||!['unit','order'].includes(q.shipping_basis))return null;const total=a.cost*(q.cost_basis==='unit'?a.moq:1)+a.shipping*(q.shipping_basis==='unit'?a.moq:1);if(!Number.isSafeInteger(total)||total>1e12||q.total!==total||q.average_unit_cost!==Math.ceil(total/a.moq))return null;return {quantity:a.moq,total,average_unit_cost:q.average_unit_cost,verified:false};}
@@ -61,5 +84,5 @@
   }
   return result(pending()?'batch_limit':'finished_configured_scope');
  }
- const api={assess,market,report,coverage,bulkEvidence,scan};if(typeof module==='object'&&module.exports)module.exports=api;else root.DCenterProcurement398=api;
+ const api={assess,market,decision,report,coverage,bulkEvidence,scan};if(typeof module==='object'&&module.exports)module.exports=api;else root.DCenterProcurement398=api;
 })(typeof window==='undefined'?globalThis:window);

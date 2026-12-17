@@ -1,0 +1,27 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const D=require('../netlify/functions/lib/distribution-center-discovery');
+const M=require('../netlify/functions/lib/distribution-center-market301');
+const O=require('../netlify/functions/lib/distribution-center-domestic371');
+const now=Date.parse('2026-12-16T05:00:00Z');
+const row=()=>({id:'a'.repeat(64),member_id:'fixture',revision:0,country:'KR',record:{source_url:'https://www.adidas.co.kr/example/KJ5797.html',brand:'adidas',model:'KJ5797',title:'아디다스 테렉스 프리하이커 등산화',capture_type:'structured_product'},plan:{}});
+const retail=(r,extra={})=>({source_url:'https://www.coupang.com/vp/products/12345',brand:'adidas',title:r.record.title,market_model:r.record.model,origin:'search_structured_reference',market_offer:{currency:'KRW',value:120000},...extra});
+const response=(v,headers={})=>new Response(JSON.stringify(v),{headers:{'content-type':'application/json',...headers}});
+const env={BRAVE_SEARCH_API_KEY:'fixture'};
+test('bounded JSON enforces caller supplied byte limit on streamed content',async()=>{await assert.rejects(D.boundedJson(response({value:'x'.repeat(100)}),32));assert.deepEqual(await D.boundedJson(response({x:1}),32),{x:1});});
+test('bounded JSON rejects oversized declared length before reading',async()=>{await assert.rejects(D.boundedJson(response({x:1},{'content-length':'1000'}),32));});
+test('bounded JSON rejects invalid limits',async()=>{for(const n of [0,-1,Infinity,2000001])await assert.rejects(D.boundedJson(response({x:1}),n));});
+test('default bounded JSON is backward compatible',async()=>{assert.deepEqual(await D.boundedJson(response({value:'x'.repeat(100)})),{value:'x'.repeat(100)});});
+test('market lookup checks original page two after empty title fallback',async()=>{const r=row(),calls=[];const result=await M.read(r,'coupang',{env,now,search:async q=>{calls.push([q.term,q.page]);return {status:'ok',rows:q.page===1?[retail(r)]:[],more:calls.length===1,attempts:[]};}});assert.equal(calls.length,3);assert.deepEqual(calls[2],[calls[0][0],1]);assert.equal(result.offers[0].price,120000);});
+test('market lookup does not paginate after exact result',async()=>{const r=row();let calls=0;const result=await M.read(r,'coupang',{env,now,search:async()=>{calls++;return {status:'ok',rows:[retail(r)],more:true,attempts:[]};}});assert.equal(calls,1);assert.equal(result.offers.length,1);});
+test('market lookup does not paginate after provider denial',async()=>{let calls=0;await M.read(row(),'coupang',{env,now,search:async()=>({status:++calls===1?'empty':'provider_auth',rows:[],more:true,attempts:[]})});assert.equal(calls,2);});
+test('late exact market candidate is not discarded by earlier irrelevant rows',async()=>{const r=row();let calls=0;const result=await M.read(r,'coupang',{env,now,search:async q=>{calls++;return {status:'ok',rows:q.page===1?[retail(r)]:Array.from({length:40},()=>retail(r,{market_model:'WRONG123'})),more:calls===1,attempts:[]};}});assert.equal(result.offers.length,1);});
+test('explicit volume conflicts are rejected, equivalent units match',()=>{assert.equal(O.optionConflict('샴푸 500ml','샴푸 1L'),true);assert.equal(O.optionConflict('샴푸 500ml','샴푸 0.5L'),false);});
+test('explicit mass conflicts are rejected, equivalent units match',()=>{assert.equal(O.optionConflict('세제 1kg','세제 500g'),true);assert.equal(O.optionConflict('세제 1kg','세제 1000g'),false);});
+test('pack count conflicts are rejected without guessing missing count',()=>{assert.equal(O.optionConflict('비누 3개입','비누 1개'),true);assert.equal(O.optionConflict('비누 3개입','비누'),false);assert.equal(O.optionConflict('비누 3개입','비누 3개'),false);});
+test('ambiguous multiple capacity values are not treated as exact option conflict',()=>{assert.equal(O.optionConflict('샴푸 500ml 200ml','샴푸 500ml'),false);});
+test('market price for same model but different explicit pack size is rejected',()=>{const r=row();r.record.title='아디다스 세정제 500ml';assert.equal(M.offer(r,retail(r,{title:'아디다스 세정제 200ml'}),'coupang'),null);});
+const B=require('../distribution-center/price300-batch');
+async function supplierBatch(failure){let tick=now,attempts=0;const rows=Array.from({length:5},(_,i)=>({...row(),id:String(i)}));const result=await B.run(rows,{providers:['domeme'],gap:0,clock:()=>tick,needsSearch:()=>true,onRow:()=>{tick+=30000;},request:async q=>{if(q.action==='price300_check')return {result:{revision:0,source:rows[0].record.source_url,observation:{state:'supplier_id_unconfirmed'}}};attempts++;return {result:{state:attempts<3?failure:'observed',candidates:[]}};}});return {result,attempts};}
+test('temporary supplier faults recover inside same batch rather than holding every later product',async()=>{const {result,attempts}=await supplierBatch('provider_timeout');assert.equal(attempts,4);assert.equal(result.supplier_skipped,1);assert.equal(result.done,5);});
+test('unconfigured supplier remains held rather than repeatedly making invalid requests',async()=>{const {result,attempts}=await supplierBatch('not_configured');assert.equal(attempts,1);assert.equal(result.supplier_skipped,4);});

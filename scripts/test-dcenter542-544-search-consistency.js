@@ -1,0 +1,28 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const D=require('../netlify/functions/lib/distribution-center-discovery');
+const M=require('../netlify/functions/lib/distribution-center-market301');
+const Q=require('../netlify/functions/lib/distribution-center-market-quote320');
+const creds=[{provider:'brave',key:'fixture'},{provider:'google',key:'fixture',cx:'fixture'}];
+const q={market_price_review:true};
+const results={brave:{rows:[{id:'a'}],raw_count:1,more:true,status:'ok'},google:{rows:[{id:'b'}],raw_count:1,more:false,status:'ok'}};
+const run=async (acceptRows,query=q,overrides={})=>D.searchWithFallback(query,creds,async()=>{}, {cooldown:false,searcher:async(q,c)=>({...results[c.provider],...overrides[c.provider]}),acceptRows});
+test('542 merged market result preserves continuation even when later provider has none',async()=>{const r=await run(rows=>rows.some(x=>x.id==='b'));assert.equal(r.more,true);assert.deepEqual(r.rows.map(x=>x.id),['a','b']);});
+test('542 merged result preserves continuation even when no exact candidate found',async()=>{const r=await run(()=>false,q,{brave:{raw_count:1},google:{raw_count:2}});assert.equal(r.more,true);assert.equal(r.raw_count,3);});
+test('542 ordinary product search does not inherit other provider pagination',async()=>{const r=await run(rows=>rows.some(x=>x.id==='b'),{});assert.equal(r.more,false);assert.deepEqual(r.rows,[{id:'b'}]);});
+test('542 no provider continuation means no extra page',async()=>{const r=await run(()=>false,q,{brave:{more:false}});assert.equal(r.more,false);});
+const now=Date.parse('2026-12-17T00:00:00Z'),url='https://www.coupang.com/vp/products/12345';
+const row={id:'a'.repeat(64),member_id:'fixture',revision:1,country:'KR',record:{source_url:url,title:'Fixture AB123',brand:'Fixture',model:'AB123',capture_type:'structured_product'}};
+const iso=t=>new Date(t).toISOString();
+function reader(extra){let clock=now,calls=0;const read=M.makeReader(async(r,m)=>{calls++;return {id:r.id,country:r.country,revision:r.revision,market:m,source:r.record.source_url,read_only:true,benchmark:null,checked_at:iso(clock),offers:[{price:1000}],...extra(clock)};},{clock:()=>clock});return {read:()=>read(row,'coupang'),advance:n=>clock+=n,calls:()=>calls};}
+test('543 cache reuses offer until its actual expiry, then refreshes',async()=>{const r=reader(()=>({checkout_quotes:[{total:1100,expires_at:iso(now+1000)}]}));assert.equal((await r.read()).cache_state,'fresh');r.advance(500);assert.equal((await r.read()).cache_state,'warm_hit');r.advance(500);assert.equal((await r.read()).cache_state,'fresh');assert.equal(r.calls(),2);});
+test('543 an invalid expiry never gets cached',async()=>{const r=reader(()=>({page_observations:[{price:1000,expires_at:'invalid'}]}));await r.read();await r.read();assert.equal(r.calls(),2);});
+test('543 earliest expiry controls mixed evidence',async()=>{const r=reader(()=>({checkout_quotes:[{expires_at:iso(now+10000)}],page_observations:[{expires_at:iso(now+500)}]}));await r.read();r.advance(500);await r.read();assert.equal(r.calls(),2);});
+for(const state of ['provider_limit','provider_network','provider_format','provider_request','provider_http_error'])test('543 cache must not hide '+state,async()=>{const r=reader(()=>({state}));await r.read();await r.read();assert.equal(r.calls(),2);});
+const product=(extra={})=>({'@type':'Product',name:row.record.title,brand:row.record.brand,mpn:row.record.model,url,offers:{'@type':'Offer',price:1000,priceCurrency:'KRW',itemCondition:'https://schema.org/NewCondition',availability:'https://schema.org/InStock',...extra}});
+const page=(extra,t=now)=>Q.pageOffer(row,'coupang',url,'<script type="application/ld+json">'+JSON.stringify(product(extra))+'</script>',t);
+test('544 direct display observation exposes actual offer expiry',()=>{assert.equal(page({validThrough:iso(now+500)}).expires_at,iso(now+500));assert.equal(page({validThrough:iso(now+500)},now+501),null);});
+test('544 default page validity is capped at a day',()=>{assert.equal(page({validThrough:iso(now+86400000*3)}).expires_at,iso(now+86400000));});
+const B=require('../distribution-center/price300-batch');
+test('544 index offer carries actual expiry through market normalization',()=>{const x=D.providerRows({web:{results:[{url,title:row.record.title,schemas:[product({validThrough:iso(now+500)})]}]}},{country:'KR',name:'coupang',url,type:'shop',term:'AB123',market_price_review:true,now},'brave')[0];const o=M.offer(row,x,'coupang');assert.equal(o.expires_at,iso(now+500));assert.equal(B.marketSummary([{market:'coupang',checked_at:iso(now),read_only:true,benchmark:null,offers:[o]}],now+500).count,0);});
+test('544 administrator review ignores expired direct page price',()=>{const p=page({validThrough:iso(now+500)});const rs=[{id:row.id,country:row.country,revision:row.revision,source:row.record.source_url,market:'coupang',read_only:true,benchmark:null,checked_at:iso(now),page_observations:[p]}];assert.equal(B.reviewRows(row,rs,now)[0].min,1000);assert.equal(B.reviewRows(row,rs,now+500)[0].min,null);});

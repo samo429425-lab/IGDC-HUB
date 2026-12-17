@@ -1,0 +1,23 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const D=require('../netlify/functions/lib/distribution-center-discovery');
+const M=require('../netlify/functions/lib/distribution-center-market301');
+const Q=require('../netlify/functions/lib/distribution-center-market-quote320');
+const now=Date.parse('2026-12-16T05:00:00Z');
+const url='https://www.coupang.com/vp/products/12345';
+const record={source_url:url,brand:'Fixture',model:'AB123',title:'Fixture AB123',capture_type:'structured_product'};
+const row={id:'a'.repeat(64),country:'KR',revision:1,record};
+const query={country:'KR',name:'coupang',type:'shop',url:'https://www.coupang.com/',term:'AB123',market_price_review:true,now};
+const base={'@type':'Offer',price:10000,priceCurrency:'KRW',availability:'https://schema.org/InStock',itemCondition:'https://schema.org/NewCondition'};
+const product=(extra={})=>({'@type':'Product',name:record.title,brand:record.brand,mpn:record.model,url,offers:{...base,...extra}});
+function searchRow(extra={}){return D.providerRows({web:{results:[{url,title:record.title,description:'판매가 10000원',schemas:[product(extra)]}]}},query,'brave')[0];}
+for(const [label,extra] of Object.entries({sold_out:{availability:'https://schema.org/OutOfStock'},preorder:{availability:'PreOrder'},used:{itemCondition:'UsedCondition'},expired:{priceValidUntil:'2026-12-15'},future:{validFrom:'2026-12-17'},bulk:{eligibleQuantity:{minValue:2}},member:{validForMemberTier:'gold'}}))test('496 index excludes '+label,()=>{const x=searchRow(extra);assert.equal(x.market_offer,null);assert.equal(M.offer(row,x,'coupang'),null);});
+test('497 valid indexed price remains an unverified lead',()=>{const o=M.offer(row,searchRow(),'coupang');assert.equal(o.price,10000);assert.equal(o.verified,false);assert.equal(o.checkout_total,null);});
+test('498 google metadata cannot bypass explicit unavailable offer',()=>{const x=D.providerRows({items:[{link:url,title:record.title,pagemap:{product:[{name:record.title,brand:record.brand,mpn:record.model,url}],offer:[{price:'10000',pricecurrency:'KRW',availability:'OutOfStock'}],metatags:[{'product:price:amount':'10000','product:price:currency':'KRW'}]}}]},query,'google')[0];assert.equal(x.market_offer,null);});
+test('498 google metadata without availability remains a reference',()=>{const x=D.providerRows({items:[{link:url,title:record.title,pagemap:{product:[{name:record.title,brand:record.brand,mpn:record.model,url}],metatags:[{'product:price:amount':'10000','product:price:currency':'KRW'}]}}]},query,'google')[0];assert.equal(M.offer(row,x,'coupang').price,10000);});
+const sites=[{name:'coupang',type:'shop',countries:['KR'],pages:[url],detail_prefixes:['/vp/products/'],permission_confirmed:true}];
+const env={DCENTER_APPROVED_PRODUCT_SITES:JSON.stringify(sites)};
+const markup=(u)=>'<script type="application/ld+json">'+JSON.stringify({...product(),url:u})+'</script>';
+const hint=u=>({url:u,identity:'brand_model_candidate_only'});
+test('499 original approved product is prioritized over unverified search leads',async()=>{const calls=[];const out=await Q.livePages(row,'coupang',[hint(url+'6'),hint(url+'7')],{env,now,readPage:async(e,u)=>{calls.push(u);return markup(u);}});assert.equal(calls[0],url);assert.equal(calls.length,2);assert.equal(out.page_observations.length,2);});
+test('500 equivalent URLs do not consume both live-page slots',async()=>{const calls=[];await Q.livePages(row,'coupang',[hint(url+'/'),hint(url+'6')],{env,now,readPage:async(e,u)=>{calls.push(u);return markup(u);}});assert.deepEqual(calls,[url,url+'6']);});
