@@ -20,6 +20,8 @@ function filter(q,f,section){
   if(q.board_pool==='reserve'){f.or='(section.is.null,section.eq."")';f['record->>board205']='eq.reserve';}
   else f.and='('+unassigned+',or(record->>board205.is.null,record->>board205.neq.reserve))';
  }
+ if(q.board_group!==undefined){if(!G.valid(q.board_group)&&q.board_group!=='review')throw err(400,'상품군 필터 확인');const e=G.expression(q.board_group,'record');if(f.and)f.and='('+f.and.slice(1,-1)+','+e+')';else if(f.or){f.and='(or'+f.or+','+e+')';delete f.or;}else f.and='('+e+')';}
+ if(q.board_lane!==undefined){if(!['brand','wholesale','direct','legacy'].includes(q.board_lane))throw err(400,'리서치 출처 필터 확인');f['record->>research_lane626']=q.board_lane==='legacy'?'is.null':'eq.'+q.board_lane;}
 }
 function move(row,b,{country,linked,held}){
  if(row.country!==country||b.confirmCountry!==country||!pools.has(b.from)||!pools.has(b.to)||pool(row)!==b.from)throw err(409,'후보 상태 또는 국가 변경 · 재조회 필요');
