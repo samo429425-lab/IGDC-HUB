@@ -1,0 +1,14 @@
+.dc633-review{width:min(96vw,1500px);max-width:96vw;height:92vh;max-height:92vh;padding:1.2rem;border:1px solid #b8c9d4;border-radius:12px;background:#fff;color:#172b40;overflow:auto}
+.dc633-review::backdrop{background:rgba(14,37,56,.55)}
+.dc633-review header,.dc633-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dc633-review header h2,.dc633-top h3{margin:0}
+.dc633-review .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.dc633-review .toolbar label{display:flex;align-items:center;gap:5px}
+.dc633-review input[type=number]{width:95px}
+.dc633-review table{width:100%;min-width:1000px;border-collapse:collapse;font-size:13px}
+.dc633-review td,.dc633-review th{padding:9px;border-bottom:1px solid #d6e0e7;vertical-align:top;text-align:left}
+.dc633-review th{background:#eaf1f6;position:sticky;top:0}
+.dc633-review td strong{display:block}
+.dc633-review .table-scroll{overflow:auto;max-height:57vh}
+.dc633-review tr:nth-child(even){background:#f5f8fa}
+.dc633-review button{white-space:normal}

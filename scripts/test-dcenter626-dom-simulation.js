@@ -42,3 +42,17 @@ test('629 actual candidate ledger DOM: 100 rows, category and source filtering, 
 });
 
 test('632 group report exports all 130 rows, combines lanes, excludes other group and clears on revoked scope',()=>{const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,130);f.button('선택 상품군 리서치 결과 JSON 다운로드').onclick();assert.equal(env.exports632[0].count,130);assert.equal(env.exports632[0].scope.group,'beauty');assert.equal(env.exports632[0].products[0].observed_supplier_cost.verified_purchase_cost,false);ui.mode('brand');ui.seed(200,3);f.button('선택 상품군 리서치 결과 JSON 다운로드').onclick();assert.equal(env.exports632[1].count,133);assert.equal(env.exports632[1].products.filter(p=>p.research_lane==='brand').length,3);env.group='fashion';ui.reset();f.button('선택 상품군 리서치 결과 JSON 다운로드').onclick();assert.equal(env.exports632.length,2);env.group='beauty';ui.reset();env.epoch++;ui.reset();f.button('선택 상품군 리서치 결과 JSON 다운로드').onclick();assert.equal(env.exports632.length,2);assert.equal(env.writes.length,0);});
+
+test('635 actual integrated market screen callback saves only selected cross-lane rows, rejects changed scope',async()=>{
+ const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,3);ui.mode('brand');ui.seed(10,3);
+ let opened;env.DCenterMarket633Open=x=>opened=x;
+ f.button('상품 공급 원가 및 시장 조사').onclick();
+ assert.equal(opened.packet.count,6);assert.equal(env.writes.length,0);
+ const first=opened.packet.products.findIndex(x=>x.research_lane==='wholesale'),second=opened.packet.products.findIndex(x=>x.research_lane==='brand');
+ const ret=await opened.save([first,second,second]);assert.equal(env.saved.size,2);assert.equal(new Set(ret.saved).size,2);assert.deepEqual(new Set(env.writes[0].records.map(x=>x.research_lane626)),new Set(['wholesale','brand']));
+ env.epoch++;assert.equal(opened.active(),false);await opened.save([0,1,2]);assert.equal(env.saved.size,2);
+});
+test('633 duplicate offer across same group lanes preserves lane provenance',()=>{
+ const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,3);ui.mode('brand');ui.seed(1,3);
+ f.button('선택 상품군 리서치 결과 JSON 다운로드').onclick();assert.equal(env.exports632[0].count,3);assert.ok(env.exports632[0].products.every(p=>p.research_lanes.length===2));
+});
