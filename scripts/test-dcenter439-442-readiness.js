@@ -55,4 +55,4 @@ test('442.06 bounded action list and no raw HTML injection',()=>{assert.match(re
 test('442.07 monitoring row inconsistency is visibly explained',()=>assert.match(ui,/자료 불일치 · 제외/));
 test('442.08 no extra download state, existing scope-reset remains',()=>{assert.match(ui,/function clear371\(\).*readiness436=null/);assert.match(ui,/ready371\(readyJson436,valid&&!!readiness436/);});
 test('442.09 CSS is scoped and responsive',()=>{assert.match(css,/\.dc436-summary \.dc442-check/);assert.match(css,/@media\(max-width:360px\)/);});
-test('442.10 correct cache revisions',()=>{assert.match(index,/archive60-ui.js\?v=(?:442|444|448|451|457|474|480|481|515|521|536|541|556|562|565|568|570|575|577|579|585|586|593|599|600|601|619|625|630)/);assert.match(index,/archive60.css\?v=(?:442|444|448|451|474|480|481|625)/);});
+test('442.10 correct cache revisions',()=>{assert.match(index,/archive60-ui.js\?v=(?:442|444|448|451|457|474|480|481|515|521|536|541|556|562|565|568|570|575|577|579|585|586|593|599|600|601|619|625|630|632)/);assert.match(index,/archive60.css\?v=(?:442|444|448|451|474|480|481|625)/);});
