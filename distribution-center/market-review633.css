@@ -65,3 +65,10 @@
 .dc639-ledger-detail::backdrop{background:#102b4066}
 
 .dc633-review .dc633-card .dc641-metric{font-size:19px;font-weight:720;color:#183e55}.dc633-review .dc633-card .dc641-price-gap{color:#17633d;font-size:16px;font-weight:700}
+
+.dc633-review .dc642-recommend{background:#f3f8f5;border:1px solid #d4e6da;border-radius:8px;padding:8px 12px}
+.dc633-review .dc642-market-line{padding:4px 0;border-bottom:1px solid #e9eef3;text-align:left}
+.dc633-review .dc642-market-line strong{font-size:13px;font-weight:650}
+.dc633-review .dc642-market-line a{font-size:11px}
+.dc633-review .dc642-market-line:last-child{border-bottom:0}
+.dc633-review .table-scroll th:first-child{width:37%}.dc633-review .table-scroll th:nth-child(2){width:19%}.dc633-review .table-scroll th:nth-child(3){width:31%}

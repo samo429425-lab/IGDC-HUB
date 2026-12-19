@@ -41,5 +41,11 @@
  const candidates=list.filter(r=>r.difference>0&&['priority','price_candidate','review'].includes(r.rank)).sort((a,b)=>ranks[a.rank]-ranks[b.rank]||(b.estimatedMargin??-Infinity)-(a.estimatedMargin??-Infinity)||b.difference-a.difference);
  return {list,popular,candidates,similar:list.flatMap(r=>r.similar.map(o=>({r,o}))),marketCount:list.filter(r=>r.market!==null).length,missingCost:list.filter(r=>r.analysis.cost===null).length,metricCount:list.filter(r=>r.metrics.length).length,suppliers:new Set(list.map(r=>r.product.supplier).filter(Boolean)).size,decisionCounts:Object.fromEntries(Object.keys(ranks).map(k=>[k,list.filter(r=>r.rank===k).length]))};
  }
- const api={compare,sort,query,report};if(typeof module==='object'&&module.exports)module.exports=api;else root.DCenterMarket633=api;
+ const platforms={coupang:'쿠팡',karrot:'당근',gmarket:'G마켓',auction:'옥션',ssg:'SSG',lotteon:'롯데온',oliveyoung:'올리브영',eleven:'11번가',naver:'네이버',danawa:'다나와'};
+ function marketPlatform(url){try{const h=new URL(url).hostname.toLowerCase();for(const [k,domains] of Object.entries({coupang:['coupang.com'],karrot:['daangn.com','karrotmarket.com'],gmarket:['gmarket.co.kr','gmarket.com'],auction:['auction.co.kr'],ssg:['ssg.com'],lotteon:['lotteon.com'],oliveyoung:['oliveyoung.co.kr'],eleven:['11st.co.kr'],naver:['naver.com'],danawa:['danawa.com']}))if(domains.some(d=>h===d||h.endsWith('.'+d)))return k;return h;}catch{return '';}}
+ function marketBreakdown(r,policy={}){
+  const groups=new Set(['coupang','karrot','gmarket','auction']);for(const d of r.markets||[])if(d.market)groups.add(d.market);for(const o of r.web?.observations||[]){if(o.identity==='web_exact_candidate_reference'&&positive(o.price)){const k=marketPlatform(o.url);if(k)groups.add(k);}}
+  return [...groups].map(k=>{const markets=(r.markets||[]).filter(d=>d.market===k),web={observations:(r.web?.observations||[]).filter(o=>marketPlatform(o.url)===k)};const a=compare(r.product,markets,r.demand,policy),v=report([{...r,analysis:a,web}],policy).list[0];return {market:k,label:platforms[k]||k,price:v.market,basis:v.marketKind,difference:v.difference,url:v.reference?.url||null};});
+ }
+ const api={compare,sort,query,report,marketBreakdown};if(typeof module==='object'&&module.exports)module.exports=api;else root.DCenterMarket633=api;
 })(typeof window==='undefined'?globalThis:window);

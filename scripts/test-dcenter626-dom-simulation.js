@@ -14,7 +14,7 @@ class N{
  focus(){} scrollIntoView(){} remove(){} querySelector(){return null;}
 }
 function fixture(){
- const env={console,URL,TextEncoder,AbortController,Date,Map,Set,JSON,crypto:globalThis.crypto,setTimeout,clearTimeout,setInterval,clearInterval,queueMicrotask,Event:class{constructor(type){this.type=type;}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts.detail;}},confirm:()=>true,Option:class extends N{constructor(t,v){super('option',t);this.value=v;}}};
+ const env={console,URL,TextEncoder,AbortController,AbortSignal,Date,Map,Set,JSON,crypto:globalThis.crypto,setTimeout,clearTimeout,setInterval,clearInterval,queueMicrotask,Event:class{constructor(type){this.type=type;}},CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts.detail;}},confirm:()=>true,Option:class extends N{constructor(t,v){super('option',t);this.value=v;}}};
  env.window=env;env.globalThis=env;
  const host=new N('div'),group=new N('div');group.id='dc103-source-groups';const heading=new N('div');heading.className='section-heading';const headingTitle=new N('div');headingTitle.append(new N('h2','1. 상품 출처 선택'));heading.append(headingTitle);host.append(heading,group);
  const ids={'country-tools':host,'dc103-source-groups':group,'scope-country':new N('select'),'search-country':new N('select')};for(const id of ['scope-country','search-country'])ids[id].value='KR';
@@ -58,3 +58,9 @@ test('633 duplicate offer across same group lanes preserves lane provenance',()=
 });
 
 test('641 top research tools are adjacent inside source title, not collection panel',()=>{const f=fixture();const actions=f.headingTitle.children[1];assert.equal(actions.className,'dc641-source-actions');assert.deepEqual(actions.children.map(x=>x.id),['dc632-research-json','dc633-market-review']);assert.equal(f.ui.panel.children[0].children.length,1);});
+test('642 selected source detail callback validates exact supplier ID and retains observation only',async()=>{
+ const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,1);
+ let opened;env.DCenterMarket633Open=x=>opened=x;f.button('상품 공급 원가 및 시장 조사').onclick();const p=opened.packet.products[0];
+ let calls=0;env.fetch=async(url,opts)=>{calls++;const b=JSON.parse(opts.body);assert.equal(b.action,'detail');assert.equal(b.id,'1');return {ok:true,json:async()=>({country:'KR',read_only:true,status:'observed',offer:{provider:'domeggook',id:'1',sku:'1',url:p.source_url,title:p.title,observed_at:new Date().toISOString(),supply_price:1900,shipping:3000,stock:12,moq:10,active:true,images:[p.image_url],options:[]}})}};
+ const result=await opened.supplierRead(0,new AbortController().signal);assert.equal(result.state,'observed');assert.equal(result.fields.observed_supplier_cost.amount,1900);assert.equal(result.fields.observed_supplier_cost.verified_purchase_cost,false);assert.equal(p.observed_supplier_cost.amount,2000);assert.equal(calls,1);env.epoch++;assert.notEqual((await opened.supplierRead(0,new AbortController().signal)).state,'observed');assert.equal(calls,1);
+});
