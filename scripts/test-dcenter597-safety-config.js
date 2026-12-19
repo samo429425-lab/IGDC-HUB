@@ -1,0 +1,15 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const H=require('../netlify/functions/lib/distribution-center-domestic371');
+const now=Date.parse('2026-12-18T03:00:00Z'),row={id:'1',country:'KR',revision:1,record:{title:'Test shoes',brand:'Test',model:'A100',management_group:'outdoor'}},feed={name:'Test',type:'supplier',url:'https://supplier.example.net/feed',countries:['KR']},raw=JSON.stringify([feed]);
+const opts=(dir,entries=raw)=>({now,env:{DCENTER_APPROVED_FEEDS:entries,DCENTER_PUBLIC_SUPPLIER_DIRECTORY:dir},cache:async(k,t,f)=>f(),readFeed:async()=>[]});
+test('597.01 absent directory remains unknown, not configuration failure',()=>a.equal(H.safetyConfigValid({}),true));
+test('597.02 explicit empty directory valid',()=>a.equal(H.safetyConfigValid({DCENTER_PUBLIC_SUPPLIER_DIRECTORY:'[]'}),true));
+test('597.03 malformed JSON blocked',()=>a.equal(H.safetyConfigValid({DCENTER_PUBLIC_SUPPLIER_DIRECTORY:'{'}),false));
+test('597.04 nonarray blocked',()=>{for(const v of ['{}','null','1','"abc"'])a.equal(H.safetyConfigValid({DCENTER_PUBLIC_SUPPLIER_DIRECTORY:v}),false);});
+test('597.05 exceeds bounded directory size blocked',()=>a.equal(H.safetyConfigValid({DCENTER_PUBLIC_SUPPLIER_DIRECTORY:JSON.stringify(Array(501).fill({}))}),false));
+test('597.06 selected feed cannot run when risk configuration invalid',async()=>{let count=0;const x=await H.read(row,{...opts('{'),readFeed:async()=>{count++;return []}});a.equal(x.state,'supplier_safety_configuration_error');a.equal(count,0);a.deepEqual(x.candidates,[]);});
+test('597.07 no approved feed cannot query public index during safety config failure',async()=>{let count=0;const x=await H.read(row,{...opts('{','[]'),indexRead:async()=>{count++}});a.equal(x.state,'supplier_safety_configuration_error');a.equal(x.reference_plan.state,'configuration_error');a.equal(count,0);});
+test('597.08 supplier-first scan blocked before fetch',async()=>{let count=0;const x=await H.browse({}, {...opts('{'),readFeed:async()=>{count++;return []}});a.equal(x.state,'supplier_safety_configuration_error');a.equal(count,0);});
+test('597.09 configured batch snapshot invalidation preserved',async()=>{const r=await H.read(row,opts('[]'));const x=await H.read(row,{...opts('{'),expected_feed_snapshot:r.feed_snapshot});a.equal(x.state,'feed_configuration_changed');});
+test('597.10 valid absent review continues as read-only evidence',async()=>{let n=0;const x=await H.read(row,{...opts('[]'),readFeed:async()=>{n++;return []}});a.equal(x.state,'review_only');a.equal(n,1);a.equal(x.publish_allowed,false);});

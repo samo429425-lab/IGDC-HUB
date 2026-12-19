@@ -1,0 +1,16 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const P=require('../distribution-center/procurement-review398-core');
+const now=Date.parse('2026-12-18T03:00:00Z'),row={id:'x',revision:1,country:'KR',record:{}};
+const page=(off=0,extra={})=>({id:row.id,revision:row.revision,country:'KR',offset:off,total_feeds:5,read_only:true,publish_allowed:false,order_allowed:false,payment_allowed:false,state:'review_only',research_mode:'zero',feed_snapshot:'a'.repeat(64),checked_at:new Date(now).toISOString(),feeds:Array.from({length:off===0?4:1},(_,i)=>({state:'observed',feed_key:String(i+off+1).repeat(64)})),candidates:[],...extra});
+const cov=(...p)=>P.coverage(p);
+test('590.01 two contiguous complete batches',()=>a.equal(cov(page(),page(4)).complete,true));
+test('590.02 missing total metadata cannot claim complete',()=>a.equal(cov(page(),page(4,{total_feeds:undefined})).complete,false));
+test('590.03 wrong mode cannot claim complete',()=>a.equal(cov(page(0,{research_mode:'bad'}),page(4,{research_mode:'bad'})).complete,false));
+test('590.04 duplicate offset incomplete',()=>a.equal(cov(page(),page()).complete,false));
+test('590.05 null feed safe incomplete',()=>a.equal(cov(page(),page(4,{feeds:[null]})).complete,false));
+test('590.06 malformed offsets excluded',()=>{for(const o of [-4,1,504])a.equal(cov(page(o)).complete,false);});
+test('590.07 mixed country batch cannot claim coverage',()=>{const x=P.assess(row,[page(),page(4),page(4,{country:'JP'})],[],{},now);a.equal(x.coverage.scope_excluded_batches,1);a.equal(x.coverage.complete,false);});
+test('590.08 failed batch cannot contribute candidate evidence',()=>{const x=P.assess(row,[page(0,{state:'provider_unavailable',candidates:[{verified:false,eligible_for_sale:false,title:'bogus',supplier:'bogus'}]})],[],{},now);a.deepEqual(x.candidates,[]);});
+test('590.09 nonarray input safe',()=>a.equal(P.coverage(null).complete,false));
+test('590.10 invalid or inconsistent fingerprints excluded',()=>a.equal(cov(page(),page(4,{feed_snapshot:'b'.repeat(64)})).complete,false));

@@ -1,0 +1,15 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const H=require('../netlify/functions/lib/distribution-center-domestic371'),V=require('../netlify/functions/lib/distribution-center-variant595');
+const now=Date.parse('2026-12-18T03:00:00Z'),gtin='4006381333931',bad='5901234123457',e={name:'Test',type:'supplier',url:'https://supplier.example.net/feed',countries:['KR']},r={id:'1',country:'KR',revision:1,record:{brand:'Test',title:'Test product',model:'A100',size:'US 7'}},c={supplier:'Test',brand:'Test',title:'Test product',model:'A100',gtin,size:'US 7',stock_country:'KR',dispatch_country:'KR',source_ref:'https://supplier.example.net/product',cost:5000,shipping:1000,stock:5,moq:1,currency:'KRW',payment_mode:'postpay',observed_at:new Date(now).toISOString()};
+const options=xs=>({now,env:{DCENTER_APPROVED_FEEDS:JSON.stringify([e])},cache:async(k,t,f)=>f(),readFeed:async()=>xs}),browse=xs=>H.browse({},options(xs));
+test('596.01 catalog valid row retained',async()=>a.equal((await browse([c])).rows.length,1));
+test('596.02 supplier-first catalog inconsistent GTIN rejected',async()=>{const x=await browse([{...c,details:{gtin:bad}}]);a.equal(x.rows.length,0);a.equal(x.rejections.product_identity_conflict,1);});
+test('596.03 malformed GTIN not hidden by valid model',async()=>a.equal((await browse([{...c,gtin:'invalid'}])).rows.length,0));
+test('596.04 contradictory manufacturer code rejected in catalog',async()=>a.equal((await browse([{...c,details:{mpn:'A200'}}])).rows.length,0));
+test('596.05 canonical nested GTIN works without model',async()=>{const x=await browse([{...c,gtin:undefined,model:'',catalog155:{gtin:'0'+gtin}}]);a.equal(x.rows[0].gtin,'0'+gtin);});
+test('596.06 identical title and price with different structured size creates conflict',()=>a.equal(H.rawOffers([c,{...c,size:'US 8'}],e).conflicts,1));
+test('596.07 normalized structured duplicate not false conflict',()=>a.equal(H.rawOffers([c,{...c,size:' us 7 '}],e).conflicts,0));
+test('596.08 rejected same-GTIN variant cannot leave lower price in selected scan',async()=>{const x=await H.read(r,options([c,{...c,size:'US 8'}]));a.equal(x.candidates.length,0);a.equal(x.feeds[0].conflicting_records,1);});
+test('596.09 selected scan recognizes valid nested only GTIN',()=>{const x=H.candidate({...r,record:{...r.record,model:'',catalog155:{gtin}}},{...c,model:'',gtin:undefined,details:{gtin}},e,now);a.equal(x.identity,'gtin_candidate');});
+test('596.10 variant fingerprint stable across duplicate field formatting',()=>a.deepEqual(V.facts(c),V.facts({...c,details:{size:'us 7'}})));

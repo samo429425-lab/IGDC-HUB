@@ -1,0 +1,15 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs');
+const P=require('../distribution-center/procurement-review398-core');
+const now=Date.parse('2026-12-18T03:00:00Z'),f={state:'cash_timing_unconfirmed',verified:false,zero_capital_verified:false,purchase_allowed:false},c={state:'display_review_possible',supplier_safety_state:'safety_evidence_pending',funding_review:f,estimate:{simulation_only:true,shipping_cost_review:{overlap_not_verified:true}}},p={country:'KR',id:'x',read_only:true,eligible_for_sale:false,publish_allowed:false,order_allowed:false,payment_allowed:false,observed_pages:1,coverage:{complete:true},candidates:[c]};
+const r=(ps=[p],country='KR')=>P.report(country,ps,now);
+test('594.01 correct full configured scope, not whole market',()=>{const x=r();a.equal(x.review_summary.configured_scope_complete_products,1);a.equal(x.review_summary.market_wide_verified,false);});
+test('594.02 partial scope separated',()=>a.equal(r([{...p,coverage:{complete:false}}]).review_summary.partial_or_unconfirmed_products,1));
+test('594.03 funding summary never claims verified zero capital',()=>{const x=r();a.equal(x.review_summary.funding_candidate_rows.cash_timing_unconfirmed,1);a.equal(x.review_summary.zero_capital_verified,false);});
+test('594.04 forged funding flags not counted as supported state',()=>{const x=r([{...p,candidates:[{...c,funding_review:{...f,verified:true}}]}]);a.equal(x.review_summary.funding_candidate_rows.unreported,1);});
+test('594.05 unsafe writable products excluded',()=>{const x=r([p,{...p,id:'b',order_allowed:true},{...p,id:'c',publish_allowed:true},{...p,id:'d',payment_allowed:true}]);a.equal(x.reported_products,1);a.equal(x.review_summary.scope_excluded_products,3);});
+test('594.06 outside country excluded',()=>{a.equal(r([p,{...p,country:'JP'}]).reported_products,1);a.equal(r([p],'JP').reported_products,0);});
+test('594.07 risk and shipping assumption counted separately',()=>{const x=r([{...p,candidates:[c,{...c,supplier_safety_state:'risk_hold'}]}]);a.equal(x.review_summary.risk_hold_candidate_rows,1);a.equal(x.review_summary.shipping_assumption_candidate_rows,2);});
+test('594.08 malformed states cannot create prototype object counters',()=>{const x=r([{...p,candidates:[null,{...c,state:'__proto__'}]}]);a.equal(x.counts.unrecognized,1);a.equal(Object.getPrototypeOf(x.counts),Object.prototype);});
+test('594.09 output cap and zero permissions',()=>{const x=r(Array.from({length:505},(_,i)=>({...p,id:String(i)})));a.equal(x.reported_products,500);a.equal(x.truncated,true);for(const k of ['order_allowed','payment_allowed','publish_allowed'])a.equal(x[k],false);});
+test('594.10 cache revision and HQ no publisher dependency',()=>{a.match(fs.readFileSync('distribution-center/index.html','utf8'),/procurement-review398-core.js\?v=(?:594|599|600|601|619)/);a.doesNotMatch(fs.readFileSync('distribution-center/procurement-review398-core.js','utf8'),/fetch\(/);a.equal(r().revision,600);});

@@ -24,7 +24,7 @@ for (const kind of ["platform","maru"]) for (const lang of LANGUAGES) validPaths
 function renderPage(kind,lang) {
  const d=PAGES[kind]?.[lang]; if(!d) return null;
  const url=publicUrl(kind,lang), title=esc(d.title), desc=esc(d.description);
- const playLink=kind==="maru"?`<p class="note"><a href="https://play.google.com/store/apps/details?id=com.maru.mediaplayer" target="_blank" rel="noopener noreferrer">${esc(PLAY_LABELS[lang]||PLAY_LABELS.en)}</a></p>`:"";
+ const playLink=kind==="maru"?`<p class="note"><a href="https://play.google.com/store/apps/details?id=com.maru.mediaplayer&amp;referrer=${encodeURIComponent("utm_source=igdcglobal&utm_medium=referral&utm_campaign=maru_guide_"+lang)}" target="_blank" rel="noopener noreferrer">${esc(PLAY_LABELS[lang]||PLAY_LABELS.en)}</a></p>`:"";
  // Only curated text/data from the previous 30-language release is used.
  const release=kind==="maru"?MARU_WINDOWS_RELEASE_COPY[lang]:null;
  const releaseSection=release?`<section aria-label="Windows ${esc(MARU_WINDOWS_EVIDENCE_VERSION)}"><h2>${esc(release.heading)}</h2><p><strong>Windows ${esc(MARU_WINDOWS_EVIDENCE_VERSION)}</strong> — ${esc(release.note)}</p><p><a href="/maru-download.html#maru-use-cases">Windows · MP4 / ${esc(MARU_WINDOWS_EVIDENCE_VERSION)}</a> · <a href="/maru-android.html#android-use-cases">Android · MARU Media Player</a></p></section>`:"";

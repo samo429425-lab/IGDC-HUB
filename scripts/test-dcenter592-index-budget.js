@@ -1,0 +1,14 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const I=require('../netlify/functions/lib/distribution-center-public-index586'),S=require('../netlify/functions/lib/distribution-center-supplier-search583');
+const now=Date.parse('2026-12-18T03:00:00Z'),row={country:'KR',record:{title:'Nike 러닝화',brand:'Nike',model:'IM8336-100'}},plan=S.plan({group:'outdoor',brand:'Nike',model:'IM8336-100',mode:'zero'},{now}),env={BRAVE_SEARCH_API_KEY:'fixture',DCENTER_PUBLIC_INDEX_DISCOVERY_ENABLED:'true',DCENTER_PUBLIC_INDEX_REQUESTS_PER_MINUTE:'2'},cache=async(k,t,f)=>f();
+test('592.01 default conservative budget',()=>a.equal(I.budgetLimit({}),4));
+test('592.02 malformed, zero or excessive budget fail closed',()=>{for(const v of ['0','13','2.5','abc',2])a.equal(I.budgetLimit({DCENTER_PUBLIC_INDEX_REQUESTS_PER_MINUTE:v}),0);});
+test('592.03 shared credential budget stops additional requests',()=>{const b=I.makeBudget();a.equal(b('a',now,2),true);a.equal(b('a',now,2),true);a.equal(b('a',now,2),false);});
+test('592.04 reset after full window',()=>{const b=I.makeBudget();a.equal(b('a',now,1),true);a.equal(b('a',now+59999,1),false);a.equal(b('a',now+60000,1),true);});
+test('592.05 different subscription keys isolated',()=>{const b=I.makeBudget();a.ok(b('a',now,1));a.ok(b('b',now,1));});
+test('592.06 backwards clock blocked',()=>{const b=I.makeBudget();a.ok(b('a',now,2));a.equal(b('a',now-1,2),false);});
+test('592.07 excess credential map entries cannot evict active limits',()=>{const b=I.makeBudget();for(let i=0;i<64;i++)a.ok(b(String(i),now,1));a.equal(b('extra',now,1),false);a.equal(b('0',now,1),false);});
+test('592.08 integration blocks actual third provider invocation',async()=>{let n=0;const opts={env,now,cache,budget:I.makeBudget(),search:async()=>{n++;return {status:'empty',rows:[],attempts:[{}]}}};await I.read(row,plan,opts);await I.read(row,plan,opts);const r=await I.read(row,plan,opts);a.equal(n,2);a.equal(r.state,'local_request_budget');a.equal(r.live_search_performed,false);});
+test('592.09 cache hit does not consume provider budget',async()=>{let n=0;const r=await I.read(row,plan,{env,now,cache:async()=>({result:{status:'empty',rows:[]},retrieved_at:new Date(now).toISOString()}),budget:()=>{n++;return false}});a.equal(n,0);a.equal(r.cached,true);});
+test('592.10 bad configured budget never calls cache or search',async()=>{let n=0;const r=await I.read(row,plan,{env:{...env,DCENTER_PUBLIC_INDEX_REQUESTS_PER_MINUTE:'99'},now,cache:async()=>{n++}});a.equal(r.state,'budget_configuration_error');a.equal(n,0);});

@@ -1,0 +1,14 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const I=require('../netlify/functions/lib/distribution-center-identity587'),H=require('../netlify/functions/lib/distribution-center-domestic371'),X=require('../netlify/functions/lib/distribution-center-public-index586');
+const n=Date.parse('2026-12-18T03:00:00Z'),g='4006381333931',h='5901234123457',row={id:'1',country:'KR',revision:1,record:{brand:'Nike',title:'Nike shoes Size 7 US',model:'IM8336-100',gtin:g}},f={name:'Test',type:'supplier',url:'https://supplies.example.net/feed'},c={supplier:'Test',brand:'Nike',title:row.record.title,model:row.record.model,gtin:g,stock_country:'KR',dispatch_country:'KR',source_ref:'https://supplies.example.net/item',cost:5000,shipping:1000,stock:1,moq:1,currency:'KRW',payment_mode:'postpay',observed_at:new Date(n).toISOString()};
+test('587.01 valid GTIN standalone',()=>a.equal(I.inspect({gtin:g}).state,'consistent_gtin'));
+test('587.02 canonical zero-padded same identifier',()=>a.equal(I.inspect({gtin:g,details:{barcode:'0'+g}}).state,'consistent_gtin'));
+test('587.03 conflicting record fields held',()=>a.equal(I.inspect({gtin:g,details:{barcode:h}}).state,'conflicting_gtin'));
+test('587.04 explicit invalid check digit is not missing',()=>a.equal(I.inspect({gtin:'4006381333932'}).state,'malformed_gtin'));
+test('587.05 no coercion of numeric GTIN',()=>a.equal(I.inspect({gtin:4006381333931}).state,'malformed_gtin'));
+test('587.06 missing GTIN remains unknown rather than mismatch',()=>a.equal(I.conflict({gtin:g},{}),false));
+test('587.07 cross-variant mismatch blocks even same model',()=>a.equal(H.candidate(row,{...c,gtin:h},f,n),null));
+test('587.08 same GTIN conflicting nested field blocks feed observation',()=>a.equal(H.candidate(row,{...c,details:{barcode:h}},f,n),null));
+test('587.09 scope hold happens before API or feed access',async()=>{let count=0;const r=await H.read({...row,record:{...row.record,details:{barcode:h}}},{env:{},now:n,indexRead:async()=>{count++}});a.equal(r.state,'scope_or_identity_hold');a.equal(count,0);});
+test('587.10 index result cannot override explicit GTIN mismatch',()=>{a.equal(X.safeReference({title:'Nike IM8336-100',source_url:'https://supplies.example.net/item',confidence:'url_candidate',gtin:h,brand:'Nike'}, {website:f.url,name:f.name},row.record,row.record.model),null);});

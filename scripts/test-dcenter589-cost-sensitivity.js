@@ -1,0 +1,15 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const P=require('../distribution-center/procurement-review398-core');
+const now=Date.parse('2026-12-18T03:00:00Z'),plan={fulfillment:3000,other:1000,shipping:0,fee:5,margin:10,discount:5,tax:'standard'},candidate={cost:60000,shipping:3000};
+const calc=(p=plan,c=candidate,m=110000)=>P.estimate(p,c,m,now);
+test('589.01 ambiguous overlapping costs conservative sum',()=>a.equal(calc().fulfillment_assumed,6000));
+test('589.02 no supplier charge is explicit zero only',()=>a.equal(calc(plan,{...candidate,shipping:0}).fulfillment_assumed,3000));
+test('589.03 missing supplier charge cannot estimate',()=>a.equal(calc(plan,{cost:60000}),null));
+test('589.04 missing internal fulfillment cannot estimate',()=>a.equal(calc({...plan,fulfillment:null}),null));
+test('589.05 positive conservative shipping lowers target ceiling',()=>a.ok(calc().maximum_cost<calc(plan,{...candidate,shipping:0}).maximum_cost));
+test('589.06 alternative overlap only a nonverified sensitivity',()=>{const r=calc();a.ok(r.shipping_cost_review.overlap_maximum_cost>r.maximum_cost);a.equal(r.shipping_cost_review.overlap_not_verified,true);a.equal(r.simulation_only,true);});
+test('589.07 without overlap no alternative calculation needed',()=>a.equal(calc(plan,{...candidate,shipping:0}).shipping_cost_review.overlap_maximum_cost,null));
+test('589.08 out of range costs do not wrap',()=>a.equal(calc({...plan,fulfillment:1e9},{...candidate,shipping:5}),null));
+test('589.09 missing fee or tax does not produce target',()=>{a.equal(calc({...plan,fee:null}),null);a.equal(calc({...plan,tax:''}),null);});
+test('589.10 no mutation of price plan or supplier offer',()=>{const p=JSON.stringify(plan),c=JSON.stringify(candidate);calc();a.equal(JSON.stringify(plan),p);a.equal(JSON.stringify(candidate),c);});

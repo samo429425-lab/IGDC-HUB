@@ -1,0 +1,15 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const P=require('../distribution-center/procurement-review398-core');
+const c={state:'prepayment_required',identity:'model_candidate',payment_mode:'prepay',domestic_state:'reported_domestic',local_unit_reported:true,observed_at:'2026-12-18T03:00:00Z',source:'https://supplier.example.net/1',stock:5,moq:1,landed_cost:11000};
+const f=(x={})=>P.funding({...c,...x});
+test('591.01 prepay reports minimum direct exposure only',()=>{const r=f();a.equal(r.minimum_reported_upfront,11000);a.equal(r.quantity,1);a.equal(r.verified,false);});
+test('591.02 posted postpay label is not verified zero capital',()=>{const r=f({payment_mode:'postpay'});a.equal(r.state,'cash_timing_unconfirmed');a.equal(r.minimum_reported_upfront,null);a.equal(r.zero_capital_verified,false);});
+test('591.03 split payment unknown deposit',()=>a.equal(f({payment_mode:'split'}).minimum_reported_upfront,null));
+test('591.04 direct shipping does not prove cash flow',()=>a.equal(f({payment_mode:'supplier_direct'}).state,'cash_timing_unconfirmed'));
+test('591.05 risk hold blocks amounts',()=>a.equal(f({state:'supplier_risk_hold'}).state,'review_hold'));
+test('591.06 conflicting offer blocks amounts',()=>a.equal(f({state:'conflicting_supplier_offer'}).minimum_reported_upfront,null));
+test('591.07 unconfirmed identity or stale cannot report amount',()=>{a.equal(f({identity:'title_candidate'}).minimum_reported_upfront,null);a.equal(f({observed_at:null}).minimum_reported_upfront,null);});
+test('591.08 valid bulk separate full exposure',()=>{const r=f({moq:5,bulk_quote:{quantity:5,total:50000,verified:false},landed_cost:null});a.equal(r.minimum_reported_upfront,50000);a.equal(r.quantity,5);});
+test('591.09 stock insufficient bulk and missing charge remain unknown',()=>{a.equal(f({stock:1,moq:5,bulk_quote:{quantity:5,total:50000,verified:false}}).minimum_reported_upfront,null);a.equal(f({landed_cost:null}).minimum_reported_upfront,null);});
+test('591.10 all returns prohibit purchase and zero verification, specify contract gaps',()=>{for(const mode of ['postpay','prepay','split','supplier_direct',null]){const r=f({payment_mode:mode});a.equal(r.purchase_allowed,false);a.equal(r.zero_capital_verified,false);a.ok(r.requires.includes('customer_settlement_timing'));}});

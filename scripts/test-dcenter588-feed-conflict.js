@@ -1,0 +1,15 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const H=require('../netlify/functions/lib/distribution-center-domestic371');
+const n=Date.parse('2026-12-18T03:00:00Z'),g='4006381333931',h='5901234123457',e={name:'Test',type:'supplier',url:'https://supplies.example.net/feed',countries:['KR']},row={id:'1',country:'KR',revision:1,record:{brand:'Nike',title:'Nike shoes Size 7 US',model:'IM8336-100',gtin:g}},c={supplier:'Test',brand:'Nike',title:row.record.title,model:row.record.model,gtin:g,stock_country:'KR',dispatch_country:'KR',source_ref:'https://supplies.example.net/item',cost:5000,shipping:1000,stock:10,moq:1,currency:'KRW',payment_mode:'postpay',observed_at:new Date(n).toISOString()};
+const raw=(...xs)=>H.rawOffers(xs,e);const read=xs=>H.read(row,{now:n,env:{DCENTER_APPROVED_FEEDS:JSON.stringify([e])},cache:async(k,t,f)=>f(),readFeed:async()=>xs});
+test('588.01 identical rows collapse',()=>{const r=raw(c,{...c});a.equal(r.rows.length,1);a.equal(r.conflicts,0);});
+test('588.02 GTIN canonical padding cannot evade conflict',()=>a.equal(raw(c,{...c,gtin:'0'+g,cost:4000}).conflicts,1));
+test('588.03 changed title same GTIN cannot evade conflict',()=>a.equal(raw(c,{...c,title:'Nike shoes discount',cost:1000}).conflicts,1));
+test('588.04 changed model same GTIN cannot evade conflict',()=>a.equal(raw(c,{...c,model:'other'}).conflicts,1));
+test('588.05 different valid variants separated',()=>{const r=raw(c,{...c,gtin:h,title:'Different variant'});a.equal(r.conflicts,0);a.equal(r.rows.length,2);});
+test('588.06 brand aliases preserve identity',()=>a.equal(raw(c,{...c,brand:'나이키',cost:4000}).conflicts,1));
+test('588.07 separate explicit bulk quantity stays independent',()=>{const r=raw(c,{...c,moq:5,quote_quantity:5,cost_basis:'unit',shipping_basis:'order'});a.equal(r.conflicts,0);a.equal(r.rows.length,2);});
+test('588.08 unmatched contradictory model removed before lowest price',async()=>{const r=await read([c,{...c,model:'other',cost:1000}]);a.equal(r.candidates.length,0);a.equal(r.feeds[0].conflicting_records,1);});
+test('588.09 unrelated product disagreement does not hide matching offer',async()=>{const r=await read([c,{...c,gtin:h},{...c,gtin:h,cost:1000}]);a.equal(r.candidates.length,1);a.equal(r.feeds[0].conflicting_records,0);});
+test('588.10 no GTIN variants remain distinguishable by explicit title',()=>{const r=raw({...c,gtin:undefined},{...c,gtin:undefined,title:'Nike shoes Size 8 US'});a.equal(r.rows.length,2);a.equal(r.conflicts,0);});

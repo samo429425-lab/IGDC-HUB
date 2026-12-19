@@ -1,0 +1,14 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync('distribution-center/archive60-ui.js','utf8'),start=source.indexOf(' function reviewLines593('),end=source.indexOf(' function draw398(',start),ctx={};vm.createContext(ctx);vm.runInContext(source.slice(start,end),ctx);
+const f={verified:false,zero_capital_verified:false,purchase_allowed:false,state:'prepay_reported',minimum_reported_upfront:10000,quantity:2},fmt=x=>String(x),lines=(c)=>Array.from(ctx.reviewLines593(c,fmt));
+test('593.01 reported amount labeled not confirmed agreement',()=>a.match(lines({funding_review:f})[0],/10000.*2개.*계약 미확인/));
+test('593.02 postpay marked unconfirmed funding',()=>a.match(lines({funding_review:{...f,state:'cash_timing_unconfirmed'}})[0],/무자금 운영 미확인/));
+test('593.03 prepay amount missing clear',()=>a.match(lines({funding_review:{...f,state:'prepay_amount_unconfirmed'}})[0],/필요액 미확인/));
+test('593.04 risk hold avoids showing reported amount',()=>{const r=lines({funding_review:{...f,state:'review_hold'}});a.match(r[0],/거래 보류/);a.ok(!r[0].includes('10000'));});
+test('593.05 unsafe funding assertions ignored',()=>{for(const x of [{verified:true},{purchase_allowed:true},{zero_capital_verified:true},{minimum_reported_upfront:-1},{quantity:0}])a.deepEqual(lines({funding_review:{...f,...x}}),[]);});
+test('593.06 conservative shipping sum labeled assumption',()=>a.match(lines({estimate:{simulation_only:true,shipping_cost_review:{overlap_not_verified:true,conservative_total:6000,internal_fulfillment:3000,supplier_shipping:3000}}})[0],/6000.*보수적 계산/));
+test('593.07 inconsistent charge total not displayed',()=>a.deepEqual(lines({estimate:{simulation_only:true,shipping_cost_review:{overlap_not_verified:true,conservative_total:2000,internal_fulfillment:3000,supplier_shipping:3000}}}),[]));
+test('593.08 missing or legacy details safe',()=>a.deepEqual(lines({}),[]));
+test('593.09 existing render path only no new control',()=>{a.match(source,/for\(const line of reviewLines593\(c,fmt\)\)n.append/);a.doesNotMatch(source.slice(start,end),/button|fetch\(|request\(/);});
+test('593.10 cache version and API budget state, queue unchanged',()=>{const html=fs.readFileSync('distribution-center/index.html','utf8');a.match(html,/procurement-review398-core.js\?v=(?:593|594|599|600|601|619)/);a.match(html,/archive60-ui.js\?v=(?:593|599|600|601|619|625)/);a.match(source,/local_request_budget:'공개 검색 제한 도달/);a.match(source,/범위 제외/);});

@@ -149,7 +149,16 @@ function inspectLanguage(html,headers,entry,all,finalUrl){
  const frontAliases=entry.code==="zh"?["zh","zh-cn","zh-hans"]:entry.code==="zht"?["zht","zh-tw","zh-hant"]:entry.code==="tl"?["tl","fil"]:[entry.code];
  const languageMatches=guide?actualLang===wanted:frontAliases.some(x=>actualLang===x||(x.length===2&&actualLang.startsWith(x+"-")&&!["zh","zht"].includes(entry.code)));
  if(!languageMatches)issues.push("LANGUAGE_MISMATCH");
- if(entry.rtl?root.dir?.toLowerCase()!=="rtl":root.dir?.toLowerCase()==="rtl")issues.push("DIRECTION_MISMATCH");
+ // The six existing Arabic/Persian/Urdu three-column fronts explicitly use
+ // an LTR physical shell and RTL text panels. Verify concrete CSS rules,
+ // never flip the shell or silently assume every LTR declaration is valid.
+ const rootDirection=String(root.dir||"").toLowerCase();
+ const css=[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]).join("\n").replace(/\/\*[\s\S]*?\*\//g,"").replace(/\s+/g,"");
+ const shell=/html\[dir="ltr"\]>body>\.container\{direction:ltr!important;?\}/.test(css);
+ const textPanels=/html\[dir="ltr"\]>body>\.container>\.sidebar,html\[dir="ltr"\]>body>\.container>\.main-content,html\[dir="ltr"\]>body>\.container>\.right-panel,html\[dir="ltr"\]>body>\.container>aside\{direction:rtl;?\}/.test(css);
+ const hybrid=entry.rtl&&!guide&&rootDirection==="ltr"&&shell&&textPanels;
+ const directionMode=hybrid?"ltr-shell-rtl-text-css":rootDirection||"default";
+ if((entry.rtl?rootDirection!=="rtl":rootDirection==="rtl")&&!hybrid)issues.push("DIRECTION_MISMATCH");
  if(!/<title\b[^>]*>[^<]+<\/title>/i.test(head))issues.push("TITLE_MISSING");
  if(!metas.some(x=>x.name?.toLowerCase()==="description"&&x.content?.trim()))issues.push("DESCRIPTION_MISSING");
  if(!/<h1\b/i.test(html))issues.push("H1_MISSING");
@@ -166,10 +175,10 @@ function inspectLanguage(html,headers,entry,all,finalUrl){
  }
  if(entry.family==="maru"){
   const hrefs=[...html.matchAll(/<a\b[^>]*>/gi)].map(m=>attrs(m[0]).href);
-  if(!hrefs.some(v=>v==="https://play.google.com/store/apps/details?id=com.maru.mediaplayer"))issues.push("PLAY_LINK_MISSING");
+  if(!hrefs.some(v=>{try{const u=new URL(v);return u.origin==="https://play.google.com"&&u.pathname==="/store/apps/details"&&u.searchParams.getAll("id").length===1&&u.searchParams.get("id")==="com.maru.mediaplayer"&&!u.username&&!u.password;}catch(_){return false;}}))issues.push("PLAY_LINK_MISSING");
   if(!hrefs.some(v=>v==="/maru-download.html"||v===ORIGIN+"/maru-download.html"||v==="/maru-download"))issues.push("WINDOWS_LINK_MISSING");
  }
- return{state:issues.length?"needs-review":"checked",...entry,finalUrl,canonical:canon[0]?.href||null,alternateCount:alt.length,issues:[...new Set(issues)]};
+ return{state:issues.length?"needs-review":"checked",...entry,finalUrl,canonical:canon[0]?.href||null,alternateCount:alt.length,directionMode,directionAdvisory:hybrid?"Intentional LTR layout with RTL text CSS; rendered browser direction not independently verified.":null,issues:[...new Set(issues)]};
 }
 async function languages(config,batch,fetcher){
  const all=languageTargets(config),count=Math.ceil(all.length/BATCH);

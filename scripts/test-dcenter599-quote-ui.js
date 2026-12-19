@@ -1,0 +1,14 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const P=require('../distribution-center/procurement-review398-core'),s=fs.readFileSync('distribution-center/archive60-ui.js','utf8'),start=s.indexOf(' function quoteCurrent599('),end=s.indexOf(' let expiryTimer603=',start),ctx={review398:P};vm.createContext(ctx);vm.runInContext(s.slice(start,end),ctx);
+const now=Date.parse('2026-12-18T03:00:00Z'),at=new Date(now).toISOString(),c={observed_at:at,price_valid_until:new Date(now+1000).toISOString(),quote_terms_valid:true,cost:5000,shipping:0,stock:5,landed:5000};
+test('599.01 active quote visible',()=>a.equal(ctx.shownValue599(c,'cost',now),5000));
+test('599.02 expired quote hidden on exact timestamp',()=>a.equal(ctx.shownValue599(c,'landed',now+1000),null));
+test('599.03 explicit zero shipping preserved',()=>a.equal(ctx.shownValue599(c,'shipping',now),0));
+test('599.04 stale 24-hour observation withheld',()=>a.equal(ctx.quoteCurrent599({...c,price_valid_until:null},now+86400001),false));
+test('599.05 legacy min without observation time hidden',()=>a.equal(ctx.shownValue599({landed:1000},'landed',now),null));
+test('599.06 malformed negative or nonnumeric values hidden',()=>{for(const v of [-100,'100',Infinity,NaN])a.equal(ctx.shownValue599({...c,cost:v},'cost',now),null);});
+test('599.07 future observation and start date rejected',()=>{a.equal(ctx.quoteCurrent599({...c,observed_at:new Date(now+1).toISOString()},now),false);a.equal(ctx.quoteCurrent599({...c,valid_from:new Date(now+1).toISOString()},now),false);});
+test('599.08 expiry agrees with procurement assessment',()=>{for(const t of [now,now+999,now+1000])a.equal(ctx.quoteCurrent599(c,t),P.supplierQuoteActive(c,t));});
+test('599.09 existing UI shows safety config and expiry holds without new button',()=>{a.match(s,/공급처 안전성 설정 오류 · 조회 보류/);a.match(s,/공급 표시조건 만료·미확인/);a.doesNotMatch(s.slice(start,end),/button|fetch\(/);});
+test('599.10 cache versions and both display lanes guarded',()=>{a.match(fs.readFileSync('distribution-center/index.html','utf8'),/archive60-ui.js\?v=(?:599|600|601|619|625)/);a.match(s,/shownValue599\(x,'landed'\)/);a.ok((s.match(/shownValue599\(c,'cost'\)/g)||[]).length>=2);});

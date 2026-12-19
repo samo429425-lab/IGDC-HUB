@@ -1,0 +1,14 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const V=require('../netlify/functions/lib/distribution-center-variant595'),H=require('../netlify/functions/lib/distribution-center-domestic371');
+const n=Date.parse('2026-12-18T03:00:00Z'),e={name:'Test',type:'supplier',url:'https://supplies.example.net/feed'},row={id:'1',country:'KR',revision:1,record:{brand:'Test',title:'Test 500ml x 2',model:'A100'}},c={supplier:'Test',brand:'Test',title:'Test 500ml × 2',model:'A100',stock_country:'KR',dispatch_country:'KR',source_ref:'https://supplies.example.net/item',cost:5000,shipping:1000,stock:1,moq:1,currency:'KRW',payment_mode:'postpay',observed_at:new Date(n).toISOString()};
+test('595.01 explicit multipack parsed',()=>a.equal(V.pack('500ml × 2'),2));
+test('595.02 different pack multiplicity rejected despite same model',()=>a.equal(H.candidate(row,{...c,title:'Test 500ml x 4'},e,n),null));
+test('595.03 same explicit multiplicity accepted as review candidate',()=>a.ok(H.candidate(row,c,e,n)));
+test('595.04 absent pack no fabricated one-pack assumption',()=>a.equal(V.pack('500ml'),null));
+test('595.05 ambiguous multipack no guessed value',()=>a.equal(V.pack('500ml x 2 500ml x 3'),null));
+test('595.06 structured size contradiction rejected',()=>a.equal(V.conflict({size:'US 7'},{size:'US 8'}),true));
+test('595.07 explicit color contradiction rejected',()=>a.equal(V.conflict({color:'Black'},{color:'White'}),true));
+test('595.08 exact normalized structured option allowed as candidate',()=>a.equal(V.conflict({size:' US 7 '},{details:{size:'us 7'}}),false));
+test('595.09 inconsistent manufacturer model fields held',()=>a.equal(H.candidate(row,{...c,details:{mpn:'A200'}},e,n),null));
+test('595.10 ambiguous source record stops reads',async()=>{let called=0;const x=await H.read({...row,record:{...row.record,details:{model:'A200'}}},{env:{},now:n,indexRead:async()=>{called++}});a.equal(x.state,'scope_or_identity_hold');a.equal(called,0);});

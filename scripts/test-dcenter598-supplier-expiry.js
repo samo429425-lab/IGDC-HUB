@@ -1,0 +1,15 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const H=require('../netlify/functions/lib/distribution-center-domestic371'),P=require('../distribution-center/procurement-review398-core');
+const now=Date.parse('2026-12-18T03:00:00Z'),at=new Date(now).toISOString(),expiry=new Date(now+1000).toISOString(),row={id:'1',revision:1,country:'KR',record:{brand:'Test',model:'A100',title:'Test product'}},e={name:'Test',type:'supplier',url:'https://supplier.example.net/feed',countries:['KR']},c={supplier:'Test',brand:'Test',model:'A100',title:'Test product',stock_country:'KR',dispatch_country:'KR',source_ref:'https://supplier.example.net/item',cost:5000,shipping:1000,stock:5,moq:1,currency:'KRW',payment_mode:'postpay',observed_at:at,price_valid_until:expiry};
+const opts=xs=>({now,env:{DCENTER_APPROVED_FEEDS:JSON.stringify([e])},readFeed:async()=>xs,cache:async(k,t,f)=>f()}),page=cands=>({id:row.id,country:'KR',revision:1,read_only:true,publish_allowed:false,order_allowed:false,payment_allowed:false,candidates:cands,state:'review_only',checked_at:at});
+test('598.01 candidate retains normalized supplier expiry',()=>{const p=H.candidate(row,c,e,now);a.equal(p.price_valid_until,expiry);a.equal(p.quote_terms_valid,true);});
+test('598.02 exact expiry invalidates subsequent review',()=>{const p=H.candidate(row,c,e,now),x=P.assess(row,[page([p])],[],{},now+1000);a.equal(x.lowest_observed.all,null);a.equal(x.candidates[0].quote_active,false);a.equal(x.candidates[0].state,'stale_or_unavailable');});
+test('598.03 before expiry retains reported price',()=>{const x=P.assess(row,[page([H.candidate(row,c,e,now)])],[],{},now+999);a.equal(x.lowest_observed.all.landed_cost,6000);});
+test('598.04 explicit invalid validity dates cannot produce cost',()=>{const x=H.candidate(row,{...c,price_valid_until:'bad'},e,now);a.equal(x.quote_terms_valid,false);a.equal(x.cost,null);});
+test('598.05 future validity cannot masquerade as current price',()=>a.equal(P.supplierQuoteActive({valid_from:expiry},now),false));
+test('598.06 invalid explicit browser expiry fails closed',()=>a.equal(P.supplierQuoteActive({price_valid_until:'bad'},now),false));
+test('598.07 legacy without expiry remains observation, not contract',()=>a.equal(P.supplierQuoteActive({},now),true));
+test('598.08 expired prepay has no minimum cash assertion',()=>{const p=H.candidate(row,{...c,payment_mode:'prepay'},e,now);const x=P.assess(row,[page([p])],[],{},now+1000);a.equal(x.candidates[0].funding_review.minimum_reported_upfront,null);});
+test('598.09 observed batch minimum carries expiry and time',async()=>{const x=await H.read(row,opts([c]));a.equal(x.lowest_observed.all.price_valid_until,expiry);a.equal(x.lowest_observed.all.observed_at,at);});
+test('598.10 browse snapshot changes when validity changes',async()=>{const a1=await H.browse({},opts([c]));const b=await H.browse({expected_page_snapshot:a1.page_snapshot},opts([{...c,price_valid_until:new Date(now+2000).toISOString()}]));a.equal(b.state,'feed_content_changed');});

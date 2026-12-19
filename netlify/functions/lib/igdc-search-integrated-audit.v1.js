@@ -2,7 +2,8 @@
 /* Read-only official search evidence; never submit, mutate, or log credentials.
    Fixed origins, bounded responses, explicit missing states, no inferred ranks. */
 const crypto=require("node:crypto");
-const VERSION="4.6.1";
+const VERSION="4.6.3";
+const PLAY_REPORT=require("./igdc-play-acquisition.v1");
 const ORIGIN="https://igdcglobal.com";
 const DAY=86400000, MAX_BYTES=2*1024*1024, TIMEOUT=6500;
 const targets=[
@@ -100,6 +101,30 @@ async function google(env,fetcher,now){
     return{state:"observed",url,verdict:text(x.verdict),coverageState:text(x.coverageState),indexingState:text(x.indexingState),robotsTxtState:text(x.robotsTxtState),pageFetchState:text(x.pageFetchState),lastCrawlTime:text(x.lastCrawlTime),googleCanonical:safeCanonical(x.googleCanonical),userCanonical:safeCanonical(x.userCanonical),note:"Google indexed version only, not a live crawl or exhaustive index count."};
    }catch(e){return{...safeFailure(e),url};}
   }
+  // Confirm the declared sitemap URLs in the actual verified Google property.
+  // A registered sitemap is not an indexed URL or ranking receipt.
+  async function sitemapStatus(){
+   const expected=["/sitemap.xml","/sitemap-global.xml","/.netlify/functions/igdc-amplify-sitemap","/.netlify/functions/igdc-amplify-baidu-sitemap"].map(x=>ORIGIN+x);
+   try{
+    const doc=await request("https://www.googleapis.com/webmasters/v3/sites/"+encodeURIComponent(p)+"/sitemaps",{method:"GET",headers},fetcher);
+    if(!doc||typeof doc!=="object"||Array.isArray(doc)||doc.error||doc.sitemap!==undefined&&!Array.isArray(doc.sitemap))fail("PROVIDER_RESPONSE_FORMAT");
+    const rows=doc.sitemap||[];
+    return{state:"observed",expected:expected.map(url=>{const x=rows.find(x=>x?.path===url);const count=v=>typeof v==="string"&&/^\d+$/.test(v)&&Number.isSafeInteger(Number(v))?Number(v):integer(v);return{url,registered:!!x,lastSubmitted:typeof x?.lastSubmitted==="string"?x.lastSubmitted.slice(0,40):null,lastDownloaded:typeof x?.lastDownloaded==="string"?x.lastDownloaded.slice(0,40):null,pending:typeof x?.isPending==="boolean"?x.isPending:null,errors:count(x?.errors),warnings:count(x?.warnings)};}),note:"Exact registered sitemap paths only; absent registration does not mean a robots-declared sitemap is undiscovered."};
+   }catch(e){return safeFailure(e)}
+  }
+  async function breakdown(dimension,filters){
+   try{
+    const body={startDate:period.current28.startDate,endDate:period.current28.endDate,type:"web",dataState:"final",dimensions:[dimension],rowLimit:30,aggregationType:"auto",dimensionFilterGroups:[{filters}]};
+    const doc=await request("https://www.googleapis.com/webmasters/v3/sites/"+encodeURIComponent(p)+"/searchAnalytics/query",{method:"POST",headers,body:JSON.stringify(body)},fetcher);
+    if(!doc||typeof doc!=="object"||Array.isArray(doc)||doc.error||doc.rows!==undefined&&!Array.isArray(doc.rows))fail("PROVIDER_RESPONSE_FORMAT");
+    const rows=doc.rows||[];if(rows.length>30)fail("PROVIDER_RESPONSE_FORMAT");
+    const list=rows.map(x=>{
+     if(!Array.isArray(x.keys)||x.keys.length!==1||typeof x.keys[0]!=="string"||!x.keys[0]||x.keys[0].length>500)fail("INVALID_PROVIDER_METRICS");
+     const m=googleMetric({rows:[x]});return{label:x.keys[0].slice(0,180),...m.metrics};
+    });
+    return {state:list.length?"observed":"no-data",period:period.current28,dimension,rows:list,note:"Up to 30 reported rows ordered by provider; anonymized/suppressed queries and lower-ranked rows are not included."};
+   }catch(e){return safeFailure(e)}
+  }
   // One token exchange, one parallel bounded batch; no URL submission.
   const watchTerms=["MARU Media Player","video player","media player","마루 미디어 플레이어","동영상 플레이어","미디어 플레이어"];
   // Include both known canonical variants; query filters exclude unrelated IGDC pages.
@@ -113,15 +138,15 @@ async function google(env,fetcher,now){
    {id:"windowsLanding",filters:[pageFamily("maru-download")]},
    {id:"androidLanding",filters:[pageFamily("maru-android")]},
    {id:"localizedGuides",filters:[pageFamily("igdc-amplify-maru(-[a-z]{2,3})?")]}];
-  const [jobs,playerJobs]=await Promise.all([
+  const [jobs,playerJobs,sitemaps,actualNonBrandQueries,countries,guideIndexSamples]=await Promise.all([
    Promise.all([...Object.values(period).map(r=>query(r)),...targets.map(t=>query(period.current28,t[2])),...targets.map(t=>inspect(t[2])),...watchTerms.map(term=>query(period.current28,null,term))]),
-   Promise.all(scopes.flatMap(({filters})=>[query(period.current28,null,null,filters),query(period.previous28,null,null,filters)]))]);
+   Promise.all(scopes.flatMap(({filters})=>[query(period.current28,null,null,filters),query(period.previous28,null,null,filters)])),sitemapStatus(),breakdown("query",[playerPage,nonBrand]),breakdown("country",[playerPage]),Promise.all(["/igdc-amplify-maru.html","/igdc-amplify-maru-en.html","/igdc-amplify-maru-ja.html"].map(path=>inspect(ORIGIN+path)))]);
   const maruDiscovery={state:playerJobs.every(x=>x.state==="measured")?"measured":playerJobs.some(x=>x.state==="measured")?"partial":playerJobs.some(x=>x.state==="unavailable")?"unavailable":"no-data",scope:"Player landing pages and localized guide URLs; Google page-filtered web search",segments:Object.fromEntries(scopes.map(({id},i)=>[id,{current28:playerJobs[i*2],previous28:playerJobs[i*2+1],change:delta(playerJobs[i*2],playerJobs[i*2+1])}])),note:"Generic segment covers selected Korean/English terms only. The all-language segment excludes only literal MARU/마루 matches, not every possible brand spelling or anonymized query. Windows/Android landing and localized guide metrics are distinct page scopes, not platform installation attribution. Segments may not sum to total. Suppressed/missing queries are not zero. Download or install attribution is not measured."};
   const windows=Object.fromEntries(Object.keys(period).map((k,i)=>[k,jobs[i]]));
   const pages=targets.map((t,i)=>({id:t[0],url:t[2],performance:jobs[4+i],indexInspection:jobs[4+targets.length+i]}));
   const queryWatch=watchTerms.map((term,i)=>({term,...jobs[4+targets.length*2+i]}));
   const allJobs=[...jobs,...playerJobs]; const good=allJobs.some(x=>x.state==="measured"||x.state==="observed"),bad=allJobs.some(x=>x.state==="unavailable");
-  return{state:good?(bad?"partial":"connected"):bad?"unavailable":"no-data",source:"Google Search Console API",property:p,metrics:windows.current28.metrics,windows,changes:{sevenDay:delta(windows.current7,windows.previous7),twentyEightDay:delta(windows.current28,windows.previous28)},pages,queryWatch,maruDiscovery,queryWatchScope:"Six fixed editorial seed queries, not a list of user queries; missing rows remain unknown. Exact match only.",note:"Final web-search data only. Page metrics are exact canonical URL samples, not totals for each whole product family. Missing rows are not zero; averages are supplied by Google."};
+  return{state:good?(bad?"partial":"connected"):bad?"unavailable":"no-data",source:"Google Search Console API",property:p,metrics:windows.current28.metrics,windows,changes:{sevenDay:delta(windows.current7,windows.previous7),twentyEightDay:delta(windows.current28,windows.previous28)},pages,queryWatch,maruDiscovery,sitemaps,actualNonBrandQueries,countries,guideIndexSamples,queryWatchScope:"Six fixed editorial seed queries, not a list of user queries; missing rows remain unknown. Exact match only.",note:"Final web-search data only. Page metrics are exact canonical URL samples, not totals for each whole product family. Missing rows are not zero; averages are supplied by Google."};
  }catch(e){return safeFailure(e);}
 }
 function bingDate(v){
@@ -169,21 +194,21 @@ function receipt(report,name){
 function combine(report,metrics,now=Date.now()){
  const channels=Array.isArray(report?.channels)?report.channels:[];
  const rows=channels.map(x=>{
-  const m=x.name==="Google"?metrics.google:x.name==="Bing"?metrics.bing:missing("external-console-required","Actual impressions or rank require a separately authorized report.");
+  const m=x.name==="Google"?metrics.google:x.name==="Bing"?metrics.bing:x.name==="Google Play"?(metrics.play||missing("not-configured","Authorized Play reports are not configured.")):missing("external-console-required","Actual impressions or rank require a separately authorized report.");
   return{name:x.name,discoveryMethod:x.method,configurationState:x.configured===true?"configured":x.configured===false?"not-configured":"unverified-or-external",configurationIsNotOwnershipProof:true,keyVerified:x.keyVerified??null,submission:receipt(report,x.name),indexEvidence:x.name==="Google"?metrics.google.pages?.map(p=>p.indexInspection)||null:null,performance:m,rankVerified:false,note:x.note};
  });
  // Preserve configured regional submission adapters even if the older channel inventory omitted them.
  for(const [name,key] of [["China Search","china-search"],["Regional Search","regional-search"]]){
-  if(!rows.some(r=>r.name===name)){const last=(report?.runLedger?.latest?.details||[]).find(x=>x.engine===key);rows.push({name,discoveryMethod:"explicit HTTPS adapter / sitemap",configurationState:last?.state==="sitemap-managed"?"not-configured":last?"recorded-state":"unverified",submission:receipt(report,name),indexEvidence:null,performance:missing("external-console-required","Official console evidence required."),rankVerified:false});}
+  if(!rows.some(r=>r.name===name)){const last=(report?.runLedger?.latest?.details||[]).find(x=>x.engine===key);rows.push({name,discoveryMethod:"explicit HTTPS adapter / sitemap",configurationState:last?.state==="disabled"||last?.state==="sitemap-managed"?"not-configured":last?"recorded-state":"unverified",submission:receipt(report,name),indexEvidence:null,performance:missing("external-console-required","Official console evidence required."),rankVerified:false});}
  }
  const t=targets.map(([id,label,url,probeId])=>({id,label,url,publicPage:(report?.targets||[]).find(x=>x.id===probeId)||null,google:metrics.google.pages?.find(x=>x.id===id)||null}));
  const registry=report?.registry||{},proj=registry.publicProjectionDiagnostics||{};
  const eligible=integer(proj.eligibleItemCount),projected=integer(proj.projectedItemCount);
- return{schema:"igdc-integrated-search-audit-v4.5.0",version:VERSION,generatedAt:new Date(now).toISOString(),readOnly:true,technicalState:report?.technicalError?"unavailable":"reported",currentRevisionCoverage:report?.transmissionEvidence?.currentRevisionCoverage||null,registryMatchesLatestRun:report?.transmissionEvidence?.registryMatchesLatestRun??null,portalCount:rows.length,portals:rows,targets:t,publicCoverage:{state:registry.publicProjectionState||"unverified",verifiedSnapshots:integer(proj.verifiedSnapshotCount),publishedCards:integer(proj.publishedCardCount),projectedProducts:projected,eligibleProducts:eligible,projectionRetentionRate:projected>0&&eligible!==null&&eligible<=projected?eligible/projected:null,verifiedProductScopeCount:integer(proj.verifiedProductScopeCount),multiRegionProductCountryPairs:integer(proj.multiRegionProductCountryPairs),verifiedProductScopesByCountry:proj.verifiedProductScopesByCountry||null,searchTargets:integer(registry.total),countryCounts:registry.countsByCountry||{},note:"Projection retention is not external search exposure rate; cards and unique products are different units."},googlePlay:{apps:report?.playASO?.apps||[],listingLinkPresent:report?.googlePlay?.listingLinkPresent??null,performanceState:"authorized-Play-Console-export-required",metrics:null,ranking:null,note:"Store listing clicks and acquisitions are separate; no automatic store ranking claim."},funnel:{windowsDownloads:null,androidInstalls:null,igdcRegistrations:null,source:"Existing download/revenue report or authorized analytics export required; search clicks alone do not establish attribution."},technicalReport:report||null,notes:["Configured, reachable, submitted, indexed and displayed are distinct states.","No common denominator exists for an overall cross-portal exposure percentage.","No secrets, fabricated search requests, indexing writes or automatic clicks."]};
+ return{schema:"igdc-integrated-search-audit-v4.5.0",version:VERSION,generatedAt:new Date(now).toISOString(),readOnly:true,technicalState:report?.technicalError?"unavailable":"reported",currentRevisionCoverage:report?.transmissionEvidence?.currentRevisionCoverage||null,registryMatchesLatestRun:report?.transmissionEvidence?.registryMatchesLatestRun??null,portalCount:rows.length,portals:rows,targets:t,publicCoverage:{state:registry.publicProjectionState||"unverified",verifiedSnapshots:integer(proj.verifiedSnapshotCount),publishedCards:integer(proj.publishedCardCount),projectedProducts:projected,eligibleProducts:eligible,projectionRetentionRate:projected>0&&eligible!==null&&eligible<=projected?eligible/projected:null,verifiedProductScopeCount:integer(proj.verifiedProductScopeCount),multiRegionProductCountryPairs:integer(proj.multiRegionProductCountryPairs),verifiedProductScopesByCountry:proj.verifiedProductScopesByCountry||null,searchTargets:integer(registry.total),countryCounts:registry.countsByCountry||{},note:"Projection retention is not external search exposure rate; cards and unique products are different units."},googlePlay:{apps:report?.playASO?.apps||[],listingLinkPresent:report?.googlePlay?.listingLinkPresent??null,performanceState:metrics.play?.state||"authorized-Play-Console-export-required",metrics:null,acquisitionEvidence:metrics.play||null,ranking:null,note:"Store listing clicks and acquisitions are separate; no automatic store ranking claim."},funnel:{windowsDownloads:null,androidInstalls:null,igdcRegistrations:null,source:"Existing download/revenue report or authorized analytics export required; search clicks alone do not establish attribution."},technicalReport:report||null,notes:["Configured, reachable, submitted, indexed and displayed are distinct states.","No common denominator exists for an overall cross-portal exposure percentage.","No secrets, fabricated search requests, indexing writes or automatic clicks."]};
 }
 async function integrated(event,diagnostic,options={}){
  const now=options.now??Date.now(),env=options.env||process.env,fetcher=options.fetcher||globalThis.fetch;
- const [report,g,b]=await Promise.all([Promise.resolve().then(()=>diagnostic(event)).catch(()=>({schema:"technical-diagnostic-unavailable",overview:{status:"unverified"},channels:[{name:"Google",method:"Search Console / sitemap",configured:null},{name:"Bing",method:"Bing Webmaster / IndexNow",configured:null},{name:"Naver",method:"Search Advisor",configured:null},{name:"Google Play",method:"Play Console",configured:null}],technicalError:"BASE_DIAGNOSTIC_FAILED"})),google(env,fetcher,now),bing(env,fetcher,now)]);
- return combine(report,{google:g,bing:b},now);
+ const [report,g,b,play]=await Promise.all([Promise.resolve().then(()=>diagnostic(event)).catch(()=>({schema:"technical-diagnostic-unavailable",overview:{status:"unverified"},channels:[{name:"Google",method:"Search Console / sitemap",configured:null},{name:"Bing",method:"Bing Webmaster / IndexNow",configured:null},{name:"Naver",method:"Search Advisor",configured:null},{name:"Google Play",method:"Play Console",configured:null}],technicalError:"BASE_DIAGNOSTIC_FAILED"})),google(env,fetcher,now),bing(env,fetcher,now),PLAY_REPORT.read(env,fetcher,now)]);
+ return combine(report,{google:g,bing:b,play},now);
 }
 module.exports={VERSION,integrated,combine,google,bing,ranges,googleMetric,bingDate,bingWindows,delta,request};
