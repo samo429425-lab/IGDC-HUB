@@ -1,34 +1,67 @@
-.dc633-review{width:min(96vw,1500px);max-width:96vw;height:92vh;max-height:92vh;padding:1.2rem;border:1px solid #b8c9d4;border-radius:12px;background:#fff;color:#172b40;overflow:auto}
-.dc633-review::backdrop{background:rgba(14,37,56,.55)}
-.dc633-review header,.dc633-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.dc633-review header h2,.dc633-top h3{margin:0}
-.dc633-review .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
-.dc633-review .toolbar label{display:flex;align-items:center;gap:5px}
-.dc633-review input[type=number]{width:95px}
-.dc633-review table{width:100%;min-width:1000px;border-collapse:collapse;font-size:13px}
-.dc633-review td,.dc633-review th{padding:9px;border-bottom:1px solid #d6e0e7;vertical-align:top;text-align:left}
-.dc633-review th{background:#eaf1f6;position:sticky;top:0}
-.dc633-review td strong{display:block}
-.dc633-review .table-scroll{overflow:auto;max-height:57vh}
-.dc633-review tr:nth-child(even){background:#f5f8fa}
-.dc633-review button{white-space:normal}
-/* Non-modal pre-ledger report: underlying product cards remain operable. */
-.dc633-review{position:fixed;z-index:9999;inset:auto;top:80px;right:auto;left:8px;margin:0;width:min(760px,94vw);height:min(80vh,840px);max-width:96vw;max-height:90vh;min-width: min(340px,94vw);min-height:180px;resize:both;box-shadow:0 12px 36px #102b4050;padding:14px}
-.dc633-review::backdrop{background:transparent}
-.dc633-review header{position:sticky;top:-14px;background:#fff;z-index:4;padding:8px 0;border-bottom:1px solid #bdccd6}
-.dc633-review header h2{cursor:move;touch-action:none;flex:1;font-size:17px;user-select:none}
-.dc633-review .table-scroll{max-height:none;overflow-x:auto}
-.dc633-review table{min-width:680px;font-size:12px}
-.dc633-review th{position:static}
-.dc633-review td a{display:block;overflow-wrap:anywhere}
-.dc633-review h3{margin:24px 0 9px;border-bottom:1px solid #b8c9d4;padding-bottom:8px}
-.dc633-review .dc633-card{display:flex;gap:12px;align-items:flex-start;padding:12px 4px;border-bottom:1px solid #d6e0e7}
-.dc633-review .dc633-card img{width:66px;height:66px;object-fit:contain;border:1px solid #e0e6eb;border-radius:6px}
-.dc633-review .dc633-card p{margin:4px 0}
-.dc633-review .dc633-card strong{display:block}
+/* Independent market report window — all styles scoped to IGDC. */
+.dc641-source-title{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;flex:1}
+.dc641-source-title>small{flex-basis:100%;margin:0}
+.dc641-source-title>h2{margin:0;flex:none}
+.dc641-source-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dc633-top h3{margin:0}
+.dc641-popup{margin:0;background:#f4f7fa;color:#182b39;font:15px/1.65 system-ui,-apple-system,"Malgun Gothic","Segoe UI",sans-serif}
+.dc633-review{box-sizing:border-box;max-width:1080px;margin:0 auto;min-height:100vh;background:#fff;padding:32px clamp(18px,4vw,50px) 30px}
+.dc633-review *{box-sizing:border-box}
+.dc633-review header{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:3px solid #235579;padding-bottom:14px;margin-bottom:10px}
+.dc633-review h1{margin:0;font-size:clamp(21px,3vw,30px);line-height:1.35;font-weight:720;color:#154b71}
+.dc633-review h3{font-size:20px;margin:34px 0 12px;color:#153e5a;line-height:1.4}
+.dc633-review h4{font-size:15px;margin:16px 0 8px}
+.dc633-review p{margin:7px 0}
+.dc633-review .dc641-intro{font-weight:600;color:#44667d}
+.dc633-review .dc641-note,.dc633-review small{color:#576a79;font-size:12px}
+.dc633-review .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.dc633-review .toolbar label{display:inline-flex;align-items:center;gap:5px}
+.dc633-review button{font:inherit;font-size:13px;line-height:1.4;padding:8px 13px;background:#eff5fa;color:#194a6c;border:1px solid #b9cddd;border-radius:5px;cursor:pointer;white-space:normal}
+.dc633-review button:hover:not(:disabled){background:#dfeef8}
+.dc633-review button:disabled{opacity:.5;cursor:default}
+.dc633-review button:focus-visible,.dc633-review a:focus-visible,.dc633-review summary:focus-visible{outline:2px solid #217db4;outline-offset:3px}
+.dc633-review .toolbar:first-of-type>button:first-child,.dc633-review .dc641-selection>button:last-child{background:#235579;color:white;border-color:#235579}
+.dc633-review input[type=number]{width:92px}
+.dc633-review input:not([type=checkbox]){font:inherit;max-width:100%;border:1px solid #becbd6;border-radius:4px;padding:6px}
+.dc633-review input[type=checkbox]{width:16px;height:16px;accent-color:#235579;flex:none;margin:0}
+.dc633-review .dc641-advanced{padding:10px 0;border-block:1px solid #e0e8ef;margin:12px 0}
+.dc633-review summary{cursor:pointer;color:#275977}
+.dc633-review .table-scroll{overflow-x:auto}
+.dc633-review table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:530px;font-size:14px}
+.dc633-review th,.dc633-review td{border-bottom:1px solid #e3e9ee;padding:10px 9px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.dc633-review th{font-size:13px;color:#385c75;background:#f2f6f9}
+.dc633-review .table-scroll th:first-child{width:45%}
+.dc633-review .table-scroll th:nth-child(2){width:19%}
+.dc633-review .table-scroll th:nth-child(3){width:23%}
+.dc633-review .table-scroll th:nth-child(4){width:13%}
+.dc633-review .dc641-name{display:flex;align-items:flex-start;gap:8px;cursor:pointer}
+.dc633-review .dc641-name strong{font-weight:550}
+.dc633-review .dc641-row-details{font-size:12px;padding-left:24px;margin-top:3px;color:#546775}
+.dc633-review .dc641-row-details a,.dc633-review .dc641-row-details small{display:block;overflow-wrap:anywhere}
+.dc633-review .dc641-row-details button{margin:5px 5px 0 0}
+.dc633-review .dc641-amount{font-variant-numeric:tabular-nums;text-align:right}
+.dc633-review .dc641-amount small,.dc633-review .dc641-source{display:block;font-size:11px;line-height:1.5}
+.dc633-review a{color:#286180;text-decoration:underline;text-underline-offset:2px}
+.dc633-review .dc641-source{text-decoration:none;color:#496b82}
+.dc633-review .dc641-source:hover{text-decoration:underline}
+.dc633-review .dc641-badge{display:inline-block;padding:2px 8px;border-radius:5px;background:#edf1f4;color:#506575;font-size:12px;font-weight:600}
+.dc633-review .dc641-priority,.dc633-review .dc641-price_candidate{background:#e4f4ea;color:#17633d}
+.dc633-review .dc641-review{background:#fff0d9;color:#875211}
+.dc633-review .dc641-exclude{background:#fbe7e5;color:#a53731}
+.dc633-review .dc633-card{display:flex;gap:15px;align-items:flex-start;padding:17px 12px;border-bottom:1px solid #e0e8ef}
+.dc633-review .dc633-card img{width:88px;height:88px;object-fit:contain;border:1px solid #e4ebf1;border-radius:6px;flex:none}
+.dc633-review .dc633-card p{margin:4px 0;font-size:14px}
+.dc633-review .dc633-card strong{display:block;font-size:16px;color:#183e55}
+.dc633-review .dc633-card a{font-size:12px}
+.dc633-review .dc633-card button{margin-top:6px}
+.dc633-review .dc641-selection{position:sticky;bottom:0;z-index:2;background:#fff;border-top:1px solid #bbcedc;box-shadow:0 -5px 12px #243e5510;padding:10px 0;margin:24px 0 0}
+.dc633-review [role=status]{color:#365d77;font-size:13px}
+@media(max-width:600px){.dc633-review{padding:20px 14px}.dc633-review .dc633-card img{width:64px;height:64px}.dc633-review h3{font-size:18px}}
 .dc639-ledger-detail{width:min(900px,94vw);max-width:94vw;max-height:90vh;padding:18px;overflow:auto;background:#fff;color:#172b40;border:1px solid #b8c9d4;border-radius:12px}
 .dc639-ledger-detail header,.dc639-ledger-detail .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
 .dc639-ledger-detail img{width:100px;height:100px;object-fit:contain;float:right}
 .dc639-ledger-detail table{width:100%;border-collapse:collapse;font-size:14px}
 .dc639-ledger-detail td,.dc639-ledger-detail th{padding:8px;border-bottom:1px solid #d6e0e7;text-align:left;overflow-wrap:anywhere}
 .dc639-ledger-detail::backdrop{background:#102b4066}
+
+.dc633-review .dc633-card .dc641-metric{font-size:19px;font-weight:720;color:#183e55}.dc633-review .dc633-card .dc641-price-gap{color:#17633d;font-size:16px;font-weight:700}
