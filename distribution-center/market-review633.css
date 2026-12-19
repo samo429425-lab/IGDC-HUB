@@ -12,3 +12,23 @@
 .dc633-review .table-scroll{overflow:auto;max-height:57vh}
 .dc633-review tr:nth-child(even){background:#f5f8fa}
 .dc633-review button{white-space:normal}
+/* Non-modal pre-ledger report: underlying product cards remain operable. */
+.dc633-review{position:fixed;z-index:9999;inset:auto;top:80px;right:auto;left:8px;margin:0;width:min(760px,94vw);height:min(80vh,840px);max-width:96vw;max-height:90vh;min-width: min(340px,94vw);min-height:180px;resize:both;box-shadow:0 12px 36px #102b4050;padding:14px}
+.dc633-review::backdrop{background:transparent}
+.dc633-review header{position:sticky;top:-14px;background:#fff;z-index:4;padding:8px 0;border-bottom:1px solid #bdccd6}
+.dc633-review header h2{cursor:move;touch-action:none;flex:1;font-size:17px;user-select:none}
+.dc633-review .table-scroll{max-height:none;overflow-x:auto}
+.dc633-review table{min-width:680px;font-size:12px}
+.dc633-review th{position:static}
+.dc633-review td a{display:block;overflow-wrap:anywhere}
+.dc633-review h3{margin:24px 0 9px;border-bottom:1px solid #b8c9d4;padding-bottom:8px}
+.dc633-review .dc633-card{display:flex;gap:12px;align-items:flex-start;padding:12px 4px;border-bottom:1px solid #d6e0e7}
+.dc633-review .dc633-card img{width:66px;height:66px;object-fit:contain;border:1px solid #e0e6eb;border-radius:6px}
+.dc633-review .dc633-card p{margin:4px 0}
+.dc633-review .dc633-card strong{display:block}
+.dc639-ledger-detail{width:min(900px,94vw);max-width:94vw;max-height:90vh;padding:18px;overflow:auto;background:#fff;color:#172b40;border:1px solid #b8c9d4;border-radius:12px}
+.dc639-ledger-detail header,.dc639-ledger-detail .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.dc639-ledger-detail img{width:100px;height:100px;object-fit:contain;float:right}
+.dc639-ledger-detail table{width:100%;border-collapse:collapse;font-size:14px}
+.dc639-ledger-detail td,.dc639-ledger-detail th{padding:8px;border-bottom:1px solid #d6e0e7;text-align:left;overflow-wrap:anywhere}
+.dc639-ledger-detail::backdrop{background:#102b4066}

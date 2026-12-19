@@ -24,5 +24,22 @@
  const order={priority:0,conditional:1,review:2,hold:3,exclude:4};
  function sort(a,b){return order[a.analysis.state]-order[b.analysis.state]||(b.analysis.demandLower??-1)-(a.analysis.demandLower??-1)||(b.analysis.margin??-Infinity)-(a.analysis.margin??-Infinity)||a.product.title.localeCompare(b.product.title);}
  function query(p){return [p.brand,p.model||p.title].filter(Boolean).join(' ').replace(/[,<>]/g,' ').trim().slice(0,80);}
- const api={compare,sort,query};if(typeof module==='object'&&module.exports)module.exports=api;else root.DCenterMarket633=api;
+ function report(rows,policy={}){
+ const list=rows.map(r=>{const a=r.analysis,p=r.product,web=(r.web?.observations||[]),exact=web.filter(x=>x.identity==='web_exact_candidate_reference'),similar=web.filter(x=>x.identity==='similar_family_reference'),prices=exact.filter(x=>positive(x.price)).sort((a,b)=>a.price-b.price),legacy=a.bestQuote||a.bestReference||null,webLower=prices.length&&(!positive(a.market)||prices[0].price<a.market),reference=webLower?prices[0]:legacy||prices[0]||null,market=webLower?prices[0].price:a.market??prices[0]?.price??null,marketKind=webLower?'listing_reference':a.kind;
+ const host=o=>{try{return new URL(o.url).hostname.replace(/^www\\./,'').toLowerCase();}catch{return null;}};
+ const hostPrices=new Map();for(const x of prices){const h=host(x);if(h&&!hostPrices.has(h))hostPrices.set(h,x.price);}const marketPrices=[...hostPrices.values()].sort((a,b)=>a-b),sourceCount=marketPrices.length;
+ const metrics=exact.filter(x=>['reviews','purchases','sold'].includes(x.metric)&&nonnegative(x.count));
+ const estimatedProfit=market!==null&&a.cost!==null&&a.shipping!==null&&nonnegative(policy.other)&&nonnegative(policy.fee)&&policy.fee<100?Math.floor(market*(1-policy.fee/100)-a.cost-a.shipping-policy.other):null;
+ const estimatedMargin=estimatedProfit!==null&&market>0?estimatedProfit/market*100:null,target=nonnegative(policy.target)&&policy.target<100?policy.target:null;
+ const maximumCost=market!==null&&a.shipping!==null&&nonnegative(policy.other)&&nonnegative(policy.fee)&&target!==null?Math.floor(market*(1-(policy.fee+target)/100)-a.shipping-policy.other):null;
+ const difference=market!==null&&a.cost!==null?market-a.cost:null,blocked=['hold','exclude'].includes(a.state)||p.identity_conflict||p.stock===0||p.image_rights==='denied';
+ const contrary=positive(p.minimum_resale)&&market!==null&&market<p.minimum_resale;
+ const rank=blocked?'hold':market===null||a.cost===null?'unconfirmed':difference<=0||estimatedProfit!==null&&estimatedProfit<=0||contrary?'exclude':a.state==='priority'&&marketKind==='checkout_quote'?'priority':sourceCount>=2&&estimatedMargin!==null&&target!==null&&estimatedMargin>=target&&!p.identity_review&&p.minimum_order===1&&p.stock>0&&!p.options?.length&&!p.options_truncated?'price_candidate':'review';
+ return {...r,reference,market,marketKind,similar,metrics,estimatedProfit,estimatedMargin,maximumCost,difference,rank,sourceCount,marketRange:sourceCount?{min:marketPrices[0],max:marketPrices[sourceCount-1],median:sourceCount%2?marketPrices[(sourceCount-1)/2]:(marketPrices[sourceCount/2-1]+marketPrices[sourceCount/2])/2}:null};});
+ const popular=list.filter(r=>r.metrics.length||r.analysis.demandLower!==null);
+ const ranks={priority:0,price_candidate:1,review:2,unconfirmed:3,hold:4,exclude:5};
+ const candidates=list.filter(r=>r.difference>0&&['priority','price_candidate','review'].includes(r.rank)).sort((a,b)=>ranks[a.rank]-ranks[b.rank]||(b.estimatedMargin??-Infinity)-(a.estimatedMargin??-Infinity)||b.difference-a.difference);
+ return {list,popular,candidates,similar:list.flatMap(r=>r.similar.map(o=>({r,o}))),marketCount:list.filter(r=>r.market!==null).length,missingCost:list.filter(r=>r.analysis.cost===null).length,metricCount:list.filter(r=>r.metrics.length).length,suppliers:new Set(list.map(r=>r.product.supplier).filter(Boolean)).size,decisionCounts:Object.fromEntries(Object.keys(ranks).map(k=>[k,list.filter(r=>r.rank===k).length]))};
+ }
+ const api={compare,sort,query,report};if(typeof module==='object'&&module.exports)module.exports=api;else root.DCenterMarket633=api;
 })(typeof window==='undefined'?globalThis:window);
