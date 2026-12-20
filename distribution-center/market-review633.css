@@ -72,3 +72,15 @@
 .dc633-review .dc642-market-line a{font-size:11px}
 .dc633-review .dc642-market-line:last-child{border-bottom:0}
 .dc633-review .table-scroll th:first-child{width:37%}.dc633-review .table-scroll th:nth-child(2){width:19%}.dc633-review .table-scroll th:nth-child(3){width:31%}
+
+/* 643–647: source heading separates first-pass information from export/precision analysis. */
+.dc641-source-actions{flex:1;gap:10px;min-width:0}
+.dc641-source-actions #dc643-popularity{margin-left:18px;margin-right:auto}
+.dc647-deep .table-scroll table{min-width:800px}
+.dc647-deep .table-scroll th:first-child{width:28%}
+.dc647-deep .table-scroll th:nth-child(2){width:14%}
+.dc647-deep .table-scroll th:nth-child(3){width:30%}
+.dc647-deep .table-scroll th:nth-child(4){width:17%}
+.dc647-deep .table-scroll th:nth-child(5){width:11%}
+
+.dc641-source-actions #dc643-popularity::after{content:attr(data-count);font-variant-numeric:tabular-nums}

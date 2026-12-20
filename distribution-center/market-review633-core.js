@@ -43,9 +43,9 @@
  }
  const platforms={coupang:'쿠팡',karrot:'당근',gmarket:'G마켓',auction:'옥션',ssg:'SSG',lotteon:'롯데온',oliveyoung:'올리브영',eleven:'11번가',naver:'네이버',danawa:'다나와'};
  function marketPlatform(url){try{const h=new URL(url).hostname.toLowerCase();for(const [k,domains] of Object.entries({coupang:['coupang.com'],karrot:['daangn.com','karrotmarket.com'],gmarket:['gmarket.co.kr','gmarket.com'],auction:['auction.co.kr'],ssg:['ssg.com'],lotteon:['lotteon.com'],oliveyoung:['oliveyoung.co.kr'],eleven:['11st.co.kr'],naver:['naver.com'],danawa:['danawa.com']}))if(domains.some(d=>h===d||h.endsWith('.'+d)))return k;return h;}catch{return '';}}
- function marketBreakdown(r,policy={}){
-  const groups=new Set(['coupang','karrot','gmarket','auction']);for(const d of r.markets||[])if(d.market)groups.add(d.market);for(const o of r.web?.observations||[]){if(o.identity==='web_exact_candidate_reference'&&positive(o.price)){const k=marketPlatform(o.url);if(k)groups.add(k);}}
-  return [...groups].map(k=>{const markets=(r.markets||[]).filter(d=>d.market===k),web={observations:(r.web?.observations||[]).filter(o=>marketPlatform(o.url)===k)};const a=compare(r.product,markets,r.demand,policy),v=report([{...r,analysis:a,web}],policy).list[0];return {market:k,label:platforms[k]||k,price:v.market,basis:v.marketKind,difference:v.difference,url:v.reference?.url||null};});
+ function marketBreakdown(r,policy={},requested=[]){
+  const groups=new Set(['coupang','karrot','gmarket','auction',...requested.filter(k=>Object.hasOwn(platforms,k))]);for(const d of r.markets||[])if(d.market)groups.add(d.market);for(const o of r.web?.observations||[]){if(o.identity==='web_exact_candidate_reference'&&positive(o.price)){const k=marketPlatform(o.url);if(k)groups.add(k);}}
+  return [...groups].map(k=>{const markets=(r.markets||[]).filter(d=>d.market===k),web={observations:(r.web?.observations||[]).filter(o=>marketPlatform(o.url)===k)};const a=compare(r.product,markets,r.demand,policy),v=report([{...r,analysis:a,web}],policy).list[0];return {market:k,label:platforms[k]||k,price:v.market,basis:v.marketKind,difference:v.difference,estimated_profit:v.estimatedProfit,estimated_margin:v.estimatedMargin,maximum_purchase_cost:v.maximumCost,checked_at:v.reference?.checked_at||null,url:v.reference?.url||null};});
  }
  const api={compare,sort,query,report,marketBreakdown};if(typeof module==='object'&&module.exports)module.exports=api;else root.DCenterMarket633=api;
 })(typeof window==='undefined'?globalThis:window);

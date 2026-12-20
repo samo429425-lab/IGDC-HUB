@@ -28,7 +28,7 @@
   async function load(paid){if(working||!valid())return;working=true;controller=new AbortController();const timer=setTimeout(()=>controller.abort(),30000);status.textContent=paid?'시장 조사 중':'기존 시장 자료 조회 중';render();try{if(paid){const out=await lookup({action:'research',product:payload},controller.signal);if(!valid())return close();if(out.country!=='KR'||out.read_only!==true)throw Error('응답 범위 불일치');latest=out;status.textContent='시장 조사 · '+out.state;}
     const out=await lookup({action:'history',product:payload},controller.signal);if(!valid())return close();if(out.country!=='KR'||out.read_only!==true)throw Error('이력 응답 범위 불일치');history=Array.isArray(out.days)?out.days:[];if(!paid)status.textContent='저장 시장 자료 '+history.length+'일 · '+out.state;
    }catch(e){if(valid())status.textContent='조회 확인 필요 · '+e.message;}finally{clearTimeout(timer);working=false;if(valid())render();}}
-  d.append(header,info,controls,status,table);d.showModal();render();return true;
+  d.append(header,info,controls,status,table);d.showModal();render();void load(false);return true;
  };
  root.DCenterLedgerMarket639=api;
  for(const e of ['dcenter:scope','dcenter:revoked'])document.addEventListener(e,()=>api.close());

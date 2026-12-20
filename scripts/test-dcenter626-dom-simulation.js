@@ -44,7 +44,7 @@ test('629 actual candidate ledger DOM: 100 rows, category and source filtering, 
 test('632 group report exports all 130 rows, combines lanes, excludes other group and clears on revoked scope',()=>{const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,130);f.button('선택 상품군 리서치 결과 JSON 다운로드').onclick();assert.equal(env.exports632[0].count,130);assert.equal(env.exports632[0].scope.group,'beauty');assert.equal(env.exports632[0].products[0].observed_supplier_cost.verified_purchase_cost,false);ui.mode('brand');ui.seed(200,3);f.button('선택 상품군 리서치 결과 JSON 다운로드').onclick();assert.equal(env.exports632[1].count,133);assert.equal(env.exports632[1].products.filter(p=>p.research_lane==='brand').length,3);env.group='fashion';ui.reset();f.button('선택 상품군 리서치 결과 JSON 다운로드').onclick();assert.equal(env.exports632.length,2);env.group='beauty';ui.reset();env.epoch++;ui.reset();f.button('선택 상품군 리서치 결과 JSON 다운로드').onclick();assert.equal(env.exports632.length,2);assert.equal(env.writes.length,0);});
 
 test('635 actual integrated market screen callback saves only selected cross-lane rows, rejects changed scope',async()=>{
- const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,3);ui.mode('brand');ui.seed(10,3);
+ const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,3);f.button('현재 페이지 전체 선택').onclick();ui.mode('brand');ui.seed(10,3);f.button('현재 페이지 전체 선택').onclick();
  let opened;env.DCenterMarket633Open=x=>opened=x;
  f.button('상품 공급 원가 및 시장 조사').onclick();
  assert.equal(opened.packet.count,6);assert.equal(env.writes.length,0);
@@ -57,10 +57,20 @@ test('633 duplicate offer across same group lanes preserves lane provenance',()=
  f.button('선택 상품군 리서치 결과 JSON 다운로드').onclick();assert.equal(env.exports632[0].count,3);assert.ok(env.exports632[0].products.every(p=>p.research_lanes.length===2));
 });
 
-test('641 top research tools are adjacent inside source title, not collection panel',()=>{const f=fixture();const actions=f.headingTitle.children[1];assert.equal(actions.className,'dc641-source-actions');assert.deepEqual(actions.children.map(x=>x.id),['dc632-research-json','dc633-market-review']);assert.equal(f.ui.panel.children[0].children.length,1);});
+test('641 top research tools are adjacent inside source title, not collection panel',()=>{const f=fixture();const actions=f.headingTitle.children[1];assert.equal(actions.className,'dc641-source-actions');assert.deepEqual(actions.children.map(x=>x.id),['dc643-popularity','dc632-research-json','dc633-market-review']);assert.equal(f.ui.panel.children[0].children.length,1);});
 test('642 selected source detail callback validates exact supplier ID and retains observation only',async()=>{
- const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,1);
+ const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,1);f.button('현재 페이지 전체 선택').onclick();
  let opened;env.DCenterMarket633Open=x=>opened=x;f.button('상품 공급 원가 및 시장 조사').onclick();const p=opened.packet.products[0];
  let calls=0;env.fetch=async(url,opts)=>{calls++;const b=JSON.parse(opts.body);assert.equal(b.action,'detail');assert.equal(b.id,'1');return {ok:true,json:async()=>({country:'KR',read_only:true,status:'observed',offer:{provider:'domeggook',id:'1',sku:'1',url:p.source_url,title:p.title,observed_at:new Date().toISOString(),supply_price:1900,shipping:3000,stock:12,moq:10,active:true,images:[p.image_url],options:[]}})}};
  const result=await opened.supplierRead(0,new AbortController().signal);assert.equal(result.state,'observed');assert.equal(result.fields.observed_supplier_cost.amount,1900);assert.equal(result.fields.observed_supplier_cost.verified_purchase_cost,false);assert.equal(p.observed_supplier_cost.amount,2000);assert.equal(calls,1);env.epoch++;assert.notEqual((await opened.supplierRead(0,new AbortController().signal)).state,'observed');assert.equal(calls,1);
+});
+
+test('643-647 two header reports use only main selection; overview cannot save and unselected products never enter packet',async()=>{
+ const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,3);
+ let opened;env.DCenterMarket633Open=x=>opened=x;
+ assert.equal(f.button('상품 공급 원가 및 시장 조사').disabled,true);
+ const cb=f.check(f.cards()[1]);cb.checked=true;cb.onchange();
+ f.button('인기 상품·상품 상세 정보').onclick();assert.equal(opened.mode,'overview');assert.equal(opened.packet.count,1);assert.equal(opened.packet.products[0].selected,true);const title=opened.packet.products[0].title;
+ assert.equal((await opened.save([0])).saved.length,0);assert.equal(env.writes.length,0);
+ f.button('상품 공급 원가 및 시장 조사').onclick();assert.equal(opened.mode,'deep');assert.equal(opened.packet.count,1);assert.equal(opened.packet.products[0].title,title);assert.equal(env.writes.length,0);
 });
