@@ -23,12 +23,12 @@
  }
  const order={priority:0,conditional:1,review:2,hold:3,exclude:4};
  function sort(a,b){return order[a.analysis.state]-order[b.analysis.state]||(b.analysis.demandLower??-1)-(a.analysis.demandLower??-1)||(b.analysis.margin??-Infinity)-(a.analysis.margin??-Infinity)||a.product.title.localeCompare(b.product.title);}
- function query(p){return [p.brand,p.model||p.title].filter(Boolean).join(' ').replace(/[,<>]/g,' ').trim().slice(0,80);}
+ function query(p){return [p.brand,(p.model&&!/^(해당\s*없음|없음|미확인|n\/?a|none)$/i.test(p.model)?p.model:p.title)].filter(Boolean).join(' ').replace(/[,<>]/g,' ').trim().slice(0,80);}
  function report(rows,policy={}){
  const list=rows.map(r=>{const a=r.analysis,p=r.product,web=(r.web?.observations||[]),exact=web.filter(x=>x.identity==='web_exact_candidate_reference'),similar=web.filter(x=>x.identity==='similar_family_reference'),prices=exact.filter(x=>positive(x.price)).sort((a,b)=>a.price-b.price),legacy=a.bestQuote||a.bestReference||null,webLower=prices.length&&(!positive(a.market)||prices[0].price<a.market),reference=webLower?prices[0]:legacy||prices[0]||null,market=webLower?prices[0].price:a.market??prices[0]?.price??null,marketKind=webLower?'listing_reference':a.kind;
  const host=o=>{try{return new URL(o.url).hostname.replace(/^www\\./,'').toLowerCase();}catch{return null;}};
  const hostPrices=new Map();for(const x of prices){const h=host(x);if(h&&!hostPrices.has(h))hostPrices.set(h,x.price);}const marketPrices=[...hostPrices.values()].sort((a,b)=>a-b),sourceCount=marketPrices.length;
- const metrics=exact.filter(x=>['reviews','purchases','sold'].includes(x.metric)&&nonnegative(x.count));
+ const metrics=[...new Map([...((r.popularityWeb?.observations||[]).filter(x=>x.identity==='web_exact_candidate_reference')),...exact].filter(x=>['reviews','purchases','sold'].includes(x.metric)&&nonnegative(x.count)).map(x=>[x.url+'|'+x.metric,x])).values()];
  const estimatedProfit=market!==null&&a.cost!==null&&a.shipping!==null&&nonnegative(policy.other)&&nonnegative(policy.fee)&&policy.fee<100?Math.floor(market*(1-policy.fee/100)-a.cost-a.shipping-policy.other):null;
  const estimatedMargin=estimatedProfit!==null&&market>0?estimatedProfit/market*100:null,target=nonnegative(policy.target)&&policy.target<100?policy.target:null;
  const maximumCost=market!==null&&a.shipping!==null&&nonnegative(policy.other)&&nonnegative(policy.fee)&&target!==null?Math.floor(market*(1-(policy.fee+target)/100)-a.shipping-policy.other):null;

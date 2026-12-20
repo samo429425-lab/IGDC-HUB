@@ -84,3 +84,14 @@
 .dc647-deep .table-scroll th:nth-child(5){width:11%}
 
 .dc641-source-actions #dc643-popularity::after{content:attr(data-count);font-variant-numeric:tabular-nums}
+
+/* 650: one report, compact typography and adjacent actions. */
+.dc641-source-actions #dc643-popularity{margin-left:18px;margin-right:0}
+.dc641-source-actions #dc632-research-json{margin-left:auto}
+.dc641-popup{font-size:13px;line-height:1.6}
+.dc633-review h1{font-size:22px}.dc633-review h3{font-size:17px;margin:24px 0 10px}.dc633-review h4{font-size:13px}
+.dc633-review table{font-size:13px}.dc633-review th,.dc633-review td{padding:8px 7px}
+.dc633-review .dc633-card p{font-size:13px}.dc633-review .dc633-card strong{font-size:14px}
+.dc633-review .dc633-card .dc641-metric{font-size:16px}.dc633-review .dc633-card .dc641-price-gap{font-size:14px}
+.dc650-unified .table-scroll table{min-width:820px}.dc650-unified .table-scroll th:nth-child(1){width:26%}.dc650-unified .table-scroll th:nth-child(2){width:13%}.dc650-unified .table-scroll th:nth-child(3){width:16%}.dc650-unified .table-scroll th:nth-child(4){width:25%}.dc650-unified .table-scroll th:nth-child(5){width:12%}.dc650-unified .table-scroll th:nth-child(6){width:8%}
+.dc650-unified [hidden]{display:none!important}

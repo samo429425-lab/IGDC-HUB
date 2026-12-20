@@ -57,7 +57,7 @@ test('633 duplicate offer across same group lanes preserves lane provenance',()=
  f.button('선택 상품군 리서치 결과 JSON 다운로드').onclick();assert.equal(env.exports632[0].count,3);assert.ok(env.exports632[0].products.every(p=>p.research_lanes.length===2));
 });
 
-test('641 top research tools are adjacent inside source title, not collection panel',()=>{const f=fixture();const actions=f.headingTitle.children[1];assert.equal(actions.className,'dc641-source-actions');assert.deepEqual(actions.children.map(x=>x.id),['dc643-popularity','dc632-research-json','dc633-market-review']);assert.equal(f.ui.panel.children[0].children.length,1);});
+test('641 top research tools are adjacent inside source title, not collection panel',()=>{const f=fixture();const actions=f.headingTitle.children[1];assert.equal(actions.className,'dc641-source-actions');assert.deepEqual(actions.children.map(x=>x.id),['dc643-popularity','dc633-market-review','dc632-research-json']);assert.equal(f.ui.panel.children[0].children.length,1);});
 test('642 selected source detail callback validates exact supplier ID and retains observation only',async()=>{
  const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,1);f.button('현재 페이지 전체 선택').onclick();
  let opened;env.DCenterMarket633Open=x=>opened=x;f.button('상품 공급 원가 및 시장 조사').onclick();const p=opened.packet.products[0];
