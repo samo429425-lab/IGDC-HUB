@@ -113,3 +113,20 @@
 .dc656-inline .dc641-selection{position:static}
 .dc641-source-actions #dc656-market-toggle{background:#edf4f9;color:#245678;border:1px solid #aac4d6}
 @media(max-width:600px){.dc656-inline .dc656-thumbnail{width:80px;height:80px}}
+
+/* 657: full-page list, purchase price below image, supply cost after market. */
+#dc656-market-section .dc633-review .table-scroll{max-height:none!important;height:auto!important;overflow-x:auto;scroll-margin-top:110px}
+.dc656-inline .dc656-thumbnail{width:132px;height:132px}
+.dc656-inline .dc633-card .dc656-thumbnail{width:112px;height:112px}
+.dc656-inline .dc656-save-choice{margin:0 0 7px;padding:4px 7px}
+.dc656-inline .dc657-purchase{margin:4px 0 8px;color:#194a6c}
+.dc656-inline .dc657-purchase strong,.dc656-inline .dc657-purchase small,.dc656-inline .dc657-purchase a{display:block}
+.dc656-inline .dc657-supply strong{color:#194a6c}
+.dc656-inline .dc657-supply small{display:block}
+.dc650-unified .table-scroll th:nth-child(1){width:28%}
+.dc650-unified .table-scroll th:nth-child(2){width:13%}
+.dc650-unified .table-scroll th:nth-child(3){width:27%}
+.dc650-unified .table-scroll th:nth-child(4){width:15%}
+.dc650-unified .table-scroll th:nth-child(5){width:10%}
+.dc650-unified .table-scroll th:nth-child(6){width:7%}
+@media(max-width:600px){.dc656-inline .dc656-thumbnail{width:104px;height:104px}.dc656-inline .dc633-card .dc656-thumbnail{width:84px;height:84px}}
