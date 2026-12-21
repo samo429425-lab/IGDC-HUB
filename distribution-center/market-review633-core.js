@@ -33,27 +33,51 @@
   return {purchase,shipping,other,fee_percent:fee,fee_tax_estimate:fees,subtotal,total,verified:false};
  }
  function report(rows,policy={}){
- const list=rows.map(r=>{const a=r.analysis,p=r.product,web=(r.web?.observations||[]),exact=web.filter(x=>x.identity==='web_exact_candidate_reference'),similar=web.filter(x=>x.identity==='similar_family_reference'),prices=exact.filter(x=>positive(x.price)).sort((a,b)=>a.price-b.price),legacy=a.bestQuote||a.bestReference||null,webLower=prices.length&&(!positive(a.market)||prices[0].price<a.market),reference=webLower?prices[0]:legacy||prices[0]||null,market=webLower?prices[0].price:a.market??prices[0]?.price??null,marketKind=webLower?'listing_reference':a.kind;
+ const list=rows.map(r=>{const a=r.analysis,p=r.product,web=(mergeWeb(r.popularityWeb,r.web)?.observations||[]),exact=web.filter(x=>x.identity==='web_exact_candidate_reference'),similar=web.filter(x=>x.identity==='similar_family_reference'),allPrices=exact.filter(x=>positive(x.price)),recentPrices=allPrices.filter(x=>Date.now()-Date.parse(x.price_checked_at||x.checked_at)<86400000&&Date.parse(x.price_checked_at||x.checked_at)<=Date.now()),prices=(recentPrices.length?recentPrices:allPrices).sort((a,b)=>a.price-b.price),legacy=a.bestQuote||a.bestReference||null,webLower=prices.length&&(!positive(a.market)||prices[0].price<a.market),reference=webLower?prices[0]:legacy||prices[0]||null,market=webLower?prices[0].price:a.market??prices[0]?.price??null,marketKind=webLower?'listing_reference':a.kind;
  const host=o=>marketPlatform(o.url).replace(/^(?:www|m|mobile)\./,'')||null;
  const hostPrices=new Map();for(const x of prices){const h=host(x);if(h&&!hostPrices.has(h))hostPrices.set(h,x.price);}const marketPrices=[...hostPrices.values()].sort((a,b)=>a-b),sourceCount=marketPrices.length;
  const metrics=[...new Map([...((r.popularityWeb?.observations||[]).filter(x=>x.identity==='web_exact_candidate_reference')),...exact].filter(x=>['reviews','purchases','sold'].includes(x.metric)&&nonnegative(x.count)).map(x=>[x.url+'|'+x.metric,x])).values()];
  const supply=supplyCost(a,market,policy),estimatedProfit=market!==null&&supply.total!==null?Math.floor(market-supply.total):null;
  const estimatedMargin=estimatedProfit!==null&&market>0?estimatedProfit/market*100:null,target=nonnegative(policy.target)&&policy.target<100?policy.target:null;
  const maximumCost=market!==null&&a.shipping!==null&&nonnegative(policy.other)&&nonnegative(policy.fee)&&target!==null?Math.floor(market*(1-(policy.fee+target)/100)-a.shipping-policy.other):null;
- const difference=market!==null&&a.cost!==null?market-a.cost:null,blocked=['hold','exclude'].includes(a.state)||p.identity_conflict||p.stock===0||p.image_rights==='denied';
+ const difference=market!==null&&a.cost!==null?market-a.cost:null,blocked=a.state==='hold'||p.identity_conflict||p.stock===0||p.image_rights==='denied';
  const contrary=positive(p.minimum_resale)&&market!==null&&market<p.minimum_resale;
  const rank=blocked?'hold':market===null||a.cost===null?'unconfirmed':difference<=0||estimatedProfit!==null&&estimatedProfit<=0||contrary?'exclude':a.state==='priority'&&marketKind==='checkout_quote'?'priority':sourceCount>=2&&estimatedMargin!==null&&target!==null&&estimatedMargin>=target&&!p.identity_review&&p.minimum_order===1&&p.stock>0&&!p.options?.length&&!p.options_truncated?'price_candidate':'review';
- return {...r,reference,market,marketKind,similar,metrics,supply,estimatedProfit,estimatedMargin,maximumCost,difference,rank,sourceCount,marketRange:sourceCount?{min:marketPrices[0],max:marketPrices[sourceCount-1],median:sourceCount%2?marketPrices[(sourceCount-1)/2]:(marketPrices[sourceCount/2-1]+marketPrices[sourceCount/2])/2}:null};});
+ const demandKnown=metrics.some(m=>m.count>0)||(a.demandLower??0)>0;
+ const supplyKnown=p.stock>0&&p.minimum_order===1&&a.shipping!==null&&!p.options?.length&&!p.options_truncated&&!p.identity_review;
+ const fresh=marketKind==='checkout_quote'||reference&&recentPrices.includes(reference)&&recentPrices.length>=2;
+ const recommendation= ['priority','price_candidate'].includes(rank)&&demandKnown&&supplyKnown&&fresh?'priority_review':rank==='exclude'?'exclude':rank==='hold'?'hold':'conditional_review';
+ const recommendation_reasons=[demandKnown?'수요 지표 확인':'수요 미확인',supplyKnown?'재고·낱개 주문·배송 관측 확인':'공급 조건 추가 확인',estimatedMargin===null?'예상 마진 미확인':'예상 마진 '+estimatedMargin.toFixed(1)+'%',sourceCount?'독립 시장 출처 '+sourceCount+'곳':'독립 웹 가격 출처 미확인',fresh?'최근 가격 근거':'최근 가격 재확인 필요','실매입·반품·판매권 별도 검증'];
+ return {...r,recommendation,recommendation_reasons,reference,market,marketKind,similar,metrics,supply,estimatedProfit,estimatedMargin,maximumCost,difference,rank,sourceCount,marketRange:sourceCount?{min:marketPrices[0],max:marketPrices[sourceCount-1],median:sourceCount%2?marketPrices[(sourceCount-1)/2]:(marketPrices[sourceCount/2-1]+marketPrices[sourceCount/2])/2}:null};});
  const popular=list.filter(r=>r.metrics.length||r.analysis.demandLower!==null);
  const ranks={priority:0,price_candidate:1,review:2,unconfirmed:3,hold:4,exclude:5};
- const candidates=list.filter(r=>r.difference>0&&['priority','price_candidate','review'].includes(r.rank)).sort((a,b)=>ranks[a.rank]-ranks[b.rank]||(b.estimatedMargin??-Infinity)-(a.estimatedMargin??-Infinity)||b.difference-a.difference);
+ const candidates=list.filter(r=>r.difference>0&&['priority','price_candidate','review'].includes(r.rank)).sort((a,b)=>Number(b.recommendation==='priority_review')-Number(a.recommendation==='priority_review')||ranks[a.rank]-ranks[b.rank]||(b.estimatedMargin??-Infinity)-(a.estimatedMargin??-Infinity)||b.difference-a.difference);
  return {list,popular,candidates,similar:list.flatMap(r=>r.similar.map(o=>({r,o}))),marketCount:list.filter(r=>r.market!==null).length,missingCost:list.filter(r=>r.analysis.cost===null).length,metricCount:list.filter(r=>r.metrics.length).length,suppliers:new Set(list.map(r=>r.product.supplier).filter(Boolean)).size,decisionCounts:Object.fromEntries(Object.keys(ranks).map(k=>[k,list.filter(r=>r.rank===k).length]))};
  }
  const platforms={coupang:'쿠팡',karrot:'당근',gmarket:'G마켓',auction:'옥션',ssg:'SSG',lotteon:'롯데온',oliveyoung:'올리브영',eleven:'11번가',naver:'네이버',danawa:'다나와'};
  function marketPlatform(url){try{const h=new URL(url).hostname.toLowerCase();for(const [k,domains] of Object.entries({coupang:['coupang.com'],karrot:['daangn.com','karrotmarket.com'],gmarket:['gmarket.co.kr','gmarket.com'],auction:['auction.co.kr'],ssg:['ssg.com'],lotteon:['lotteon.com'],oliveyoung:['oliveyoung.co.kr'],eleven:['11st.co.kr'],naver:['naver.com'],danawa:['danawa.com']}))if(domains.some(d=>h===d||h.endsWith('.'+d)))return k;return h;}catch{return '';}}
  function marketBreakdown(r,policy={},requested=[]){
-  const groups=new Set(['coupang','karrot','gmarket','auction',...requested.filter(k=>Object.hasOwn(platforms,k))]);for(const d of r.markets||[])if(d.market)groups.add(d.market);for(const o of r.web?.observations||[]){if(o.identity==='web_exact_candidate_reference'&&positive(o.price)){const k=marketPlatform(o.url);if(k)groups.add(k);}}
-  return [...groups].map(k=>{const markets=(r.markets||[]).filter(d=>d.market===k),web={observations:(r.web?.observations||[]).filter(o=>marketPlatform(o.url)===k)};const a=compare(r.product,markets,r.demand,policy),v=report([{...r,analysis:a,web}],policy).list[0];return {market:k,label:platforms[k]||k,price:v.market,basis:v.marketKind,difference:v.difference,estimated_supply_cost:v.supply.total,cost_components:v.supply,estimated_profit:v.estimatedProfit,estimated_margin:v.estimatedMargin,maximum_purchase_cost:v.maximumCost,checked_at:v.reference?.checked_at||null,url:v.reference?.url||null};});
+  const groups=new Set(['coupang','karrot','gmarket','auction',...requested.filter(k=>Object.hasOwn(platforms,k))]);for(const d of r.markets||[])if(d.market)groups.add(d.market);for(const o of mergeWeb(r.popularityWeb,r.web)?.observations||[]){if(o.identity==='web_exact_candidate_reference'&&positive(o.price)){const k=marketPlatform(o.url);if(k)groups.add(k);}}
+  return [...groups].map(k=>{const markets=(r.markets||[]).filter(d=>d.market===k),web={observations:(mergeWeb(r.popularityWeb,r.web)?.observations||[]).filter(o=>marketPlatform(o.url)===k)};const a=compare(r.product,markets,r.demand,policy),v=report([{...r,analysis:a,web,popularityWeb:null}],policy).list[0];return {market:k,label:platforms[k]||k,price:v.market,basis:v.marketKind,difference:v.difference,estimated_supply_cost:v.supply.total,cost_components:v.supply,estimated_profit:v.estimatedProfit,estimated_margin:v.estimatedMargin,maximum_purchase_cost:v.maximumCost,checked_at:v.reference?.price_checked_at||v.reference?.checked_at||null,url:v.reference?.url||null};});
  }
- const api={compare,sort,query,report,marketBreakdown,supplyCost};if(typeof module==='object'&&module.exports)module.exports=api;else root.DCenterMarket633=api;
+ // Unknown refresh fields never overwrite observed facts; zero is a valid stock/shipping value.
+ function mergeObservation(base,fields={}){
+  const next={...base};
+  for(const k of ['stock','shipping_observed','minimum_order','minimum_resale'])if(nonnegative(fields[k]))next[k]=fields[k];
+  if(nonnegative(fields.stock)&&fields.stock_observed_at)next.stock_observed_at=fields.stock_observed_at;
+  if(positive(fields.observed_supplier_cost?.amount)&&fields.observed_supplier_cost.currency==='KRW')next.observed_supplier_cost=fields.observed_supplier_cost;
+  if(Array.isArray(fields.options)&&fields.options.length){next.options=fields.options;next.options_truncated=fields.options_truncated===true;}
+  if(fields.options_truncated===true)next.options_truncated=true;
+  if(fields.image_rights==='denied')next.image_rights='denied';
+  if(fields.identity_review===true)next.identity_review=true;
+  return next;
+ }
+ function mergeWeb(old,fresh){
+  if(!fresh)return old||null;
+  // Keep successful evidence if a new attempt is limited; replace only matching observations.
+  const map=new Map((old?.observations||[]).map(o=>[o.url+'|'+(o.metric||''),o]));
+  for(const o of fresh.observations||[]){const k=o.url+'|'+(o.metric||''),prev=map.get(k);map.set(k,prev&&o.price==null&&prev.price>0?{...o,price:prev.price,price_basis:prev.price_basis,price_checked_at:prev.price_checked_at||prev.checked_at}:o);}
+  return {...fresh,observations:[...map.values()]};
+ }
+ const api={compare,sort,query,report,marketBreakdown,supplyCost,mergeObservation,mergeWeb};if(typeof module==='object'&&module.exports)module.exports=api;else root.DCenterMarket633=api;
 })(typeof window==='undefined'?globalThis:window);
