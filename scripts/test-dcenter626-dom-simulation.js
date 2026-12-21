@@ -47,7 +47,7 @@ test('635 actual integrated market screen callback saves only selected cross-lan
  const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,3);f.button('현재 페이지 전체 선택').onclick();ui.mode('brand');ui.seed(10,3);f.button('현재 페이지 전체 선택').onclick();
  let opened;env.DCenterMarket633Open=x=>opened=x;
  f.button('상품 공급 원가 및 시장 조사').onclick();
- assert.equal(opened.packet.count,6);assert.equal(env.writes.length,0);
+ assert.equal(opened.mount.id,'dc656-market-section');assert.equal(opened.packet.count,6);assert.equal(env.writes.length,0);
  const first=opened.packet.products.findIndex(x=>x.research_lane==='wholesale'),second=opened.packet.products.findIndex(x=>x.research_lane==='brand');
  const ret=await opened.save([first,second,second]);assert.equal(env.saved.size,2);assert.equal(new Set(ret.saved).size,2);assert.deepEqual(new Set(env.writes[0].records.map(x=>x.research_lane626)),new Set(['wholesale','brand']));
  env.epoch++;assert.equal(opened.active(),false);await opened.save([0,1,2]);assert.equal(env.saved.size,2);
@@ -57,7 +57,7 @@ test('633 duplicate offer across same group lanes preserves lane provenance',()=
  f.button('선택 상품군 리서치 결과 JSON 다운로드').onclick();assert.equal(env.exports632[0].count,3);assert.ok(env.exports632[0].products.every(p=>p.research_lanes.length===2));
 });
 
-test('641 top research tools are adjacent inside source title, not collection panel',()=>{const f=fixture();const actions=f.headingTitle.children[1];assert.equal(actions.className,'dc641-source-actions');assert.deepEqual(actions.children.map(x=>x.id),['dc643-popularity','dc633-market-review','dc632-research-json']);assert.equal(f.ui.panel.children[0].children.length,1);});
+test('641 top research tools are adjacent inside source title, not collection panel',()=>{const f=fixture();const actions=f.headingTitle.children[1];assert.equal(actions.className,'dc641-source-actions');assert.deepEqual(actions.children.map(x=>x.id),['dc643-popularity','dc633-market-review','dc656-market-toggle','dc632-research-json']);assert.equal(f.ui.panel.children[0].children.length,1);});
 test('642 selected source detail callback validates exact supplier ID and retains observation only',async()=>{
  const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,1);f.button('현재 페이지 전체 선택').onclick();
  let opened;env.DCenterMarket633Open=x=>opened=x;f.button('상품 공급 원가 및 시장 조사').onclick();const p=opened.packet.products[0];
@@ -74,3 +74,5 @@ test('643-647 two header reports use only main selection; overview cannot save a
  assert.equal((await opened.save([0])).saved.length,0);assert.equal(env.writes.length,0);
  f.button('상품 공급 원가 및 시장 조사').onclick();assert.equal(opened.mode,'deep');assert.equal(opened.packet.count,1);assert.equal(opened.packet.products[0].title,title);assert.equal(env.writes.length,0);
 });
+
+test('656 header list toggle opens overview, updates aria and shows existing report without re-query',()=>{const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,1);let opened,calls=0;env.DCenterMarket633Open=x=>{calls++;opened=x;};const b=f.button('목록 열기');assert.equal(b.disabled,true);f.button('현재 페이지 전체 선택').onclick();assert.equal(b.disabled,false);b.onclick();assert.equal(calls,1);assert.equal(opened.mode,'overview');assert.equal(opened.mount.hidden,true);opened.onVisibility(true,true);assert.equal(b.textContent,'목록 닫기');assert.equal(b['aria-expanded'],'true');env.DCenterMarket633Toggle=()=>{opened.onVisibility(false,true);return true;};b.onclick();assert.equal(calls,1);assert.equal(b.textContent,'목록 열기');assert.equal(b['aria-expanded'],'false');});

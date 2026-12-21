@@ -95,3 +95,21 @@
 .dc633-review .dc633-card .dc641-metric{font-size:16px}.dc633-review .dc633-card .dc641-price-gap{font-size:14px}
 .dc650-unified .table-scroll table{min-width:820px}.dc650-unified .table-scroll th:nth-child(1){width:26%}.dc650-unified .table-scroll th:nth-child(2){width:13%}.dc650-unified .table-scroll th:nth-child(3){width:16%}.dc650-unified .table-scroll th:nth-child(4){width:25%}.dc650-unified .table-scroll th:nth-child(5){width:12%}.dc650-unified .table-scroll th:nth-child(6){width:8%}
 .dc650-unified [hidden]{display:none!important}
+
+
+/* 656: inline, collapsible analysis area under the source group. */
+#dc656-market-section[hidden]{display:none!important}
+#dc656-market-section{min-width:0;margin:12px 0 16px}
+.dc633-review.dc656-inline{width:100%;max-width:none;min-height:0;margin:0;padding:18px clamp(10px,2vw,26px);border:1px solid #c9d8e4;border-radius:9px;font:13px/1.6 system-ui,-apple-system,"Malgun Gothic","Segoe UI",sans-serif;color:#182b39;scroll-margin-top:100px}
+.dc656-inline header{position:static;background:#fff}
+.dc656-inline h1{font-size:20px}
+.dc656-inline .dc656-thumbnail{display:flex;align-items:center;justify-content:center;width:104px;height:104px;border:1px solid #dce5eb;border-radius:6px;background:#f7f9fb;margin:8px 0;overflow:hidden;flex:none}
+.dc656-inline .dc656-thumbnail img{width:100%;height:100%;object-fit:contain;border:0}
+.dc656-inline .dc656-image-missing{font-size:12px;color:#647887}
+.dc656-inline .dc633-card .dc656-thumbnail{width:88px;height:88px;margin:0}
+.dc656-inline .dc656-save-choice{align-items:center;margin:8px 0;padding:6px 7px;background:#f0f6fa;border-radius:4px;max-width:max-content}
+.dc656-inline .dc641-row-details{padding-left:0}
+.dc656-inline .table-scroll{max-width:100%;overflow-x:auto}
+.dc656-inline .dc641-selection{position:static}
+.dc641-source-actions #dc656-market-toggle{background:#edf4f9;color:#245678;border:1px solid #aac4d6}
+@media(max-width:600px){.dc656-inline .dc656-thumbnail{width:80px;height:80px}}
