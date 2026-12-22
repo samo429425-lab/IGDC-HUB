@@ -4615,6 +4615,58 @@ async function archiveReplacedPrivateResearchCandidate(actorId,olderId,scope){
   const updated=array(await SlotStore.update("gslot_candidates","id=eq."+encodeURIComponent(olderId),{status:checkedCandidateStatus(older),source_payload:payload,updated_at:now}));
   return updated.some(row=>text(row&&row.id)===olderId);
 }
+// 691: explicit HQ intake only. No country archive, scheduler, placement or
+// publication writes. Imported observations are not confirmed trading evidence.
+async function importTargetResearch691(actorId,input){
+  const scope=researchScope(input),records=input&&input.records;
+  if(!text(actorId)||scope.region!=="NATIONWIDE"||input.permission_confirmed!==true||!Array.isArray(records)||records.length<1||records.length>4){
+    throw Object.assign(new Error("본사 전국 상품 1~4개 및 자료 이용 권한 확인 필요"),{statusCode:400});
+  }
+  const Site=require("./distribution-center-site-collection"),Capture=require("../../../distribution-center/capture-core");
+  const out=[],seen=new Set();
+  for(let index=0;index<records.length;index++){
+    const r=plain(records[index]),raw=Capture.url(r.source_url),url=ProductRanking.canonicalProductUrl(raw);
+    let receipt={index,registered:false,status:"source_identity_unverified"};
+    try{
+      if(!raw||!url||Site.address(url)!==url||SupplierSourceGuard.reason(url)||!ProductRanking.isSpecificProductUrl(url)||!text(r.title)||r.variant_conflict===true||r.identity_review===true||["listing_link","catalog_group"].includes(r.capture_type)||seen.has(url)){
+        out.push(receipt);continue;
+      }
+      seen.add(url);
+      const prior=await registeredProductCandidateByUrl({productUrl:url},scope);
+      if(prior){
+        const pp=plain(prior.source_payload),blocked=plain(pp.queueControl).permanentExcluded===true||["hold","reject","purge"].includes(lower(pp.slotDecision));
+        receipt={index,registered:!blocked,candidateId:blocked?null:text(prior.id),status:blocked?"existing_operator_state_preserved":"existing_preserved"};
+        out.push(receipt);continue;
+      }
+      const response=await RegionalSelector.inspectProductResearchStep([{productUrl:url,url,supplierSiteUrl:new URL(url).origin,discoverySource:"hq_selected_research691"}],{country:scope.country,region:scope.region,timeoutMs:4500,strictPublicRead691:true,allowSupplierRecovery:false});
+      const verified=plain(array(response&&response.items)[0]);
+      if(verified.productPageLive!==true||verified.inspectionComplete!==true||verified.productDetailProof!==true||productUrl(verified)!==url||!productResearchStagingQualityReady(verified)){
+        receipt.status="public_detail_verification_required";out.push(receipt);continue;
+      }
+      // Never copy client price/approval/placement/identity from a research export.
+      const ranked=plain(array(ProductRanking.buildPortfolio([verified],{}).products)[0]);
+      const rawObservation=plain(r.observation),number=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=1e12?v:null;
+      const observation={schema:"hq-research-intake691/1",reviewOnly:true,verifiedPurchaseCost:false,
+        group:text(rawObservation.group).slice(0,80),sourceLabel:text(rawObservation.source_label).slice(0,150),
+        method:["official_api","browser","direct"].includes(rawObservation.method)?rawObservation.method:"unknown",
+        observedAt:typeof rawObservation.observed_at==="string"&&Number.isFinite(Date.parse(rawObservation.observed_at))?new Date(rawObservation.observed_at).toISOString():null,
+        stock:number(rawObservation.stock),shipping:number(rawObservation.shipping_observed),moq:number(rawObservation.minimum_order),
+        observedCost:number(plain(rawObservation.observed_supplier_cost).amount),
+        currency:/^[A-Z]{3}$/.test(text(plain(rawObservation.observed_supplier_cost).currency))?text(plain(rawObservation.observed_supplier_cost).currency):null,
+        marketPrice:number(rawObservation.market_price),marketSource:Capture.url(rawObservation.market_source)||null,
+        marketCheckedAt:typeof rawObservation.market_checked_at==="string"&&Number.isFinite(Date.parse(rawObservation.market_checked_at))?new Date(rawObservation.market_checked_at).toISOString():null};
+      ranked.managementControl={researchIntake691:observation};
+      const info=await syncProductResearchPreview(actorId,scope,ranked,{allowAdministratorReviewQueue:true,importOnly691:true});
+      const durable=info.registered===true&&await durableProductCandidate(scope,ranked,info.candidateId);
+      if(durable){
+        const pp=plain(durable.source_payload),blocked=plain(pp.queueControl).permanentExcluded===true||["hold","reject","purge"].includes(lower(pp.slotDecision));
+        receipt={index,registered:!blocked,candidateId:blocked?null:text(durable.id),status:blocked?"existing_operator_state_preserved":info.status};
+      }else receipt.status=text(info.status)||"registration_unverified";
+    }catch(_e){receipt.status="registration_unverified";}
+    out.push(receipt);
+  }
+  return {ok:true,country:scope.country,region:scope.region,ledger:"hq_private_latest_research",results:out,safety:{automaticPublication:false,automaticSlotPlacement:false,countryArchiveWrite:false}};
+}
 async function syncProductResearchPreview(actorId, scope, productInput, optionsInput) {
   const options=plain(optionsInput),readiness = ProductPipeline.researchReadiness(productInput),manualReviewQueue=options.allowAdministratorReviewQueue===true;
   if(options.privateAutomaticNewOnly===true){
@@ -4653,6 +4705,7 @@ async function syncProductResearchPreview(actorId, scope, productInput, optionsI
   // by an administrator or a previous country research cycle.  Treat an
   // existing candidate as already reconciled so the staging cursor can move
   // forward without getting trapped retrying the preserved row forever.
+  if(options.importOnly691===true&&existing)return{status:"existing_preserved",candidateId,registered:text(existing.source_ref)===PRODUCT_SOURCE_REF,preserved:true};
   if (options.privateAutomaticNewOnly === true && existing) return {
     status: "research_preview_preserved_existing_immutable", candidateId,
     registered: true, preserved: true, currentStatus: text(existing.status)
@@ -8846,5 +8899,5 @@ function diagnostic(state) {
 
 module.exports = {
   VERSION, PATCH_REVISION, SOURCE_REF, TRUST_POLICY, AI_TRUST_SCALE, registry, countryRow, regionRow, settingId, configState, effectiveSetting,
-  saveSetting, operatingStatus, applyOperatingPreset, autoProductScopes, autoScopeStatus, autoSupplierJobCheckpoint, recordScheduledSupplierCompletion, autoSupplierPortfolioGate, progressivePrivateSupplierCommit, autoProductJobCheckpoint, runScope, beginResearchJob, advanceResearchJob, researchJobStatus, manualSupplierRegister, researchCandidateAction, commitResearchJob, beginProductResearchJob, advanceProductResearchJob, productResearchPauseControl, stageCurrentProductResearchQueue, productResearchJobStatus, loadProductResearchJob, productCandidateAction, productCandidateLedgerAction, productCandidateLedgerBulkAction, syncCandidateManagementResearchVisibilityByInput, productCandidatePsomPlace, productCandidateVerifiedPsomPlace, productCandidatePsomRankedReplace, productCandidateAiRecover, productCandidateHoldVerify, productVerifiedReviewAction, revalidateProductFrontTargets, productAiAutomation, prepareProductFrontTargets, productFrontReplacementPlan, productFrontSyncTargets, recordProductFrontSync, commitPreviewCandidates, listAutomationCandidates, candidateAction, dueScopes, schedulerRun, runMaintenanceLivenessPass, runMaintenanceRecoveryPass, runDailyMaintenancePublish, runScopedMaintenanceRepair, globalControlDiagnostic, diagnostic
+  saveSetting, operatingStatus, applyOperatingPreset, autoProductScopes, autoScopeStatus, autoSupplierJobCheckpoint, recordScheduledSupplierCompletion, autoSupplierPortfolioGate, progressivePrivateSupplierCommit, autoProductJobCheckpoint, runScope, beginResearchJob, advanceResearchJob, researchJobStatus, manualSupplierRegister, researchCandidateAction, commitResearchJob, beginProductResearchJob, advanceProductResearchJob, productResearchPauseControl, stageCurrentProductResearchQueue, importTargetResearch691, productResearchJobStatus, loadProductResearchJob, productCandidateAction, productCandidateLedgerAction, productCandidateLedgerBulkAction, syncCandidateManagementResearchVisibilityByInput, productCandidatePsomPlace, productCandidateVerifiedPsomPlace, productCandidatePsomRankedReplace, productCandidateAiRecover, productCandidateHoldVerify, productVerifiedReviewAction, revalidateProductFrontTargets, productAiAutomation, prepareProductFrontTargets, productFrontReplacementPlan, productFrontSyncTargets, recordProductFrontSync, commitPreviewCandidates, listAutomationCandidates, candidateAction, dueScopes, schedulerRun, runMaintenanceLivenessPass, runMaintenanceRecoveryPass, runDailyMaintenancePublish, runScopedMaintenanceRepair, globalControlDiagnostic, diagnostic
 };

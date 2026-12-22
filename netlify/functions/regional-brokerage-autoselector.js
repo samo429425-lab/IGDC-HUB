@@ -1661,7 +1661,9 @@ async function inspectProductCandidate(item,params){
   if(!productUrl)return Object.assign({},row,{researchStatus:"invalid_product_url",productPageLive:false,inspectionComplete:true});
   if(!ProductRanking.isSpecificProductUrl(productUrl))return Object.assign({},row,{researchStatus:"source_catalog_not_individual_product",singleProductEvidenceVersion:1,productPageLive:false,inspectionComplete:true,productDetailProof:false,productEvidenceReviewRequired:true,productMediaReviewReasons:["source_catalog_not_individual_product"],publicPublication:false,automaticImport:false});
   const timeoutMs=boundedResearchTimeout(params&&params.timeoutMs,6000,3500,8000),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);try{
-    const page=await fetchProductHtml(productUrl,controller);if(!page.ok){const retryable=retryableProviderStatus(page.status);return Object.assign({},row,{researchStatus:retryable?"inspection_deferred":page.status,productPageLive:false,inspectionComplete:!retryable,inspectionDeferred:retryable,inspectedAt:new Date().toISOString(),inspectionError:retryable?{code:text(page.status)||"TRANSIENT_FETCH",message:page.detail||"temporary product-page fetch failure"}:row.inspectionError});}
+    const page=await (params&&params.strictPublicRead691===true
+      ? strictPublicProductRead691(productUrl,timeoutMs)
+      : fetchProductHtml(productUrl,controller));if(!page.ok){const retryable=retryableProviderStatus(page.status);return Object.assign({},row,{researchStatus:retryable?"inspection_deferred":page.status,productPageLive:false,inspectionComplete:!retryable,inspectionDeferred:retryable,inspectedAt:new Date().toISOString(),inspectionError:retryable?{code:text(page.status)||"TRANSIENT_FETCH",message:page.detail||"temporary product-page fetch failure"}:row.inspectionError});}
     if(isNonCommercialReferencePage(page.html,page.url))return Object.assign({},row,{
       researchStatus:'non_commercial_reference',productPageLive:false,inspectionComplete:true,
       productEvidenceReviewRequired:true,productMediaReviewReasons:['non_commercial_reference_not_retail_product'],
@@ -1725,8 +1727,18 @@ async function inspectProductCandidate(item,params){
   }finally{clearTimeout(timer);}
 }
 
+// HQ user-supplied URLs never use the legacy redirect-following fetch.
+async function strictPublicProductRead691(url,timeoutMs){
+  const Site=require("./lib/distribution-center-site-collection");
+  try{
+    if(Site.address(url)!==url)return{ok:false,status:"source_address_not_supported",url,html:""};
+    const html=await Site.readPage({host:new URL(url).hostname,pages:[url],exactDetails:[url],prefixes:[]},url,Date.now()+timeoutMs);
+    if(isRestrictedProductHtml(html))return{ok:false,status:"http_403",url,html:""};
+    return{ok:true,status:"ok",url,html};
+  }catch(e){return{ok:false,status:"source_read_unverified",url,html:"",detail:String(e?.sourceStage||"unverified")};}
+}
 async function inspectProductResearchStep(rawItems,params){
-  const options=plain(params),timeoutMs=boundedResearchTimeout(options.timeoutMs,6000,3500,8000),allowSupplierRecovery=options.allowSupplierRecovery!==false,items=array(rawItems).slice(0,4),perItemTimeout=allowSupplierRecovery?timeoutMs+7500:timeoutMs+900,results=await Promise.allSettled(items.map((item)=>withTimeout(inspectProductCandidate(item,{timeoutMs,allowSupplierRecovery}),perItemTimeout)));
+  const options=plain(params),timeoutMs=boundedResearchTimeout(options.timeoutMs,6000,3500,8000),allowSupplierRecovery=options.allowSupplierRecovery!==false,items=array(rawItems).slice(0,4),perItemTimeout=allowSupplierRecovery?timeoutMs+7500:timeoutMs+900,results=await Promise.allSettled(items.map((item)=>withTimeout(inspectProductCandidate(item,{timeoutMs,allowSupplierRecovery:options.strictPublicRead691===true?false:allowSupplierRecovery,strictPublicRead691:options.strictPublicRead691===true}),perItemTimeout)));
   const inspected=results.map((result,index)=>{
     if(result.status==="fulfilled")return result.value;
     const row=plain(items[index]),error=result.reason,status=providerErrorCode(error),retryable=retryableProviderStatus(status);

@@ -335,6 +335,7 @@ exports.handler=async function(event){
     if(action==="research_step")return json(200,await Automation.advanceResearchJob(actorId,body,event));
     if(action==="research_commit")return json(200,await Automation.commitResearchJob(actorId,body));
     if(action==="supplier_manual_register")return json(200,await Automation.manualSupplierRegister(actorId,body));
+    if(action==="product_research_target_import691"){if(method!=="POST")return json(405,{ok:false,error:"POST required"});return json(200,await Automation.importTargetResearch691(actorId,body));}
     if(action==="product_research_begin")return json(200,await Automation.beginProductResearchJob(actorId,body));
     if(action==="product_research_step")return json(200,await Automation.advanceProductResearchJob(actorId,body));
     if(action==="product_research_pause_control")return json(200,await Automation.productResearchPauseControl(actorId,body));

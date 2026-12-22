@@ -10,7 +10,8 @@
   if(!title||!source||r.productDetailProof===false||r.removed===true)return null;
   const currency=text(first(r.priceCurrency,r.currency)).toUpperCase()||(/원$/.test(text(first(r.price,r.priceText)))?'KRW':''),price=money(first(r.price,r.priceText)),stock=money(first(r.stock,r.stockQuantity,r.inventoryQuantity)),ship=money(first(r.shipping,r.shippingFee,r.deliveryFee)),moq=money(first(r.minimumOrder,r.minimum_order,r.moq));
   const p=E.raw({title,brand,model,source_url:source,image_url:image,capture_type:'structured_product',retail:{value:currency==='KRW'?price:null,currency:currency||null}},scope,'legacy');
-  return {...p,source_label:text(first(r.supplierName,r.sellerName,r.supplier,r.merchantName)),stock,shipping_observed:ship,minimum_order:moq,identity_review:r.identity_review===true||r.productDetailProof!==true,internal_save_eligible:true,selected:true,session_save_confirmed:false,review_only:true};
+  const intake=r.managementControl?.researchIntake691,obs=intake?.schema==='hq-research-intake691/1'&&intake.reviewOnly===true?intake:null;
+  return {...p,group:obs&&G.valid(obs.group)?obs.group:p.group,source_label:obs?.sourceLabel||text(first(r.supplierName,r.sellerName,r.supplier,r.merchantName)),stock:stock??num(obs?.stock),shipping_observed:ship??num(obs?.shipping),minimum_order:moq??num(obs?.moq),observed_at:obs?.observedAt||p.observed_at,observed_supplier_cost:obs?{amount:num(obs.observedCost),currency:obs.currency,verified_purchase_cost:false}:p.observed_supplier_cost,research_intake691:obs,identity_review:r.identity_review===true||r.productDetailProof!==true,internal_save_eligible:true,selected:true,session_save_confirmed:false,review_only:true};
  }
  const key=(country,group,p)=>JSON.stringify([country,group,p.source_url,p.title,p.model,p.supplier_sku,p.identity_review]);
  const tuple=p=>JSON.stringify([p.title,p.brand,p.model]);
