@@ -130,3 +130,8 @@
 .dc650-unified .table-scroll th:nth-child(5){width:10%}
 .dc650-unified .table-scroll th:nth-child(6){width:7%}
 @media(max-width:600px){.dc656-inline .dc656-thumbnail{width:104px;height:104px}.dc656-inline .dc633-card .dc656-thumbnail{width:84px;height:84px}}
+
+/* 669: only the report or the original intake section is visible. */
+#dc105-collection[hidden]{display:none!important}
+#dc656-market-section .dc641-selection[hidden]{display:none!important}
+#dc656-market-section .dc641-selection{margin:8px 0 12px;padding:8px 0;border-top:0;box-shadow:none}
