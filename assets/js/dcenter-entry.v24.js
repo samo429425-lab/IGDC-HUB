@@ -1,1 +1,50 @@
-'use strict';(()=>{const link=document.getElementById('igdc-dcenter-entry-v24');if(!link)return;let epoch=0,controller=null,verifiedToken=null,verifiedUntil=0,pendingToken=null,lastAttempt=0;function label(){link.textContent=({ko:'국가별 유통센터',zht:'國家配送中心',ta:'விநியோக மையம்',hu:'Elosztóközpont',uz:'Tarqatish markazi',ja:'国別流通センター',zh:'国家配送中心','zh-CN':'国家配送中心','zh-TW':'國家配送中心',ar:'مركز التوزيع',fa:'مرکز توزیع',ur:'تقسیمی مرکز',fr:'Centre de distribution',de:'Vertriebszentrum',es:'Centro de distribución',pt:'Centro de distribuição',it:'Centro di distribuzione',ru:'Центр дистрибуции',hi:'वितरण केंद्र',id:'Pusat Distribusi',vi:'Trung tâm phân phối',th:'ศูนย์กระจายสินค้า',tr:'Dağıtım merkezi',bn:'বিতরণ কেন্দ্র',nl:'Distributiecentrum',pl:'Centrum dystrybucji',uk:'Центр дистрибуції',ms:'Pusat Pengedaran',tl:'Sentro ng Distribusyon',he:'מרכז הפצה',sv:'Distributionscenter',ro:'Centru de distribuție',sw:'Kituo cha usambazaji'}[document.documentElement.lang]||{fa:'مرکز توزیع',ur:'تقسیمی مرکز',ar:'مركز التوزيع',zh:'国家配送中心',pt:'Centro de distribuição',es:'Centro de distribución',bn:'বিতরণ কেন্দ্র'}[document.documentElement.lang.split('-')[0]]||'Distribution Center');}new MutationObserver(()=>{label();if(!link.hidden&&verifiedToken){const u=new URL(link.href,location.origin);u.searchParams.set('lang',document.documentElement.lang||'ko');link.href=u.pathname+u.search;}}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});label();function hide(){verifiedToken=null;verifiedUntil=0;link.hidden=true;link.style.display='none';link.href='/distribution-center-console';}async function refresh(){const token=window.IGDCMemberAuth?.getIdToken();if(token&&controller&&pendingToken===token)return;if(token&&token===verifiedToken&&Date.now()-lastAttempt<15000)return;const ticket=++epoch;controller?.abort();controller=null;pendingToken=token;lastAttempt=Date.now();if(!token||token!==verifiedToken||Date.now()>=verifiedUntil)hide();if(!token)return;controller=new AbortController();const request=controller;const timer=setTimeout(()=>request.abort(),8000);try{const r=await fetch('/.netlify/functions/distribution-center-grants?action=access',{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:request.signal});if(!r.ok){if(ticket===epoch)hide();return;}const d=await r.json();if(ticket!==epoch)return;if(window.IGDCMemberAuth?.getIdToken()!==token||d.allowed!==true||!Array.isArray(d.countries)||!d.countries.includes(d.country)||!/^[A-Z]{2}$/.test(d.country)){hide();return;}verifiedToken=token;verifiedUntil=Date.now()+65000;link.href='/distribution-center-console?manage_country='+encodeURIComponent(d.country)+'&lang='+encodeURIComponent(document.documentElement.lang||'ko');link.hidden=false;link.style.removeProperty('display');label();}catch{if(ticket===epoch)hide();}finally{clearTimeout(timer);if(controller===request){controller=null;pendingToken=null;}}}link.addEventListener('click',e=>{if(!verifiedToken||Date.now()>=verifiedUntil||window.IGDCMemberAuth?.getIdToken()!==verifiedToken){e.preventDefault();hide();return;}if(e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey&&typeof window.navigateDCenter==='function'){e.preventDefault();window.navigateDCenter(link.href,false);}});for(const event of ['osauth:ready','osauth:done','igdc:member-auth-ready','igdc:auth-storage-ready','igdc:session-refresh-complete'])document.addEventListener(event,refresh);window.addEventListener('pageshow',refresh);window.addEventListener('storage',refresh);window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});setInterval(()=>{if(!document.hidden)refresh();},60000);refresh();})();
+'use strict';
+(()=>{
+ const link=document.getElementById('igdc-dcenter-entry-v24');if(!link)return;
+ let epoch=0,request=null,verified=null,pending=null,lastAttempt=0;
+ const token=()=>window.IGDCMemberAuth?.getIdToken?.()||null;
+ const onAdmin=()=>['/admin','/distribution-center-console'].includes(location.pathname.replace(/\/$/,''));
+ const current=()=>verified&&verified.token===token()&&Date.now()<verified.until?verified:null;
+ const main=()=>document.getElementById('mainFrame');
+ function route(d){if(d?.allowed!==true||!Array.isArray(d.countries)||!d.countries.includes(d.country)||!/^[A-Z]{2}$/.test(d.country))return null;
+   if(d.headquarters===true)return {kind:'hq',country:d.country};
+   if(['manager','director'].includes(d.role)&&d.headquarters===false&&d.countries.length===1)return {kind:'center',country:d.country};
+   // Existing individual sellers keep their scoped direct workspace; never an HQ view.
+   if(d.role==='seller'&&d.headquarters===false)return {kind:'seller',country:d.country};
+   return null;
+ }
+ function hide(){link.hidden=true;link.style.display='none';link.setAttribute('aria-hidden','true');}
+ function show(v){link.hidden=false;link.style.removeProperty('display');link.setAttribute('aria-hidden','false');link.href='/admin?lang='+encodeURIComponent(document.documentElement.lang||'ko');}
+ function status(message){const e=document.getElementById('igdc-admin-entry-status716');if(e){e.hidden=!message;e.textContent=message||'';}}
+ function clearFrame(){const f=main();if(!f)return;try{if(f.contentWindow.location.href==='about:blank'&&!f.__igdcPendingSrc)return;}catch{}f.__igdcPendingSrc='';f.src='about:blank';}
+ function apply(replace,keep=false){const v=current();if(!v){if(onAdmin())clearFrame();return false;}const lang=document.documentElement.lang||'ko';
+   const q=new URLSearchParams({lang});if(v.kind!=='hq')q.set('manage_country',v.country);
+   status('');const target='/admin?'+q;const src=v.kind==='hq'?'/admin.html?'+q:'/distribution-center/index.html?'+q;
+   if(target!==location.pathname+location.search)history[replace?'replaceState':'pushState']({igdcPage:7,lang},'',target);
+   if(typeof currentPageIndex!=='undefined')currentPageIndex=7;
+   if(keep&&v.kind==='hq'){try{const u=new URL(main().contentWindow.location.href);if(u.origin===location.origin&&u.pathname!=='/distribution-center/index.html')return true;}catch{}}
+   if(keep&&v.kind!=='hq'){try{const u=new URL(main().contentWindow.location.href);if(u.pathname==='/distribution-center/index.html'&&u.searchParams.get('manage_country')===v.country&&u.searchParams.get('lang')===lang)return true;}catch{}}
+   window.restoreFrameWithoutHistory?.(src);return true;
+ }
+ async function refresh(force=false){const t=token(),prior=current();if(!t){epoch++;request?.abort();request=null;verified=null;hide();if(onAdmin()){clearFrame();status('관리자 로그인이 필요합니다.');}return;}
+   if(request&&pending===t)return;
+   if(!force&&prior&&Date.now()-lastAttempt<15000){if(onAdmin())apply(true,true);return;}
+   const n=++epoch;request?.abort();request=new AbortController();const ctl=request;pending=t;lastAttempt=Date.now();
+   if(!prior){verified=null;hide();if(onAdmin()){clearFrame();status('관리 권한 확인 중…');}}
+   const timer=setTimeout(()=>ctl.abort(),16000);
+   try{const r=await fetch('/.netlify/functions/distribution-center-grants?action=access',{headers:{Authorization:'Bearer '+t},cache:'no-store',signal:ctl.signal});
+     const d=r.ok?route(await r.json()):null;if(n!==epoch||token()!==t)return;
+     if(!d){verified=null;hide();if(onAdmin()){clearFrame();status(r.status===401||r.status===403?'승인된 관리자 권한이 없습니다.':'회원 인증 서비스 응답 오류 · 다시 로그인하거나 새로고침해 주세요.');}return;}
+     verified={...d,token:t,until:Date.now()+65000};show(verified);if(onAdmin())apply(true,prior?.kind===d.kind&&prior?.country===d.country);
+   }catch{if(n===epoch){verified=null;hide();if(onAdmin()){clearFrame();status('회원 인증 서비스 연결 지연 · 새로고침해 주세요.');}}}
+   finally{clearTimeout(timer);if(request===ctl){request=null;pending=null;}}
+ }
+ window.IGDCAdminEntry716={role:()=>current()?.kind||null,open(replace=false){if(current())return apply(replace);if(!onAdmin())history[replace?'replaceState':'pushState']({igdcPage:7,lang:document.documentElement.lang||'ko'},'', '/admin?lang='+encodeURIComponent(document.documentElement.lang||'ko'));clearFrame();void refresh(true);return false;}};
+ link.addEventListener('click',e=>{if(e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();window.IGDCAdminEntry716.open(false);}});
+ // Never leave an already-rendered HQ workspace visible after an account change.
+ for(const event of ['osauth:ready','osauth:done','igdc:member-auth-ready','igdc:auth-storage-ready','igdc:session-refresh-complete'])document.addEventListener(event,()=>refresh(true));
+ for(const event of ['pageshow','storage','focus'])window.addEventListener(event,()=>refresh());
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+ setInterval(()=>{if(verified&&verified.token!==token()){verified=null;hide();if(onAdmin())clearFrame();void refresh(true);}},1000);
+ setInterval(()=>{if(!document.hidden)refresh(true);},60000);void refresh(true);
+})();

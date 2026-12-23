@@ -3,6 +3,19 @@
 
 <html class="prelayout" lang="ko">
 <head>
+<script>
+(function(){
+  // The unified index verifies the live role before loading this HQ-only frame.
+  // Direct links and stale frames cannot expose the HQ dashboard to country roles.
+  try {
+    if(window.top===window){location.replace('/admin'+location.search);return;}
+    if(window.parent.location.origin===location.origin&&window.parent.document.getElementById('mainFrame')?.contentWindow===window&&window.parent.IGDCAdminEntry716?.role()==='hq')return;
+  }catch(e){}
+  document.documentElement.style.visibility='hidden';
+  location.replace('about:blank');
+})();
+</script>
+
 <!-- Supabase inline injection (vars + init) -->
 <script id="supabase-public-vars">
   (function () {
@@ -3994,5 +4007,6 @@ window.IGDC_FEATURES = window.IGDC_FEATURES || { externalHooks: true };
 </script>
 
 <script defer src="/assets/js/igdc-organic-search-mobile-audit.js"></script>
+<script defer src="/assets/js/igdc-search-integrated-audit.js"></script>
 </body>
 </html>

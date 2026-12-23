@@ -365,7 +365,7 @@ const titleText = {
 function detectPublicRoute() {
   try {
     const pathname = (location.pathname || '/').replace(/\/$/, '') || '/';
-    if (pathname === '/distribution-center-console') return {lang:null,index:-2};
+    if (pathname === '/distribution-center-console') return {lang:null,index:7};
     if (pathname === '/admin') return { lang: null, index: 7 };
     if (pathname === '/help') return { lang: null, index: 8 };
     const languages = Object.keys(pageMap || {});
@@ -474,7 +474,8 @@ function renderIndexLanguage(lang) {
       src = src[0];
     }
 
-    navLinks.forEach(function(a, i){
+    navLinks.forEach(function(a){
+      var i=Number(a.getAttribute('data-page-index'));
       if (src[i] != null) a.textContent = src[i];
       if (pageMap[currentLang] && pageMap[currentLang][i]) {
         a.setAttribute('href', withLanguage(publicPageHref(pageMap[currentLang][i], i), currentLang));
@@ -498,20 +499,18 @@ function dcenterShellTarget(href, lang) {
   return '/distribution-center-console'+frame.search;
 }
 function navigateDCenter(href, replace) {
-  var target=dcenterShellTarget(href,currentLang);
-  var src=dcenterFrameTarget(target,currentLang);
-  currentPageIndex=-2;
-  if (target!==location.pathname+location.search) history[replace?'replaceState':'pushState']({igdcPage:-2,lang:currentLang,frameSrc:src},'',target);
-  else if (!history.state || history.state.frameSrc!==src) history.replaceState({igdcPage:-2,lang:currentLang,frameSrc:src},'',target);
-  restoreFrameWithoutHistory(src);
+  var target=new URL(href,location.origin), p=new URLSearchParams({lang:currentLang||'ko'});
+  var c=target.searchParams.get('manage_country');if(/^[A-Z]{2}$/.test(c||''))p.set('manage_country',c);
+  currentPageIndex=7;
+  history[replace?'replaceState':'pushState']({igdcPage:7,lang:currentLang},'', '/admin?'+p);
+  window.IGDCAdminEntry716?.open(true);
   return false;
 }
 function changeLanguage(lang) {
   renderIndexLanguage(lang);
 
-  if ((location.pathname||'').replace(/\/$/,'')==='/distribution-center-console') {
-    navigateDCenter(location.href,true);
-    return;
+  if (currentPageIndex===7 || ['/admin','/distribution-center-console'].includes((location.pathname||'').replace(/\/$/,''))) {
+    var adminUrl=new URL('/admin',location.origin);adminUrl.searchParams.set('lang',currentLang);var c=new URLSearchParams(location.search).get('manage_country');if(c)adminUrl.searchParams.set('manage_country',c);history.replaceState({igdcPage:7,lang:currentLang},'',adminUrl.pathname+adminUrl.search);window.IGDCAdminEntry716?.open(true);return;
   }
   // 3) Keep current page index, map to page, set iframe
   try{
@@ -627,6 +626,7 @@ function navigatePolicyFromFrame(href){
 
 function loadPage(index, event, options){
   if (event && typeof event.preventDefault === 'function') event.preventDefault();
+  if(index===7){currentPageIndex=7;window.IGDCAdminEntry716?.open(false);return false;}
   let pageList =
     pageMap[currentLang] ||
     pageMap[detectPreferredLang()] ||
@@ -653,6 +653,7 @@ function loadPage(index, event, options){
   }catch(e){}
 
   currentPageIndex = index;
+  var adminStatus716=document.getElementById('igdc-admin-entry-status716');if(adminStatus716)adminStatus716.hidden=true;
   var frameTarget = withLanguage(framePageSrc(page), currentLang);
   var publicTarget = withLanguage(publicPageHref(page, index), currentLang);
   try{
@@ -681,7 +682,9 @@ window.addEventListener('popstate', function(ev){
     // Restore the index title, picker and navigation before restoring the frame.
     renderIndexLanguage(restoredLang);
 
+    if(route?.index===7 || ev.state?.igdcPage===7 || ev.state?.igdcPage===-2){currentPageIndex=7;window.IGDCAdminEntry716?.open(true);return;}
     if (ev.state && ev.state.frameSrc) {
+      var adminStatus716=document.getElementById('igdc-admin-entry-status716');if(adminStatus716)adminStatus716.hidden=true;
       if (Number.isInteger(ev.state.igdcPage) && (ev.state.igdcPage >= 0 || ev.state.igdcPage===-2)) currentPageIndex = ev.state.igdcPage;
       restoreFrameWithoutHistory(ev.state.frameSrc);
       return;
@@ -1198,11 +1201,11 @@ html:not([data-igdc-donation-ready="1"]) nav [data-igdc-donation-nav="1"] { disp
 <a href="/mediahub" data-page-index="4" onclick="return loadPage(4,event)">🎬 미디어 허브</a>
 <a href="/tour" data-page-index="5" onclick="return loadPage(5,event)">🧳 관광</a>
 <a href="/donation" data-page-index="6" data-igdc-donation-nav="1" onclick="return loadPage(6,event)">💝 후원</a>
-<a href="/admin.html" data-page-index="7" data-role="admin" onclick="return loadPage(7,event)">🛠 Admin</a>
 <a href="/help" data-page-index="8" onclick="return loadPage(8,event)">❓ 도움말</a>
 <a href="/maru-download" data-page-index="9" onclick="return loadPage(9,event)">💾 프로그램 다운로드</a>
-<a id="igdc-dcenter-entry-v24" href="/distribution-center-console" hidden style="display:none" rel="nofollow">Distribution Center</a>
+<a id="igdc-dcenter-entry-v24" href="/admin" data-page-index="7" hidden style="display:none" rel="nofollow">🛠 관리자</a>
 </nav>
+<div id="igdc-admin-entry-status716" role="status" hidden style="padding:12px;text-align:center"></div>
 <iframe id="mainFrame" name="mainFrame"></iframe>
 <!-- 🧠 자동 API 연동 및 도네이션 수익 로직 삽입 -->
 <script>
@@ -3754,20 +3757,21 @@ function normLang(l){
   }
   function syncActive(){
     var href = resolveFromIframe();
+    if (['/admin','/distribution-center-console'].includes(location.pathname.replace(/\/$/,'')) && (!window.IGDCAdminEntry716?.role() || href==='about:blank' || !href)) {setActiveIndex(7);return;}
     try {
       var pendingFrame=document.getElementById('mainFrame');
       if(pendingFrame?.__igdcPendingSrc && Date.now()-(pendingFrame.__igdcPendingAt||0)<8000) {
         var liveFrame=new URL(href,location.origin);
-        if(liveFrame.pathname+liveFrame.search+liveFrame.hash!==pendingFrame.__igdcPendingSrc && (location.pathname==='/distribution-center-console' || liveFrame.pathname==='/distribution-center/index.html'))return;
+        if(liveFrame.pathname+liveFrame.search+liveFrame.hash!==pendingFrame.__igdcPendingSrc && (location.pathname==='/admin' || location.pathname==='/distribution-center-console' || liveFrame.pathname==='/distribution-center/index.html'))return;
       }
       var dcUrl=new URL(href,location.origin);
       if(dcUrl.origin===location.origin && dcUrl.pathname==='/distribution-center/index.html') {
-        currentPageIndex=-2;
-        setActiveIndex(-1);
-        var dcLink=document.getElementById('igdc-dcenter-entry-v24');
-        if(dcLink&&!dcLink.hidden)dcLink.classList.add('active');
-        var dcTarget=dcenterShellTarget(dcUrl.href,getLang());
-        if(dcTarget!==location.pathname+location.search)history.replaceState({igdcPage:-2,lang:getLang(),frameSrc:dcenterFrameTarget(dcUrl.href,getLang())},'',dcTarget);
+        currentPageIndex=7;
+        setActiveIndex(7);
+        var dcTarget=new URL('/admin',location.origin);
+        dcTarget.searchParams.set('lang',getLang());
+        var dcCountry=dcUrl.searchParams.get('manage_country');if(dcCountry)dcTarget.searchParams.set('manage_country',dcCountry);
+        if(dcTarget.pathname+dcTarget.search!==location.pathname+location.search)history.replaceState({igdcPage:7,lang:getLang()},'',dcTarget.pathname+dcTarget.search);
         return;
       }
     }catch(e){}
@@ -5178,7 +5182,7 @@ function normLang(l){
 })();
 </script>
 <!-- /IGDC donation navigation auth/country gate v1 -->
-<script src="/assets/js/dcenter-entry.v24.js?v=28-p10" defer></script>
+<script src="/assets/js/dcenter-entry.v24.js?v=716" defer></script>
 </body>
 
 
