@@ -97,7 +97,10 @@
     if(acceptedToken&&acceptedToken!==token){denyHq('로그인 계정이 변경되었습니다. 다시 확인하세요.');}
     var generation=hqAccessGeneration;
     resolvingSession=(async function(){try{
-      var d=await rawRequest(CONTROL,'session','GET',{},null,token,18000);
+      var d=null;
+      try{if(window.parent!==window&&window.parent.document.getElementById('mainFrame')?.contentWindow===window)d=window.parent.IGDCAdminEntry716?.headquartersSession?.(window,token)||null;}catch(_e){}
+      // Direct/legacy routes still use the authoritative session endpoint.
+      if(!d)d=await rawRequest(CONTROL,'session','GET',{},null,token,18000);
       if(generation!==hqAccessGeneration||token!==currentHqToken()||!verifiedHqSession(d))throw new Error('현재 본사 관리자 권한 확인 실패');
       var oldMember='';try{oldMember=sessionStorage.getItem('igdc.hq.verified-member.v1')||'';}catch(_e){}
       if(oldMember!==d.session.memberId){clearHqPrivateCache();try{sessionStorage.setItem('igdc.hq.verified-member.v1',d.session.memberId);}catch(_e){}}
@@ -5720,7 +5723,7 @@
     if(!center||research||shared725&&shared725.scope!==scopeKey())shared725=null;
     var stableTop=$('hq-ledger-switch236'),stableBoard=$('productCandidatePanel')?.querySelector('.heavy-panel-content');
     var destination=center&&shared725&&stableBoard?stableBoard:stableTop;
-    var q=new URLSearchParams({manage_country:selectedCountry,lang:'ko',admin_embed:'727'});
+    var q=new URLSearchParams({manage_country:selectedCountry,lang:'ko',admin_embed:'728'});
     if(research)q.set('hq_research','1');
     if(center&&shared725){q.set('sources725',shared725.chosen.join(','));if(PRODUCT_SECTION_MAP[shared725.key])q.set('section725',shared725.key);else q.set('pool725',shared725.key==='latest_research'?'latest':'reserve');}
     var src='/distribution-center/index.html?'+q;
@@ -5731,7 +5734,7 @@
     if(!retain&&mount.childNodes.length)mount.replaceChildren();
     if(destination&&mount.parentNode!==destination){if(destination===stableBoard)stableBoard.prepend(mount);else destination.append(mount);}
     if(center&&shared725&&stableBoard)$('productCandidatePanel').open=true;
-    var main=document.querySelector('body > main');if(main)main.setAttribute('data-ledger243',center&&!research&&!shared725?'center':'hq');hqResearch691=research;hqCenterView236=center;hqCenterScope236=center?key:'';hqCenterToken236=center?acceptedToken:'';
+    var main=document.querySelector('body > main');if(main)main.setAttribute('data-ledger243',center&&!research&&!shared725?'center':'hq');var native728=$('hq-research-native728');if(native728)native728.hidden=center&&!shared725;hqResearch691=research;hqCenterView236=center;hqCenterScope236=center?key:'';hqCenterToken236=center?acceptedToken:'';
     for(var id of ['productCandidatePanel','excludedLedgerPanel']){var panel=$(id);if(panel)panel.hidden=false;}
     a.setAttribute('aria-pressed',String(!center));b.setAttribute('aria-pressed',String(center&&!research));a.disabled=!allowed;b.disabled=!allowed||!nation;mount.hidden=!center;var target681=$('hq-target681');if(target681){target681.disabled=!allowed||!nation||selectedSubdivision!=='NATIONWIDE';target681.setAttribute('aria-pressed',String(research));target681.textContent='본사 일반·지정 상품 AI 리서치';}
     var reason=!allowed?' · Owner·Admin 권한 확인 또는 재로그인 필요':!nation?' · 관리할 국가를 먼저 선택하세요.':'';
@@ -5740,7 +5743,7 @@
     if(center&&!retain){var frame=document.createElement('iframe');frame.id='hq-center-ledger-frame236';frame.title=research?'본사 전용 상품 리서치':'선택 국가 유통센터 상품 원장';frame.src=src;fitCenterFrame716(frame);mount.append(frame);}
   }
   function syncHqLedger236(){var mode=chosenHqView726();hqLedgerView236(mode!=='hq',mode==='research');}
-  function wireHqLedger236(){var a=$('hq-ledger-hq236'),b=$('hq-ledger-center236');if(!a||!b)return;a.onclick=function(){if(!hqCenterView236||confirm('본사 원장으로 돌아갑니다. 국가센터에서 저장하지 않은 편집은 닫힙니다. 계속할까요?')){rememberHqView726('hq');hqLedgerView236(false);}};b.onclick=function(){if(!hqLedgerAccess245()||!hqLedgerCountry245())return;shared725=null;rememberHqView726('center');hqLedgerView236(true);};var target681=$('hq-target681');if(target681)target681.onclick=function(){if(!hqLedgerAccess245()||!hqLedgerCountry245()||selectedSubdivision!=='NATIONWIDE')return;var mode=hqResearch691?'hq':'research';rememberHqView726(mode);hqLedgerView236(mode!=='hq',mode==='research');};syncHqLedger236();}
+  function wireHqLedger236(){var a=$('hq-ledger-hq236'),b=$('hq-ledger-center236');if(!a||!b)return;a.onclick=function(){if(!hqCenterView236||confirm('본사 원장으로 돌아갑니다. 국가센터에서 저장하지 않은 편집은 닫힙니다. 계속할까요?')){rememberHqView726('hq');hqLedgerView236(false);}};b.onclick=function(){if(!hqLedgerAccess245()||!hqLedgerCountry245())return;shared725=null;rememberHqView726('center');hqLedgerView236(true);};var target681=$('hq-target681');if(target681)target681.onclick=function(){if(!hqLedgerAccess245()||!hqLedgerCountry245()||selectedSubdivision!=='NATIONWIDE')return;rememberHqView726('research');hqLedgerView236(true,true);};syncHqLedger236();}
   // HQ worksheet saves an administrator-only draft using existing plan storage.
   // Never changes a public offer, candidate assignment or actual sale row.
   function openHqPrice236(rawIds){
@@ -5864,8 +5867,8 @@
     applyCountryCenterHandoff();if(poolMode205&&(!latestOverviewLedgerComplete||(pool205==='latest'&&!latestProductRowsComplete)))openRequestedPool205();hqBooting=false;
   }
   document.addEventListener('igdc:member-auth-ready',checkHqAccess);
-  for(var eventName of ['storage','focus','pageshow'])window.addEventListener(eventName,checkHqAccess);
-  document.addEventListener('visibilitychange',function(){if(!document.hidden)checkHqAccess();});
+  for(var eventName of ['storage','pageshow'])window.addEventListener(eventName,checkHqAccess);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden&&acceptedToken!==currentHqToken())checkHqAccess();});
   document.addEventListener('click',function(e){if(e.target&&e.target.id==='igdc-hq-access-retry')checkHqAccess();});
   setInterval(function(){if(!document.hidden)checkHqAccess();},60000);
   // Immediately hide a revoked/changed browser session while the next server check runs.

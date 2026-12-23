@@ -7,10 +7,10 @@
  const current=()=>verified&&verified.token===token()&&Date.now()<verified.until?verified:null;
  const main=()=>document.getElementById('mainFrame');
  function route(d){if(d?.allowed!==true||!Array.isArray(d.countries)||!d.countries.includes(d.country)||!/^[A-Z]{2}$/.test(d.country))return null;
-   if(d.headquarters===true)return {kind:'hq',country:d.country};
-   if(['manager','director'].includes(d.role)&&d.headquarters===false&&d.countries.length===1)return {kind:'center',country:d.country};
+   if(d.headquarters===true){const session=d.session;const valid=session?.authenticated===true&&session.headquarters===true&&typeof session.memberId==='string'&&!!session.memberId&&Array.isArray(session.roles)&&session.roles.length===1&&session.roles[0]===(d.owner===true?'owner':'admin')&&session.write===true;return {kind:'hq',country:d.country,session:valid?{...session,roles:[...session.roles]}:null};}
+   if(['manager','director'].includes(d.role)&&d.headquarters===false&&d.countries.length===1)return {kind:'center',country:d.country,role:d.role};
    // Existing individual sellers keep their scoped direct workspace; never an HQ view.
-   if(d.role==='seller'&&d.headquarters===false)return {kind:'seller',country:d.country};
+   if(d.role==='seller'&&d.headquarters===false)return {kind:'seller',country:d.country,role:d.role};
    return null;
  }
  function hide(){link.hidden=true;link.style.display='none';link.setAttribute('aria-hidden','true');}
@@ -43,7 +43,7 @@
    }catch{if(n===epoch&&token()===t){if(current()){status('관리 권한 재확인 지연 · 잠시 후 다시 확인합니다.');return;}verified=null;hide();if(onAdmin()){clearFrame();status('회원 인증 서비스 연결 지연 · 새로고침해 주세요.');}}}
    finally{clearTimeout(timer);if(request===ctl){request=null;pending=null;}}
  }
- window.IGDCAdminEntry716={role:()=>current()?.kind||null,open(replace=false){if(current())return apply(replace);if(!onAdmin())history[replace?'replaceState':'pushState']({igdcPage:7,lang:document.documentElement.lang||'ko'},'', '/admin?lang='+encodeURIComponent(document.documentElement.lang||'ko'));clearFrame();void refresh(true);return false;}};
+ window.IGDCAdminEntry716={role:()=>current()?.kind||null,headquartersSession(frame,t){const v=current();if(!v||v.kind!=='hq'||!v.session||v.token!==t||main()?.contentWindow!==frame)return null;return {ok:true,session:{...v.session,roles:[...v.session.roles]}};},centerSession(frame,t,country){const v=current();return !!(v&&v.kind!=='hq'&&v.token===t&&v.country===country&&main()?.contentWindow===frame)?{country:v.country,role:v.role}:null;},open(replace=false){if(current())return apply(replace);if(!onAdmin())history[replace?'replaceState':'pushState']({igdcPage:7,lang:document.documentElement.lang||'ko'},'', '/admin?lang='+encodeURIComponent(document.documentElement.lang||'ko'));clearFrame();void refresh(true);return false;}};
  link.addEventListener('click',e=>{if(e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();window.IGDCAdminEntry716.open(false);}});
  // Never leave an already-rendered HQ workspace visible after an account change.
  for(const event of ['osauth:ready','osauth:done','igdc:member-auth-ready','igdc:auth-storage-ready','igdc:session-refresh-complete'])document.addEventListener(event,()=>refresh(true));

@@ -19,3 +19,5 @@ html[data-hq-research691=true] #workspace>.navboard,html[data-hq-research691=tru
 .dc178-shared .dc191-section-overview .dc200-section-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,auto);gap:6px}
 .dc178-shared .dc191-section-overview .dc200-section-row>select{width:100%;min-width:0;max-width:185px;font-size:12px}
 @media(max-width:600px){.dc178-shared .dc191-section-overview .dc200-section-row{grid-template-columns:minmax(0,1fr)}.dc178-shared .dc191-section-overview .dc200-section-row>select{max-width:none}}
+
+.dc681-target .dc728-search-status{margin:7px 0;padding:8px 10px;background:#e1edf1!important;color:#173d50!important;border:1px solid #8caebd;border-radius:5px;min-height:34px;overflow-wrap:anywhere}.dc681-split button[aria-busy=true]{background:#176b58!important;color:#fff!important;opacity:1!important;cursor:progress!important}.dc681-target .dc728-search-status:empty{display:none}
