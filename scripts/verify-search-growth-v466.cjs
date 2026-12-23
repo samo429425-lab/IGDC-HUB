@@ -48,7 +48,7 @@ async function googleMock(url,opts){
  return json({rows:[b.dimensions?{keys:[b.dimensions[0]==="query"?"video player":"kor"],...row}:row]});
 }
 async function main(){
- A.equal(S.VERSION,process.env.TEST_SEARCH_VERSION||"4.6.6");A.equal(ASO.VERSION,"4.6.3");A.equal(ADMIN.ADMIN_REVISION,S.VERSION);A.equal(ADMIN.VERSION,S.VERSION);
+ A.equal(S.VERSION,process.env.TEST_SEARCH_VERSION||"4.7.0");A.equal(ASO.VERSION,"4.7.0");A.equal(ADMIN.ADMIN_REVISION,S.VERSION);A.equal(ADMIN.VERSION,S.VERSION);
  A.equal((await P.read({},()=>{throw Error("must not request")},now)).state,"not-configured");
  A.equal((await P.read({...env,IGDC_PLAY_REPORT_BUCKET:"bad"},()=>{throw Error("must not request")},now)).reason,"INVALID_PLAY_REPORT_BUCKET");
  const p=await P.read(env,playMock,now);A.equal(p.state,"observed");A.equal(p.uniqueInstalls,null);A.equal(p.rank,null);A.equal(p.breakdowns.traffic_source.current28.channels["play-search"].visitorRowSum,560);A.equal(p.changes["play-search"].twentyEightDay.visitorRowSumDelta,280);A.equal(p.breakdowns.traffic_source.current28.topSearchTerms[0].label,"video player");A.equal(p.breakdowns.country.current28.topCountries[0].label,"KR");A.equal(p.breakdowns.traffic_source.current28.igdcCampaigns[0].label,"maru_guide_ko");A.equal(p.breakdowns.traffic_source.current7.channels["igdc-referral"].acquisitionRowSum,7);A.ok(!JSON.stringify(p).includes("PRIVATE KEY"));
@@ -100,7 +100,7 @@ async function main(){
  const unknownPlan=ADMIN.improvementPlan({});A.ok(unknownPlan.tasks.some(x=>x.code==="IMPORT_PLAY_MODERN_CLICKS"));A.ok(!unknownPlan.tasks.some(x=>x.code.startsWith("REVIEW_LISTING_CLICKS")));
  A.equal(ADMIN.growthEvidence({localEvidence:[measured]}).state,"modern-click-report-only");
  console.log("PASS v4.6.6 complete period comparisons, missing-date guard, evidence-driven improvement plan, no automatic publication.");
- const locales=ASO.proposal("maru-player",C);A.equal(locales.length,30);A.equal(new Set(locales.map(x=>x.siteLanguage)).size,29);A.ok(!locales.some(x=>x.siteLanguage==="uz"));for(const x of locales){A.ok(x.title.startsWith("MARU "));A.ok([...x.title].length<=30);A.ok([...x.shortDescription].length<=80);A.equal(x.status,"review-required");}A.equal(locales.find(x=>x.language==="en-US").title,"MARU Video Player");
+ const locales=ASO.proposal("maru-player",C);A.equal(locales.length,30);A.equal(new Set(locales.map(x=>x.siteLanguage)).size,29);A.ok(!locales.some(x=>x.siteLanguage==="uz"));for(const x of locales){A.ok(x.title.startsWith("MARU "));A.ok([...x.title].length<=30);A.ok([...x.shortDescription].length<=80);A.equal(x.status,"review-required");}A.equal(locales.find(x=>x.language==="en-US").title,"MARU Video & Media Player");
  console.log("PASS 30 Play listing locale suggestions (29 site languages; Uzbek not mapped, Spanish two variants); review only.");
  const i18n=(await import(pathToFileURL(path.join(root,"netlify/functions/igdc-amplify-i18n.mjs")))).default,edge=(await import(pathToFileURL(path.join(root,"netlify/edge-functions/search-meta-injector.js")))).default;
  const all=D.languageTargets(C);A.equal(all.length,120);let guides=0,front=0,hybrid=0;
@@ -119,3 +119,4 @@ async function main(){
  console.log("All offline regression groups passed. Live provider data, deployed cache and rendered browser layout are not certified.");
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
+
