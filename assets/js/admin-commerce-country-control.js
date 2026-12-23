@@ -5703,11 +5703,49 @@
     var research=hqResearch691;shared725=null;selectCountry(c,true,'manual-selected');
     hqLedgerView236(true,research);return true;
   };
-  // A fixed, viewport-bounded document prevents child vh/layout feedback loops.
+  // 742: keep the existing authenticated child document, but lay it out as
+  // one continuous block. Observe its intrinsic main element, never the iframe
+  // viewport/body scrollHeight (which can equal the previous iframe height).
   function fitCenterFrame716(frame){
     frame.addEventListener('load',function(){
+      frame.__igdcFlowCleanup742?.();
       if(frame!==$('hq-center-ledger-frame236')||!frame.isConnected)return;
-      try{var d=frame.contentDocument;if(d?.documentElement)d.documentElement.setAttribute('data-integrated-admin716','true');}catch(_e){}
+      try{
+        var d=frame.contentDocument,root=d?.documentElement,content=d?.querySelector('main.console');
+        if(!root||!content||d.location.origin!==location.origin)return;
+        root.setAttribute('data-integrated-admin716','true');
+        root.setAttribute('data-igdc-flow742','true');
+        var raf=0,observer=null,dialogObserver=null,lastHeight=0,lastViewport=0,hasModal=false;
+        function active(){return frame.isConnected&&frame===$('hq-center-ledger-frame236')&&frame.contentDocument===d;}
+        function visibleDialog(){
+          if(!active()||!hasModal)return;
+          var rect=frame.getBoundingClientRect(),top=Math.max(0,-rect.top),bottom=Math.min(rect.height,window.innerHeight-rect.top);
+          var span=Math.max(0,bottom-top),pad=Math.min(16,Math.max(0,span/8));
+          root.style.setProperty('--igdc-flow-dialog-top',Math.round(top+pad)+'px');
+          root.style.setProperty('--igdc-flow-dialog-height',Math.max(80,Math.floor(span-2*pad))+'px');
+        }
+        function measure(){
+          raf=0;if(!active())return;
+          var viewport=Math.max(240,window.innerHeight);
+          if(lastViewport!==viewport){lastViewport=viewport;root.style.setProperty('--igdc-flow-viewport',viewport+'px');}
+          var height=Math.max(160,Math.ceil(content.getBoundingClientRect().height)+2);
+          if(height!==lastHeight){lastHeight=height;frame.style.height=height+'px';}
+          hasModal=!!d.querySelector('dialog:modal');visibleDialog();
+        }
+        function schedule(){if(!raf&&active())raf=window.requestAnimationFrame(measure);}
+        function scroll(){if(hasModal)schedule();}
+        function cleanup(){if(raf)window.cancelAnimationFrame(raf);observer?.disconnect();dialogObserver?.disconnect();window.removeEventListener('resize',schedule);window.removeEventListener('scroll',scroll,true);d.removeEventListener('load',schedule,true);if(frame.__igdcFlowCleanup742===cleanup)frame.__igdcFlowCleanup742=null;}
+        frame.__igdcFlowCleanup742=cleanup;
+        if(typeof ResizeObserver==='function'){observer=new ResizeObserver(schedule);observer.observe(content);}
+        // Dialogs stay in the visible part of the outer viewport, not in the
+        // middle of a potentially several-thousand-pixel child document.
+        if(typeof MutationObserver==='function'){dialogObserver=new MutationObserver(schedule);dialogObserver.observe(d.body,{subtree:true,attributes:true,attributeFilter:['open']});}
+        window.addEventListener('resize',schedule,{passive:true});
+        window.addEventListener('scroll',scroll,{passive:true,capture:true});
+        frame.contentWindow.addEventListener('pagehide',cleanup,{once:true});
+        d.addEventListener('load',schedule,true);
+        measure();
+      }catch(_e){/* standard frame remains usable if the child cannot be measured */}
     });
   }
   // Scope-bound read-only invalidation; does not copy either ledger or change public policy.
@@ -5741,7 +5779,7 @@
     var retain=center&&hqCenterView236&&hqResearch691===research&&hqCenterScope236===key&&hqCenterToken236===acceptedToken&&existing&&existing.parentNode===mount&&mount.parentNode===destination&&existing.getAttribute('src')===src;
     // Moving a live iframe destroys its browsing context. Remove it first,
     // move the empty mount, then connect exactly one authenticated destination.
-    if(!retain&&mount.childNodes.length)mount.replaceChildren();
+    if(!retain&&mount.childNodes.length){existing?.__igdcFlowCleanup742?.();mount.replaceChildren();}
     if(destination&&mount.parentNode!==destination){if(destination===stableBoard)stableBoard.prepend(mount);else destination.append(mount);}
     if(center&&shared725&&stableBoard)$('productCandidatePanel').open=true;
     var main=document.querySelector('body > main');if(main)main.setAttribute('data-ledger243',center&&!research&&!shared725?'center':'hq');var native728=$('hq-research-native728');if(native728)native728.hidden=center&&!shared725;hqResearch691=research;hqCenterView236=center;hqCenterScope236=center?key:'';hqCenterToken236=center?acceptedToken:'';

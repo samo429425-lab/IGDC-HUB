@@ -28,9 +28,9 @@
  }
  async function refresh(force=false){const t=token(),prior=current();if(!t){epoch++;request?.abort();request=null;verified=null;hide();if(onAdmin()){clearFrame();status('관리자 로그인이 필요합니다.');}return;}
    if(request&&pending===t)return;
-   if(!force&&prior&&Date.now()-lastAttempt<15000){if(onAdmin())apply(true,true);return;}
+   if(!force&&prior&&Date.now()-lastAttempt<15000)return;
    const n=++epoch;request?.abort();request=new AbortController();const ctl=request;pending=t;lastAttempt=Date.now();
-   if(!prior){verified=null;hide();if(onAdmin()){clearFrame();status('관리 권한 확인 중…');}}
+   if(!prior){verified=null;hide();if(onAdmin()){clearFrame();status('관리 작업창 불러오는 중…');}}
    const timer=setTimeout(()=>ctl.abort(),16000);
    try{const r=await fetch('/.netlify/functions/distribution-center-grants?action=access',{headers:{Authorization:'Bearer '+t},cache:'no-store',signal:ctl.signal});
      if(n!==epoch||token()!==t)return;
@@ -46,7 +46,7 @@
  window.IGDCAdminEntry716={role:()=>current()?.kind||null,headquartersSession(frame,t){const v=current();if(!v||v.kind!=='hq'||!v.session||v.token!==t||main()?.contentWindow!==frame)return null;return {ok:true,session:{...v.session,roles:[...v.session.roles]}};},centerSession(frame,t,country){const v=current();return !!(v&&v.kind!=='hq'&&v.token===t&&v.country===country&&main()?.contentWindow===frame)?{country:v.country,role:v.role}:null;},open(replace=false){if(current())return apply(replace);if(!onAdmin())history[replace?'replaceState':'pushState']({igdcPage:7,lang:document.documentElement.lang||'ko'},'', '/admin?lang='+encodeURIComponent(document.documentElement.lang||'ko'));clearFrame();void refresh(true);return false;}};
  link.addEventListener('click',e=>{if(e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();window.IGDCAdminEntry716.open(false);}});
  // Never leave an already-rendered HQ workspace visible after an account change.
- for(const event of ['osauth:ready','osauth:done','igdc:member-auth-ready','igdc:auth-storage-ready','igdc:session-refresh-complete'])document.addEventListener(event,()=>refresh(true));
+ for(const event of ['osauth:ready','osauth:done','igdc:member-auth-ready','igdc:auth-storage-ready','igdc:session-refresh-complete'])document.addEventListener(event,()=>refresh());
  for(const event of ['pageshow','storage','focus'])window.addEventListener(event,()=>refresh());
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
  setInterval(()=>{if(verified&&(verified.token!==token()||Date.now()>=verified.until)){verified=null;hide();if(onAdmin())clearFrame();void refresh(true);}},1000);
