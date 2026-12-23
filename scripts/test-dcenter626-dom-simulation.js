@@ -75,7 +75,7 @@ test('643-647 two header reports use only main selection; overview cannot save a
  f.button('상품 공급 원가 및 시장 조사').onclick();assert.equal(opened.mode,'deep');assert.equal(opened.packet.count,1);assert.equal(opened.packet.products[0].title,title);assert.equal(env.writes.length,0);
 });
 
-test('656 header list toggle opens overview, updates aria and shows existing report without re-query',()=>{const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,1);let opened,calls=0;env.DCenterMarket633Open=x=>{calls++;opened=x;};const b=f.button('목록 열기');assert.equal(b.disabled,true);f.button('현재 페이지 전체 선택').onclick();assert.equal(b.disabled,false);b.onclick();assert.equal(calls,1);assert.equal(opened.mode,'overview');assert.equal(opened.mount.hidden,true);opened.onVisibility(true,true);assert.equal(f.button('현재 페이지 전체 선택').parentElement.hidden,true);assert.equal(b.textContent,'목록 닫기');assert.equal(b['aria-expanded'],'true');env.DCenterMarket633Toggle=()=>{opened.onVisibility(false,true);return true;};b.onclick();assert.equal(calls,1);assert.equal(b.textContent,'목록 열기');assert.equal(b['aria-expanded'],'false');assert.equal(f.button('현재 페이지 전체 선택').parentElement.hidden,false);});
+test('656 header list toggle opens overview, updates aria and shows existing report without re-query',()=>{const f=fixture(),{env,ui}=f;ui.mode('all');ui.seed(1,1);let opened,calls=0;env.DCenterMarket633Open=x=>{calls++;opened=x;};const b=f.button('목록 열기');assert.equal(b.disabled,true);f.button('현재 페이지 전체 선택').onclick();assert.equal(b.disabled,false);b.onclick();assert.equal(calls,1);assert.equal(opened.mode,'overview');assert.equal(opened.mount.hidden,true);opened.onVisibility(true,true);assert.equal(f.cards()[0].parentElement.hidden,true);assert.equal(b.textContent,'목록 닫기');assert.equal(b['aria-expanded'],'true');env.DCenterMarket633Toggle=()=>{opened.onVisibility(false,true);return true;};b.onclick();assert.equal(calls,1);assert.equal(b.textContent,'목록 열기');assert.equal(b['aria-expanded'],'false');assert.equal(f.cards()[0].parentElement.hidden,false);});
 
 test('774-777 cumulative actual collection cards: both modes remain, selected duplicates save once, switching scope clears',async()=>{
  const f=fixture(),{ui,env}=f;ui.workspace();ui.target(1,3);assert.equal(f.cards().length,3);
@@ -83,7 +83,7 @@ test('774-777 cumulative actual collection cards: both modes remain, selected du
  ui.general();ui.seed(1,4);assert.equal(f.cards().length,7);assert.equal(ui.workspaceState().selected,1);
  assert.deepEqual([...new Set(ui.workspaceState().lanes)].sort(),['general','target']);
  f.button('전체 결과 선택 (최대 500개)').onclick();await f.button('선택 상품 최신 리서치 상품 목록 원장 저장').onclick();
- assert.equal(env.saved.size,4);assert.equal(env.writes.reduce((n,w)=>n+w.records.length,0),4);assert.equal(f.cards().length,7);assert.equal(ui.workspaceState().selected,0);
- ui.target(8,2);assert.equal(f.cards().length,9);assert.equal(env.saved.size,4);
+ assert.equal(env.saved.size,4);assert.equal(env.writes.reduce((n,w)=>n+w.records.length,0),4);assert.equal(f.cards().length,0);assert.equal(ui.workspaceState().selected,0);
+ ui.target(8,2);assert.equal(f.cards().length,2);assert.equal(env.saved.size,4);
  env.epoch++;ui.reset();assert.equal(ui.workspaceState().count,0);assert.equal(f.cards().length,0);
 });

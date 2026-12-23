@@ -34,6 +34,6 @@ test('666 unauthorized role never calls owner-only APIs; diagnostic distinguishe
  await ui.run();assert.ok(!calls.some(x=>x.endsWith('wholesale-search')));assert.ok(ui.events().some(x=>x.code==='owner_scope_required'));
 });
 test('667 versioned integration preserves official provider-before-web order and market report remains independent',()=>{
- const h=read('distribution-center/index.html'),u=read('distribution-center/collection105-ui.js');for(const n of ['scope-ui','finance-ui','collection105-ui','supply143-core'])assert.ok(h.includes(n+'.js?v='+(n==='collection105-ui'?'669':n==='scope-ui'?'720':'667')));
+ const h=read('distribution-center/index.html'),u=read('distribution-center/collection105-ui.js');for(const n of ['scope-ui','finance-ui','collection105-ui','supply143-core'])assert.ok(h.includes(n+'.js?v='+(n==='collection105-ui'?'795':n==='scope-ui'?'720':'667')));
  const run=u.slice(u.indexOf('async function run(more'),u.indexOf('async function saveRows'));assert.ok(run.indexOf('await providerReview')<run.indexOf("request('discovery'"));assert.ok(run.indexOf('await providerReview')<run.indexOf('await reverseResearch'));assert.ok(!run.includes('market-web636'));assert.ok(u.includes('official_api_original_reused'));
 });

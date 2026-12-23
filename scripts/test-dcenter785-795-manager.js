@@ -1,0 +1,26 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const col=fs.readFileSync('distribution-center/collection105-ui.js','utf8'),source=fs.readFileSync('distribution-center/source-directory.js','utf8'),hq=fs.readFileSync('assets/js/admin-commerce-country-control.js','utf8');
+test('795 category toggle permits multiple and deselects on second click; internal activation never changes selection',()=>{
+ const events=[],ids={},nodes=[];
+ const make=(tag,text)=>({tag,text,children:[],dataset:{},setAttribute(k,v){this[k]=v;},append(n){this.children.push(n);}});
+ const ctx={window:{},managementGroup:'',G:{groups:[{id:'beauty',label:'뷰티'},{id:'fashion',label:'패션'},{id:'food',label:'식품'}],valid:g=>['beauty','fashion','food'].includes(g)},create:make,$:id=>ids[id]||=(id==='country-tools'?{querySelector:()=>({after:n=>nodes.push(n)})}:{value:''}),changed(){},msg(){},document:{dispatchEvent:e=>events.push(e.type),addEventListener(){}},Event:class{constructor(type){this.type=type;}}};
+ vm.createContext(ctx);let start=source.indexOf('const groupPanel=create');vm.runInContext(source.slice(start,source.indexOf('\n',start)),ctx);
+ const b=nodes[0].children[1].children;b[0].onclick();b[1].onclick();a.deepEqual(Array.from(ctx.window.DCenter103CollectionGroups()),['beauty','fashion']);
+ b[0].onclick();a.deepEqual(Array.from(ctx.window.DCenter103CollectionGroups()),['fashion']);a.equal(b[0]['aria-pressed'],'false');
+ ctx.window.DCenter103ActivateGroup795('food');a.equal(ctx.managementGroup,'food');a.deepEqual(Array.from(ctx.window.DCenter103CollectionGroups()),['fashion']);
+ ctx.window.DCenterCollectionBusy795=()=>true;b[2].onclick();a.deepEqual(Array.from(ctx.window.DCenter103CollectionGroups()),['fashion']);
+});
+test('795 automatic comparison only confirmed scoped exact identity; changed variant, supplier, conditions or country remain eligible',async()=>{
+ const n={token:'test',country:'KR'},record={title:'Example Model X123',brand:'Example',model:'X123',source_url:'https://supplier.example/p/123',capture_type:'structured_product',management_group:'beauty',catalog155:{sku:'A1'}};
+ let country='KR',requests=0;const ctx={window:{},hqMode691:false,status:{},cap:{recordKey:r=>r.source_url},AbortController,setTimeout,clearTimeout,same681:m=>m.country===country,fetch:async()=>{requests++;return {ok:true,json:async()=>({country:'KR',rows:[{country:'KR',record}],more:false})}}};
+ vm.createContext(ctx);vm.runInContext(col.slice(col.indexOf(' let ledger795Scope'),col.indexOf(' function identity774'))+'\nthis.load=loadLedger795;this.known=knownLedger795;this.target=knownTarget795;',ctx);
+ await ctx.load(n,()=>true);a.equal(requests,1);a.equal(ctx.known({record}),true);a.equal(ctx.known({record:{...record,source_url:'https://different.example/p/123'}}),false);a.equal(ctx.known({record:{...record,catalog155:{sku:'A2'}}}),false);a.equal(ctx.known({record:{...record,title:'Different size'}}),false);a.equal(ctx.target({title:record.title,brand:record.brand,model:record.model,group:'beauty'}),true);a.equal(ctx.target({title:record.title,brand:record.brand,model:record.model,group:'beauty',max_purchase:100}),false);a.equal(ctx.target({title:record.title,group:'beauty'}),false);country='US';a.equal(ctx.known({record}),false);
+});
+test('795 sequential multiple group search uses existing one-pass API and browser; no restart when scope changes',async()=>{
+ let group='beauty',api=[],browser=[],captures=0;const groups=['beauty','fashion','food'];const ctx={window:{DCenter103CollectionGroups:()=>groups,DCenter103ActivateGroup795:g=>{group=g;return true;},DCenterScopeTokenMatches:()=>true},combined681:false,busy:false,batch:null,targetUI681:null,scope:()=>({token:'t',country:'KR',group,mode:'all'}),G:{valid:()=>true,label:x=>x},status:{},valid:()=>true,same681:()=>true,captureGeneral774:()=>captures++,keywordBeforeFile755:null,targetKeyword774:null,keyword:{value:''},lane774:'general',ensure774(){},mark:null,results:[],sequence681:0,singleRun755:null,preparePaused650:false,prepare650Timer:null,clearTimeout(){},render(){},loadLedger795:async()=>{},run:async()=>api.push(group),beginBatch:async()=>browser.push(group)};
+ vm.createContext(ctx);let i=col.indexOf(' async function generalRun681(');vm.runInContext(col.slice(i,col.indexOf('\n window.DCenterCollectionBusy795',i))+'\nthis.runGroups=generalRun681;',ctx);await ctx.runGroups('both');a.deepEqual(api,groups);a.deepEqual(browser,groups);a.equal(ctx.combined681,false);a.equal(captures,4);
+});
+test('795 market tools on saved country and HQ candidates are independent of publishing; close coordination authenticated',()=>{
+ const countries=fs.readFileSync('distribution-center/candidate205-ui.js','utf8');a.match(countries,/function market795\(s,mode\)/);a.match(countries,/internal_save_eligible:false,session_save_confirmed:true/);a.match(hq,/data-hq795-market/);a.match(hq,/attr\+'="overview"/);a.match(hq,/groupPanel\?\{\.\.\.x.product,internal_save_eligible:false,session_save_confirmed:true\}/);a.match(hq,/IGDCHqCloseProductPanels795=function\(frameWindow\).*IGDCHqLedgerToken245\(frameWindow\)/);a.match(col,/tools795.append\(all,allResults,clear,overview643,market633,reportToggle656,save,export632\)/);
+});

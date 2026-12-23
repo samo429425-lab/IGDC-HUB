@@ -2,7 +2,7 @@
 const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const hq=fs.readFileSync('assets/js/admin-commerce-country-control.js','utf8'),flow=fs.readFileSync('distribution-center/workflow218.js','utf8'),candidate=fs.readFileSync('distribution-center/candidate205-ui.js','utf8');
 test('778 HQ external dropdown directly follows established review action, including unassigned and latest; no duplicate selectors',()=>{
- a.match(hq,/선택 상품 판매 채널 검토 자료<\/button>'\+\(key==='latest_research'\?'':channelSelect773\(\)\)/);
+ a.match(hq,/선택 상품 판매 채널 검토 자료<\/button>'\+channelSelect773\(\)/);
  a.match(hq,/data-hq680="channel681">선택 상품 판매 채널 검토 자료<\/button>'\+channelSelect773\(\)/);
  a.equal((hq.match(/function channelSelect773\(/g)||[]).length,1);
  a.match(hq,/var priceToolbar=hqGroupToolbar243\(key,kind\)/);
