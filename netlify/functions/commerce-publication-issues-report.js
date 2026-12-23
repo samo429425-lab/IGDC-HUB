@@ -17,7 +17,7 @@ const SECTION_KEYS = [
 // Stable IDs, never positional labels from the old 20-section contract.
 const SECTION_NAMES = Object.freeze({
  "home|home_1":"홈 1", "home|home_2":"홈 2", "home|home_7":"홈 3 · 신발·아웃도어",
- "home|home_3":"홈 4", "home|home_4":"홈 5", "home|home_5":"홈 6", "home|home_6":"홈 · Home 6 (웹툰·서적·전자책)",
+ "home|home_3":"홈 4", "home|home_4":"홈 5", "home|home_5":"홈 6", "home|home_6":"홈 · Home 6 (잡화·생필품·생활용품)",
  "home|home_right_top":"홈 우측 상단", "home|home_right_middle":"홈 우측 중단", "home|home_right_bottom":"홈 우측 하단",
  "distribution|distribution-recommend":"유통 오늘의 추천", "distribution|distribution-trending":"유통 실시간 인기",
  "distribution|distribution-sponsor":"유통 뷰티", "distribution|distribution-special":"유통 의류·패션",

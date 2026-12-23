@@ -1,0 +1,87 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('fs'),crypto=require('crypto'),vm=require('vm');
+const Core=require('../netlify/functions/snapshot_core_engine');
+const Contract=require('../netlify/functions/lib/platform-pipeline-contract.v1');
+const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
+const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+test('729–732: canonical PSOM, public page registry and hero structure agree for every page',()=>{
+ const P=read('data/psom.json'),H=read('assets/hero/psom.json'),C=read('assets/hero/pages.json');
+ assert.equal(hash('data/psom.json'),hash('netlify/functions/data/psom.json'));
+ assert.equal(hash('assets/hero/pages.json'),hash('netlify/functions/pages.json'));
+ assert.deepEqual(H.pages,P.pages);assert.deepEqual(H.sectionOrder,P.sectionOrder);assert.deepEqual(H.commercePlacementPolicy,P.commercePlacementPolicy);
+ for(const page of P.pageOrder)assert.deepEqual(C[page].sections.map(s=>s.id),P.pages[page].sections);
+ assert.equal(P.pageOrder.length,9);assert.equal(Object.keys(P.commercePlacementPolicy.sections).length,23);
+ assert.deepEqual(P.pages.social.sections,['social-maru','social-youtube','social-instagram','social-tiktok','rightPanel']);
+ assert.equal(P.pages.media.sections.length,10);
+ assert.equal(P.commercePlacementPolicy.frontSnapshotReverseWrite,false);
+});
+test('733: bundled snapshot core is a read-only check, counts real layout and fails on corrupt input',async()=>{
+ const before=Object.values(Contract.FILES).map(f=>hash('netlify/functions/data/'+f));
+ const r=await Core.handler({httpMethod:'GET'});assert.equal(r.statusCode,200);
+ const d=JSON.parse(r.body);assert.equal(d.scope,'bundled_template_not_live_publication');assert.equal(d.commerceSections,23);assert.equal(d.readOnly,true);
+ assert.equal(d.outputs.home.sections.home_7,200);assert.equal(d.outputs.social.sections.rightPanel,200);
+ assert.equal(d.outputs.media.sections['media-trending'],0);
+ assert.equal((await Core.handler({httpMethod:'POST'})).statusCode,405);
+ assert.equal((await Core.handler({httpMethod:'HEAD'})).body,'');
+ const broken=Contract.inspect(name=>{const doc=read('netlify/functions/data/'+name);if(name==='psom.json')doc.pages.home.sections=[];return {doc,sha256:'test'};});
+ assert.equal(broken.ok,false);assert.ok(broken.issues.includes('section_order_invalid:home'));
+ assert.deepEqual(Object.values(Contract.FILES).map(f=>hash('netlify/functions/data/'+f)),before);
+});
+test('734: SearchBank static copies agree; local-center revocation cannot be bypassed by static index',()=>{
+ const base=hash('data/search-bank.snapshot.json');
+ assert.equal(base,hash('netlify/functions/data/search-bank.snapshot.json'));
+ assert.equal(base,hash('netlify/functions/search-bank.snapshot.json'));
+ const B=require('../netlify/functions/search-bank-index-engine');
+ for(const card of [{centerSource:true},{id:'center:123'},{url:'/distribution-center/product.html?id=123&country=KR'},{productUrl:'https://igdcglobal.com/distribution-center/product.html?id=abc'}])assert.equal(B.isLiveCenterCard(card),true);
+ for(const card of [{id:'country_product_123'},{url:'https://merchant.example/distribution-center/product.html?id=abc'},{title:'국가센터 상품'}])assert.equal(B.isLiveCenterCard(card),false);
+ const idx=B.buildIndexFromSnapshot();assert.ok(idx.count>0);assert.ok(idx.items.every(x=>!B.isLiveCenterCard(x)));
+ for(const page of ['home','distribution','social','media'])assert.ok(idx.meta.pageCoverage[page]>0,page);
+});
+test('735: IP context is authoritative and a query/header country cannot change front scope',async()=>{
+ const G=await import('../netlify/edge-functions/lib/request-geo.v1.mjs');
+ assert.equal(G.fromContext({geo:{country:{code:'US'},subdivision:{code:'CA'}}}).country,'US');
+ assert.equal(G.fromContext({geo:{country:{code:'KR'}}}).country,'KR');
+ assert.equal(G.fromContext({geo:{},headers:{'x-country':'KR'},url:'https://igdcglobal.com/?country=KR'}).country,'');
+ const a=fs.readFileSync('assets/js/admin-commerce-country-control.js','utf8');
+ assert.match(a,/scopeAuthority='administrator-selected'/);assert.match(a,/ignoreRequestGeo='true'/);
+ const c=fs.readFileSync('distribution-center/collection105-ui.js','utf8');
+ assert.match(c,/country:\$\('scope-country'\)\?\.value/);
+ assert.match(c,/search:\$\('search-country'\)\?\.value/);
+ assert.match(c,/m.country===m.search/);
+});
+test('736: delayed prior-country policy response cannot replace a newer policy; retry after network failure',async()=>{
+ const a=fs.readFileSync('assets/js/admin-commerce-country-control.js','utf8');
+ const start=a.indexOf('  function sourceBoardScope725()'),end=a.indexOf('  function openGroup725(',start);
+ const requests=[],messages=[];
+ const env={sourceBoard725:new Map(),sourceEpoch740:0,sourceScope725:'',sourcePolicy725:null,sourceRead725:null,selectedCountry:'KR',selectedSubdivision:'NATIONWIDE',acceptedSession:{session:{roles:['owner']}},acceptedToken:'tok',scopeKey(){return env.selectedCountry+'|'+env.selectedSubdivision},hqLedgerAccess245:()=>true,window:{IGDCSource725:require('../distribution-center/source725-core')},api(_e,_a,_m,{country}){return new Promise((resolve,reject)=>requests.push({country,resolve,reject}));},document:{querySelectorAll:()=>[]},show:m=>messages.push(m)};
+ vm.createContext(env);vm.runInContext(a.slice(start,end),env);
+ env.refreshSourceBoard725();env.selectedCountry='US';env.refreshSourceBoard725();
+ assert.deepEqual(requests.map(r=>r.country),['KR','US']);
+ requests[1].resolve({country:'US',publicationAllowed:false,policy:{mode:'hq',centerSections:[]}});
+ await new Promise(setImmediate);requests[0].resolve({country:'KR',publicationAllowed:false,policy:{mode:'center',centerSections:[]}});
+ await new Promise(setImmediate);assert.equal(env.sourcePolicy725.mode,'hq');
+ env.selectedCountry='JP';env.refreshSourceBoard725();requests[2].reject(Error('offline'));await new Promise(setImmediate);assert.equal(env.sourceRead725,null);env.refreshSourceBoard725();assert.equal(requests[3].country,'JP');assert.equal(messages.length,1);
+});
+test('737: live arrangement overlay is copy-on-write; social main and media remain independent',async()=>{
+ const E=await import('../netlify/edge-functions/lib/igdc-center-front-projection.v1.mjs');
+ const id='center:12345678-1234-1234-1234-123456789012',k='social|rightPanel';
+ const base={meta:{targetMarket:'KR'},pages:{social:{sections:{rightPanel:[{id:'before'}], 'social-youtube':[{id:'video'}]}}}};
+ const before=JSON.stringify(base);
+ const d=E.validateDelivery({ok:true,country:'KR',page:'social',revision:1,source:'center',sections:{[k]:[{id,country:'KR',section:k,currency:'KRW',title:'test',image:'https://example.com/image.jpg',price:1000,shipping:100,path:'/distribution-center/product.html?id='+id.slice(7)+'&country=KR'}]}},'social');
+ const out=E.mergeDelivery(base,'social',d,'NATIONWIDE');
+ assert.equal(JSON.stringify(base),before);assert.equal(out.pages.social.sections.rightPanel.length,200);assert.deepEqual(out.pages.social.sections['social-youtube'],base.pages.social.sections['social-youtube']);
+ assert.equal(E.coversPage('social',d),false);
+ assert.throws(()=>E.validateDelivery({ok:true,country:'US',page:'social',revision:1,source:'center',sections:{}},'social'));
+ const revoked=E.mergeDelivery(base,'social',{revision:2,sections:{[k]:[]}},'NATIONWIDE');assert.ok(revoked.pages.social.sections.rightPanel.every(x=>x.sample));
+});
+test('738–740: mirror safety and front paint contract preserved',()=>{
+ for(const f of Object.values(Contract.FILES))assert.equal(hash('data/'+f),hash('netlify/functions/data/'+f),f);
+ const edge=fs.readFileSync('netlify/edge-functions/regional-brokerage-snapshot-router.js','utf8');
+ assert.match(edge,/const manifestPromise = loadManifest\(url\)/);assert.match(edge,/const manifest = await manifestPromise/);
+ assert.match(edge,/const sourceBytes = center \? null : published.bytes/);
+ assert.match(edge,/const existing = center \? null : getProjection/);
+ assert.match(edge,/private, no-store, max-age=0/);
+ const home=fs.readFileSync('assets/js/home-products-automap.v2.js','utf8');assert.match(home,/KEYS_MAIN\.slice\(1\)/);assert.match(home,/await new Promise\(function\(resolve\)\{setTimeout\(resolve,0\);\}\)/);
+});

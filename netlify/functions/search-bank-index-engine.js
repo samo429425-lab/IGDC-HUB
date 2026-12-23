@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const VERSION = "search-bank-index-engine-v2.6.3.2-distribution-section-route-175";
+const VERSION = "search-bank-index-engine-v2.6.3.3-live-center-boundary-740";
 const ENGINE_NAME = "search-bank-index";
 
 const DEFAULT_LIMIT = 1000;
@@ -430,8 +430,20 @@ function layerPointerOf(item){
   };
 }
 
+// Country-center inventory is a live, revocable publication overlay. Never
+// retain those cards in the static SearchBank or its promoted memory cache.
+// HQ and HQ-AI candidates continue through the existing canonical publisher.
+function isLiveCenterCard(item){
+  if(!item||typeof item!=="object")return false;
+  if(item.centerSource===true||/^center:/i.test(String(item.id||"")))return true;
+  return [item.url,item.href,item.link,item.productUrl,item.path].some(value=>{
+    if(typeof value!=="string")return false;
+    try{const u=new URL(value,"https://igdcglobal.com");return u.pathname==="/distribution-center/product.html"&&(u.origin==="https://igdcglobal.com"||u.origin==="https://www.igdcglobal.com");}catch{return false;}
+  });
+}
 function isFrontSupplyIndexItem(item){
   item = item || {};
+  if(isLiveCenterCard(item))return false;
   const lp = (item.layerPointer && typeof item.layerPointer === "object") ? item.layerPointer : layerPointerOf(item);
   const layerRole = low(firstNonEmpty(lp.layerRole, item.layerRole));
   const page = firstNonEmpty(lp.page, item.page, item.route, item.path, item.bind && (item.bind.page || item.bind.route));
@@ -1085,7 +1097,9 @@ function canonicalItem(item, query, fallbackSource){
   });
 }
 function indexItem(raw, i, source){
+  if(isLiveCenterCard(raw))return null;
   const item = canonicalItem(raw, "", source || "search-bank");
+  if(isLiveCenterCard(item))return null;
   const pInfo = placeholderInfo(item);
   if(pInfo.isPlaceholder && !pInfo.canIndexAsLayerPointer) return null;
   const indexText = pickIndexText(item);
@@ -1198,7 +1212,7 @@ function loadIngested(){
 function loadIndex(forceBuild){
   loadPromoted();
   loadIngested();
-  if(!forceBuild && state.index && nowMs() - state.loadedAt < INDEX_CACHE_TTL_MS) return state.index;
+  if(!forceBuild && state.index && state.index.version===VERSION && nowMs() - state.loadedAt < INDEX_CACHE_TTL_MS) return state.index;
   const saved = safeReadJson(tmpIndexPath(), null) || safeReadJson(repoIndexPath(), null);
   const snapStat = snapshotStat();
   const snapshotMatches = saved && saved.meta && (!snapStat || (saved.meta.snapshotMtime === snapStat.mtimeMs && saved.meta.snapshotSize === snapStat.size));
@@ -1362,7 +1376,7 @@ function queryIndex(params){
   let placeholderFiltered = 0;
   let frontSupplyFiltered = 0;
   for(const item of pool){
-    if(!item){ continue; }
+    if(!item||isLiveCenterCard(item)){ continue; }
     const placeholder = !!(item.isPlaceholder || isPlaceholder(item));
     if(excludeFrontSupply && isFrontSupplyIndexItem(item)){ frontSupplyFiltered++; continue; }
     if(placeholder && !includePlaceholders){ placeholderFiltered++; continue; }
@@ -1442,9 +1456,9 @@ function upsertMemory(payload, kind){
   const seen = new Set();
 
   for(const item of incoming.concat(current)){
-    if(!item) continue;
+    if(!item||isLiveCenterCard(item)) continue;
     const c = canonicalItem(item, q, kind === "promoted" ? "sanmaru-promoted" : "front-data-ingested");
-    if(isPlaceholder(c)) continue;
+    if(isPlaceholder(c)||isLiveCenterCard(c)) continue;
     const sig = slotDedupeSignature(c);
     if(seen.has(sig)) continue;
     seen.add(sig);
@@ -1587,3 +1601,5 @@ exports.health = health;
 exports.buildFrontSupplyPool = buildFrontSupplyPool;
 
 exports.operationalFastProbe = operationalFastProbe;
+
+module.exports.isLiveCenterCard = isLiveCenterCard;

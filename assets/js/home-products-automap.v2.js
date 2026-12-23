@@ -1136,7 +1136,7 @@ function bindIncremental(target, items) {
 
       // First paint: render the first Home main rail and all three Home
       // right rails from the exact same country-verified snapshot. Preserve
-      // the real item order and all 100 slots in every section.
+      // the real item order and all 200 slots in every section.
       renderSlot(KEYS_MAIN[0], resolveSectionItems(sections, KEYS_MAIN[0]), preserveSnapshotOrder);
       for (const key of KEYS_RIGHT) {
         renderSlot(key, resolveSectionItems(sections, key), preserveSnapshotOrder);
@@ -1147,6 +1147,8 @@ function bindIncremental(target, items) {
       });
       for (const key of KEYS_MAIN.slice(1)) {
         renderSlot(key, resolveSectionItems(sections, key), preserveSnapshotOrder);
+        // Yield a task between below-fold rows, even when rAF is throttled.
+        await new Promise(function(resolve){setTimeout(resolve,0);});
       }
 
       window.__HOME_PRODUCTS_AUTOMAP_V2_SOURCE__ = loaded.source;

@@ -132,17 +132,27 @@
   const arrCore=()=>import('./front-arrangement715-core.mjs?v=715');
   async function loadArrangement715(){
     const m=ctx(),ticket=++arrEpoch,wanted=mode.value,chosen=chosen725||S725.fromPolicy(source?.draft.policy,m.key);arrState=null;arrangement.replaceChildren();
-    arrangement.hidden=!headquarters()||openKey!==m.key||m.country!=='KR';if(arrangement.hidden)return;
+    arrangement.hidden=!headquarters()||openKey!==m.key;if(arrangement.hidden)return;
+    if(m.country!=='KR')publishButton.disabled=true;
     arrangement.append(make('h3','섹션별 프론트 매칭 예비 상품'),make('p','원장 조회 중…'));
     try{
       const K=await arrCore(), jobs=[];
       if(wanted!=='center')jobs.push(req('commerce-candidate-management-ledger',m,null,{country:m.country,region:'NATIONWIDE',mode:'section_front_match',sectionKeys:m.key,dcenter_view:'1'}));else jobs.push(Promise.resolve(null));
-      if(wanted!=='hq')jobs.push(previewData?.complete?Promise.resolve(previewData):req('distribution-center-api',m,null,{section:m.key,front_preview:'1'}));else jobs.push(Promise.resolve(null));
+      if(wanted!=='hq')jobs.push(m.country!=='KR'?req('distribution-center-api',m,null,{section:m.key,offset:'0'}):previewData?.complete?Promise.resolve(previewData):req('distribution-center-api',m,null,{section:m.key,front_preview:'1'}));else jobs.push(Promise.resolve(null));
       const [h,c]=await Promise.all(jobs);if(ticket!==arrEpoch||!ok(m)||wanted!==mode.value||chosen.join(',')!==(chosen725||S725.fromPolicy(source?.draft.policy,m.key)).join(',')||openKey!==m.key)return;
       let hq=[],center=[];
       if(h){const v=h.verification;if(h.ok!==true||h.scope?.country!==m.country||h.scope?.region!=='NATIONWIDE'||v?.complete!==true||v.source!=='direct_section_assignment_and_payload'||v.requestedSections!==1||v.sectionKeys?.length!==1||v.sectionKeys[0]!==m.key||!Array.isArray(h.candidates)||h.candidates.length!==v.matchedCandidates)throw Error('본사 원장 검증 불완전');
       const seen=new Set();for(const x of h.candidates){const id=x.candidateId,a=x.lifecycle?.assignment,l=x.ledgerConsistency;if(!candidateId(id)||seen.has(id))throw Error('본사 식별 오류');seen.add(id);if(x.slotDecision!=='slot_candidate'||x.assignmentRepairRequired===true||x.ledgerScopeConflict===true||l?.consistent!==true||l.country!==m.country||l.region!=='NATIONWIDE'||a?.countryCode!==m.country||a.regionCode!=='NATIONWIDE'||a.hubKey+'|'+a.slotKey!==m.key)continue;const card=x.productCard||{};const kind=S725.hqKind(x);if(!chosen.includes(kind))continue;hq.push({id,kind,title:card.title||x.title||id,image:safeLink(card.image||x.imageUrl),publication:a.publicationStatus});}}
-      if(c){if(c.country!==m.country||c.section!==m.key||c.complete!==true||c.policyPending===true||!Array.isArray(c.cards)||c.cards.some(x=>x.country!==m.country||x.section!==m.key||K.origin(x.id)!=='center'))throw Error('국가센터 적격 예비 목록 검증 불완전');center=c.cards;}
+      if(c){if(m.country!=='KR'){if(!validFrontRows(c,m))throw Error('국가센터 원장 범위 불일치');center=c.products.map(x=>({id:'center:'+x.id,title:x.title||x.id}));}else{if(c.country!==m.country||c.section!==m.key||c.complete!==true||c.policyPending===true||!Array.isArray(c.cards)||c.cards.some(x=>x.country!==m.country||x.section!==m.key||K.origin(x.id)!=='center'))throw Error('국가센터 적격 예비 목록 검증 불완전');center=c.cards;}}
+      if(m.country!=='KR'){
+        publishButton.disabled=true;arrState=null;
+        arrangement.replaceChildren(make('h3','섹션별 상품 원장 · 조회 전용'),make('p','현지 공개·가격 정책 승인 전에는 배치 순서 저장 및 공개를 제한합니다. 국가센터는 첫 50개 등록 후보이며 공개 적격 확인 전입니다.','muted'));
+        const groups=make('div',undefined,'dc715-groups');
+        for(const [title,items,kind] of [['본사 상품',hq.filter(x=>x.kind==='hq'),'hq'],['국가별 유통센터 상품',center,'center'],['본사 일반·지정 AI 리서치 상품',hq.filter(x=>x.kind==='ai'),'ai']]){
+          if(!chosen.includes(kind))continue;const box=make('div',undefined,'dc715-candidates');box.append(make('strong',title+' · '+items.length+'개'+(items.length>200?' (첫 200개 표시)':'')));for(const x of items.slice(0,200))box.append(make('div',x.title||x.id));groups.append(box);
+        }
+        arrangement.append(groups);return;
+      }
       const saved=source?.draft.policy.layouts715?.[m.key],same=sourceMode(source?.draft.policy,m.key)===wanted&&S725.fromPolicy(source?.draft.policy,m.key).join(',')===chosen.join(',');
       const auto=K.arrange(hq,center,wanted).map(x=>x.arrangementId715);
       arrState={K,key:m.key,mode:wanted,chosen,hq,center,ids:same&&Array.isArray(saved)?saved.slice():auto,manual:true,dirty:!same};

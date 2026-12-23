@@ -86,66 +86,69 @@
   "pages": {
     "home": {
       "sections": [
-        "main1",
-        "main2",
+        "home_1",
+        "home_2",
         "home_7",
-        "main3",
-        "main4",
-        "main5",
-        "main6",
-        "right_top",
-        "right_mid",
-        "right_bottom"
+        "home_3",
+        "home_4",
+        "home_5",
+        "home_6",
+        "home_right_top",
+        "home_right_middle",
+        "home_right_bottom"
       ]
     },
     "network": {
       "sections": [
-        "right_panel"
+        "network-right"
       ]
     },
     "distribution": {
       "sections": [
-        "today",
-        "popular",
-        "sponsor",
-        "special",
+        "distribution-recommend",
+        "distribution-trending",
+        "distribution-sponsor",
+        "distribution-special",
         "distribution-footwear",
-        "new",
-        "etc",
-        "extra",
+        "distribution-new",
+        "distribution-others",
+        "distribution-extra",
         "distribution-misc",
-        "right_panel"
+        "distribution-right"
       ]
     },
     "social": {
       "sections": [
         "social-maru",
-        "youtube",
-        "instagram",
-        "tiktok",
-        "facebook",
-        "bilibili",
-        "douyin",
-        "right_panel"
-      ]
+        "social-youtube",
+        "social-instagram",
+        "social-tiktok",
+        "rightPanel"
+      ],
+      "mapping": {
+        "youtube": "social-youtube",
+        "instagram": "social-instagram",
+        "tiktok": "social-tiktok",
+        "maru": "social-maru"
+      }
     },
     "media": {
       "sections": [
-        "trending",
-        "movie",
-        "drama",
-        "thriller",
-        "romance",
-        "entertainment",
-        "documentary",
-        "animation",
-        "musicvideo",
-        "shorts"
+        "media-trending",
+        "media-movie",
+        "media-drama",
+        "media-thriller",
+        "media-romance",
+        "media-variety",
+        "media-documentary",
+        "media-animation",
+        "media-music",
+        "media-shorts"
       ]
     },
     "tour": {
       "sections": [
-        "right_panel"
+        "tour"
       ]
     },
     "literature-academic": {
@@ -155,14 +158,14 @@
     },
     "donation": {
       "sections": [
-        "global_news",
-        "ngo",
-        "mission",
-        "volunteer",
-        "relief",
-        "education",
-        "environment",
-        "etc"
+        "donation-global",
+        "donation-ngo",
+        "donation-mission",
+        "donation-service",
+        "donation-relief",
+        "donation-education",
+        "donation-environment",
+        "donation-others"
       ]
     },
     "maru-global-insight": {
@@ -184,69 +187,66 @@
   ],
   "sectionOrder": {
     "home": [
-      "main1",
-      "main2",
+      "home_1",
+      "home_2",
       "home_7",
-      "main3",
-      "main4",
-      "main5",
-      "main6",
-      "right_top",
-      "right_mid",
-      "right_bottom"
+      "home_3",
+      "home_4",
+      "home_5",
+      "home_6",
+      "home_right_top",
+      "home_right_middle",
+      "home_right_bottom"
     ],
     "network": [
-      "right_panel"
+      "network-right"
     ],
     "distribution": [
-      "today",
-      "popular",
-      "sponsor",
-      "special",
+      "distribution-recommend",
+      "distribution-trending",
+      "distribution-sponsor",
+      "distribution-special",
       "distribution-footwear",
-      "new",
-      "etc",
-      "extra",
+      "distribution-new",
+      "distribution-others",
+      "distribution-extra",
       "distribution-misc",
-      "right_panel"
+      "distribution-right"
     ],
     "social": [
       "social-maru",
-      "youtube",
-      "instagram",
-      "tiktok",
-      "facebook",
-      "bilibili",
-      "douyin",
-      "right_panel"
+      "social-youtube",
+      "social-instagram",
+      "social-tiktok",
+      "rightPanel"
     ],
     "media": [
-      "trending",
-      "movie",
-      "drama",
-      "thriller",
-      "romance",
-      "entertainment",
-      "documentary",
-      "animation",
-      "musicvideo",
-      "shorts"
+      "media-trending",
+      "media-movie",
+      "media-drama",
+      "media-thriller",
+      "media-romance",
+      "media-variety",
+      "media-documentary",
+      "media-animation",
+      "media-music",
+      "media-shorts"
     ],
     "tour": [
-      "right_panel"
+      "tour"
     ],
     "literature-academic": [
       "main"
     ],
     "donation": [
-      "global_news",
-      "ngo",
-      "mission",
-      "volunteer",
-      "relief",
-      "education",
-      "environment",
-      "etc"
+      "donation-global",
+      "donation-ngo",
+      "donation-mission",
+      "donation-service",
+      "donation-relief",
+      "donation-education",
+      "donation-environment",
+      "donation-others"
     ],
     "maru-global-insight": [
       "main"
@@ -254,74 +254,66 @@
   },
   "sectionLabels": {
     "home": {
-      "main1": "메인 1",
-      "main2": "메인 2",
-      "main3": "메인 3",
-      "main4": "메인 4",
-      "main5": "메인 5",
-      "right_top": "우측 상",
-      "right_mid": "우측 중",
-      "right_bottom": "우측 하",
-      "main6": "웹툰·책·전자책",
+      "home_1": "메인 1",
+      "home_2": "메인 2",
+      "home_3": "메인 3",
+      "home_4": "메인 4",
+      "home_5": "메인 5",
+      "home_right_top": "우측 상",
+      "home_right_middle": "우측 중",
+      "home_right_bottom": "우측 하",
+      "home_6": "잡화·생필품·생활용품",
       "home_7": "신발·아웃도어"
     },
     "network": {
-      "right_panel": "우측"
+      "network-right": "우측"
     },
     "distribution": {
-      "today": "오늘의 추천",
-      "sponsor": "스폰서",
-      "popular": "실시간 인기",
-      "new": "신규 등록 상품",
-      "special": "특별 상품",
-      "etc": "생필품·주방용품",
-      "right_panel": "우측",
-      "extra": "푸드·식품",
-      "distribution-footwear": "신발·아웃도어",
+      "distribution-recommend": "오늘의 추천",
       "distribution-sponsor": "뷰티",
+      "distribution-trending": "실시간 인기",
       "distribution-new": "소형가전",
       "distribution-special": "의류·패션",
       "distribution-others": "생필품·주방용품",
+      "distribution-right": "우측",
       "distribution-extra": "푸드·식품",
+      "distribution-footwear": "신발·아웃도어",
       "distribution-misc": "기타 상품"
     },
     "social": {
       "social-maru": "social-maru",
-      "youtube": "유튜브",
-      "instagram": "인스타그램",
-      "tiktok": "틱톡",
-      "facebook": "페이스북",
-      "douyin": "더우인",
-      "right_panel": "우측",
-      "bilibili": "빌리빌리"
+      "social-youtube": "유튜브",
+      "social-instagram": "인스타그램",
+      "social-tiktok": "틱톡",
+      "rightPanel": "우측"
     },
     "media": {
-      "trending": "지금 뜨는 콘텐츠",
-      "movie": "최신 영화",
-      "drama": "최신 드라마",
-      "thriller": "미스터리 스릴러",
-      "romance": "로맨스",
-      "entertainment": "예능 오락",
-      "documentary": "다큐 교양",
-      "animation": "애니메이션",
-      "musicvideo": "뮤비",
-      "shorts": "핫한 쇼츠 영상 무비"
+      "media-trending": "지금 뜨는 콘텐츠",
+      "media-movie": "최신 영화",
+      "media-drama": "최신 드라마",
+      "media-thriller": "미스터리 스릴러",
+      "media-romance": "로맨스",
+      "media-variety": "예능 오락",
+      "media-documentary": "다큐 교양",
+      "media-animation": "애니메이션",
+      "media-music": "뮤비",
+      "media-shorts": "핫한 쇼츠 영상 무비"
     },
     "tour": {
-      "right_panel": "우측"
+      "tour": "우측"
     },
     "literature-academic": {
       "main": "단일 페이지"
     },
     "donation": {
-      "global_news": "글로벌 뉴스",
-      "ngo": "NGO",
-      "mission": "선교",
-      "volunteer": "봉사",
-      "relief": "구호",
-      "education": "교육",
-      "environment": "환경",
-      "etc": "기타"
+      "donation-global": "글로벌 뉴스",
+      "donation-ngo": "NGO",
+      "donation-mission": "선교",
+      "donation-service": "봉사",
+      "donation-relief": "구호",
+      "donation-education": "교육",
+      "donation-environment": "환경",
+      "donation-others": "기타"
     },
     "maru-global-insight": {
       "main": "마지막"
@@ -341,7 +333,16 @@
     "home_6": "잡화·생필품·생활용품",
     "distribution-extra": "푸드·식품",
     "distribution-others": "생필품·주방용품",
-    "distribution-misc": "기타 상품"
+    "distribution-misc": "기타 상품",
+    "home_right_top": "지식·건강·생활",
+    "home_right_middle": "자동차·아웃도어",
+    "home_right_bottom": "리빙·책방·기타",
+    "distribution-recommend": "오늘의 추천",
+    "distribution-trending": "실시간 인기",
+    "distribution-sponsor": "뷰티",
+    "distribution-new": "소형가전",
+    "distribution-special": "의류·패션",
+    "distribution-right": "브랜드 추천"
   },
   "items": [
     {

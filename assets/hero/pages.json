@@ -2,61 +2,192 @@
   "home": {
     "title": "IGDC Home",
     "sections": [
-      { "id": "main-1",   "title": "쇼핑 핫템 1" },
-      { "id": "main-2",   "title": "쇼핑 핫템 2" },
-      { "id": "main-3",   "title": "쇼핑 핫템 3" },
-      { "id": "main-4",   "title": "쇼핑 핫템 4" },
-      { "id": "main-5",   "title": "쇼핑 핫템 5" },
-      { "id": "ad-top",   "title": "우측 광고 상단" },
-      { "id": "ad-mid",   "title": "우측 광고 중단" },
-      { "id": "ad-bottom","title": "우측 광고 하단" }
+      {
+        "id": "home_1",
+        "title": "메인 1"
+      },
+      {
+        "id": "home_2",
+        "title": "메인 2"
+      },
+      {
+        "id": "home_7",
+        "title": "신발·아웃도어"
+      },
+      {
+        "id": "home_3",
+        "title": "메인 3"
+      },
+      {
+        "id": "home_4",
+        "title": "메인 4"
+      },
+      {
+        "id": "home_5",
+        "title": "메인 5"
+      },
+      {
+        "id": "home_6",
+        "title": "잡화·생필품·생활용품"
+      },
+      {
+        "id": "home_right_top",
+        "title": "지식·건강·생활"
+      },
+      {
+        "id": "home_right_middle",
+        "title": "자동차·아웃도어"
+      },
+      {
+        "id": "home_right_bottom",
+        "title": "리빙·책방·기타"
+      }
     ]
   },
-
-  "distribution": {
-    "title": "Distribution Hub",
-    "sections": [
-      { "id": "recommend", "title": "오늘의 추천" },
-      { "id": "sponsored", "title": "스폰서 상품" },
-      { "id": "trending",  "title": "실시간 인기" },
-      { "id": "new",       "title": "신규 등록" },
-      { "id": "special",   "title": "특별 상품" },
-      { "id": "others",    "title": "기타 상품" },
-      { "id": "brand-ads", "title": "인기 브랜드 패널" }
-    ]
-  },
-
-  "social": {
-    "title": "Social Network Hub",
-    "sections": [
-      { "id": "sn-instagram-1",   "title": "인스타그램 뷰티·패션" },
-      { "id": "sn-instagram-2",   "title": "인스타그램 K-뷰티·문화예술" },
-      { "id": "sn-youtube-travel","title": "유튜브 여행·관광" },
-      { "id": "sn-youtube-food",  "title": "유튜브 먹방·푸드" },
-      { "id": "sn-youtube-life",  "title": "유튜브 생활·핫이슈" },
-      { "id": "sn-youtube-culture","title": "유튜브 문화·음악·힐링" },
-      { "id": "sn-youtube-world", "title": "유튜브 세계정세·교양" },
-      { "id": "sn-shorts",        "title": "틱톡·더우인 쇼츠·바이럴" },
-      { "id": "sn-bilibili",      "title": "빌리빌리 영상·크리에이터" }
-    ]
-  },
-
   "network": {
     "title": "Network Hub (Market Hub)",
     "sections": [
-      { "id": "network-main",  "title": "네트워크 메인 링크" },
-      { "id": "network-right", "title": "우측 마켓 추천" }
+      {
+        "id": "network-right",
+        "title": "우측"
+      }
     ]
   },
-
-  "tourpage": {
+  "distribution": {
+    "title": "Distribution Hub",
+    "sections": [
+      {
+        "id": "distribution-recommend",
+        "title": "오늘의 추천"
+      },
+      {
+        "id": "distribution-trending",
+        "title": "실시간 인기"
+      },
+      {
+        "id": "distribution-sponsor",
+        "title": "뷰티"
+      },
+      {
+        "id": "distribution-special",
+        "title": "의류·패션"
+      },
+      {
+        "id": "distribution-footwear",
+        "title": "신발·아웃도어"
+      },
+      {
+        "id": "distribution-new",
+        "title": "소형가전"
+      },
+      {
+        "id": "distribution-others",
+        "title": "생필품·주방용품"
+      },
+      {
+        "id": "distribution-extra",
+        "title": "푸드·식품"
+      },
+      {
+        "id": "distribution-misc",
+        "title": "기타 상품"
+      },
+      {
+        "id": "distribution-right",
+        "title": "브랜드 추천"
+      }
+    ]
+  },
+  "social": {
+    "title": "Social Network Hub",
+    "sections": [
+      {
+        "id": "social-maru",
+        "title": "social-maru"
+      },
+      {
+        "id": "social-youtube",
+        "title": "유튜브"
+      },
+      {
+        "id": "social-instagram",
+        "title": "인스타그램"
+      },
+      {
+        "id": "social-tiktok",
+        "title": "틱톡"
+      },
+      {
+        "id": "rightPanel",
+        "title": "우측"
+      }
+    ]
+  },
+  "media": {
+    "title": "Media Hub",
+    "sections": [
+      {
+        "id": "media-trending",
+        "title": "지금 뜨는 콘텐츠"
+      },
+      {
+        "id": "media-movie",
+        "title": "최신 영화"
+      },
+      {
+        "id": "media-drama",
+        "title": "최신 드라마"
+      },
+      {
+        "id": "media-thriller",
+        "title": "미스터리 스릴러"
+      },
+      {
+        "id": "media-romance",
+        "title": "로맨스"
+      },
+      {
+        "id": "media-variety",
+        "title": "예능 오락"
+      },
+      {
+        "id": "media-documentary",
+        "title": "다큐 교양"
+      },
+      {
+        "id": "media-animation",
+        "title": "애니메이션"
+      },
+      {
+        "id": "media-music",
+        "title": "뮤비"
+      },
+      {
+        "id": "media-shorts",
+        "title": "핫한 쇼츠 영상 무비"
+      }
+    ]
+  },
+  "tour": {
     "title": "Tour / Travel Hub",
     "sections": [
-      { "id": "tour-main",  "title": "투어 메인 링크" },
-      { "id": "tour-right", "title": "우측 여행·브랜드 추천" }
+      {
+        "id": "tour",
+        "title": {
+          "tour": "우측"
+        }
+      }
     ]
   },
-
+  "literature-academic": {
+    "title": "Literature / Academic",
+    "sections": [
+      {
+        "id": "main",
+        "title": "단일 페이지"
+      }
+    ]
+  },
   "donation": {
     "whitelistDomains": [],
     "footerLinks": [
@@ -73,29 +204,50 @@
         "href": "https://cafe.naver.com/example"
       }
     ],
+    "title": "Donation Hub",
     "sections": [
-      { "id": "global",   "title": "지구촌 소식" },
-      { "id": "ngo",      "title": "NGO 단체" },
-      { "id": "mission",  "title": "선교 단체" },
-      { "id": "env",      "title": "환경 단체" },
-      { "id": "relief",   "title": "구제 단체" },
-      { "id": "children", "title": "아동·교육" },
-      { "id": "medical",  "title": "의료·보건" },
-      { "id": "others",   "title": "기타 휴먼스토리" }
+      {
+        "id": "donation-global",
+        "title": "글로벌 뉴스"
+      },
+      {
+        "id": "donation-ngo",
+        "title": "NGO"
+      },
+      {
+        "id": "donation-mission",
+        "title": "선교"
+      },
+      {
+        "id": "donation-service",
+        "title": "봉사"
+      },
+      {
+        "id": "donation-relief",
+        "title": "구호"
+      },
+      {
+        "id": "donation-education",
+        "title": "교육"
+      },
+      {
+        "id": "donation-environment",
+        "title": "환경"
+      },
+      {
+        "id": "donation-others",
+        "title": "기타"
+      }
     ]
   },
-
-  "media": {
-    "title": "Media Hub",
+  "maru-global-insight": {
+    "title": "MARU Global Insight",
     "sections": [
-      { "id": "media-featured", "title": "오늘의 추천 콘텐츠" },
-      { "id": "media-local",    "title": "지역별 인기" },
-      { "id": "media-korea",    "title": "K-콘텐츠" },
-      { "id": "media-global",   "title": "글로벌 인기" },
-      { "id": "media-docu",     "title": "다큐·리얼리티" },
-      { "id": "media-free",     "title": "무료 공개 콘텐츠" }
+      {
+        "id": "main",
+        "title": "마지막"
+      }
     ]
   },
-
   "allowAuto": true
 }

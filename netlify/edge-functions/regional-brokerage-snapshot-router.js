@@ -546,13 +546,15 @@ async function readVerifiedSnapshot(request, context, hqBaseOnly) {
   const country = geo.country;
   if (!country) return context.next(); // root document is a deliberate empty geo gate
   const page = FILE_TO_PAGE[file];
+  // Fetch independent manifest and live center policy concurrently; no policy cache.
+  const manifestPromise = loadManifest(url).catch(() => null);
   let center = null;
   if (country === "KR" && !hqBaseOnly) {
     try { center = await loadDelivery(page, {get: key => typeof Netlify !== "undefined" ? Netlify.env.get(key) : undefined}); }
     catch (_error) { return new Response(JSON.stringify({error:"center source unavailable"}), {status:503,headers:{"Content-Type":"application/json","Cache-Control":"private,no-store","Netlify-CDN-Cache-Control":"no-store"}}); }
   }
   const centerOnly = () => !coversPage(page,center) ? new Response(request.method === "HEAD" ? null : JSON.stringify({error:"verified HQ base unavailable"}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"private,no-store","Netlify-CDN-Cache-Control":"no-store"}}) : new Response(request.method === "HEAD" ? null : JSON.stringify(mergeDelivery(null,page,center,geo.region)),{headers:{"Content-Type":"application/json","Cache-Control":"private,no-store","Netlify-CDN-Cache-Control":"no-store","X-IGDC-Center-Source-Revision":String(center.revision)}});
-  const manifest = await loadManifest(url);
+  const manifest = await manifestPromise;
   if (!manifest) return center ? centerOnly() : context.next();
   const selected = matchingSnapshot(manifest, file, country, geo.region);
   if (!selected) return center ? centerOnly() : context.next(); // never cross country or use a global fallback
@@ -590,7 +592,9 @@ async function readVerifiedSnapshot(request, context, hqBaseOnly) {
   // before a center overlay, otherwise HQ sections silently disappear.
   const verifiedDoc = center && !published.doc ? JSON.parse(new TextDecoder().decode(published.bytes)) : published.doc;
   let responseDoc;try{responseDoc=center?mergeDelivery(verifiedDoc,page,center,geo.region):verifiedDoc;}catch{return new Response(request.method==='HEAD'?null:JSON.stringify({error:'verified section arrangement unavailable'}),{status:503,headers:{'Content-Type':'application/json','Cache-Control':'private,no-store','Netlify-CDN-Cache-Control':'no-store'}});}
-  const sourceBytes = center ? new TextEncoder().encode(JSON.stringify(responseDoc)) : published.bytes;
+  // Compact views consume responseDoc directly. Encode a full center response
+  // only when the request actually needs it (or compact projection fails).
+  const sourceBytes = center ? null : published.bytes;
   let responseBytes = sourceBytes;
   if(center){for(const name of ["Content-Length","ETag","Content-Encoding","Content-MD5","Digest"])headers.delete(name);headers.set("X-IGDC-Center-Source-Revision",String(center.revision));}
   const requestedView = url.searchParams.get("view") || "";
@@ -625,6 +629,7 @@ async function readVerifiedSnapshot(request, context, hqBaseOnly) {
   } else {
     headers.set("X-IGDC-Snapshot-View", "full");
   }
+  if (responseBytes === null && request.method !== "HEAD") responseBytes = new TextEncoder().encode(JSON.stringify(responseDoc));
   headers.set("Cache-Control", "private, no-store, max-age=0");
   headers.set("Netlify-CDN-Cache-Control", "no-store");
   headers.set("CDN-Cache-Control", "no-store");
