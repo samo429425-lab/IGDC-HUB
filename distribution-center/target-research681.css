@@ -21,3 +21,9 @@ html[data-hq-research691=true] #workspace>.navboard,html[data-hq-research691=tru
 @media(max-width:600px){.dc178-shared .dc191-section-overview .dc200-section-row{grid-template-columns:minmax(0,1fr)}.dc178-shared .dc191-section-overview .dc200-section-row>select{max-width:none}}
 
 .dc681-target .dc728-search-status{margin:7px 0;padding:8px 10px;background:#e1edf1!important;color:#173d50!important;border:1px solid #8caebd;border-radius:5px;min-height:34px;overflow-wrap:anywhere}.dc681-split button[aria-busy=true]{background:#176b58!important;color:#fff!important;opacity:1!important;cursor:progress!important}.dc681-target .dc728-search-status:empty{display:none}
+
+/* A compact request count, not an item-by-item input list. */
+.dc681-preview{max-height:none;overflow:visible;display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:6px 0}.dc681-preview:empty{display:none}.dc681-preview>select{max-width:380px;width:auto!important}.dc681-preview>strong{font-size:13px}
+#dc105-collection button[hidden]{display:none!important}
+
+.dc681-target textarea[hidden]{display:none!important}
