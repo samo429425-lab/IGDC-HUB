@@ -75,7 +75,7 @@ test('HQ embed cache version is updated without altering original view/source sw
   const html=fs.readFileSync(path.join(root,'distribution-center/index.html'),'utf8');
   const scope=fs.readFileSync(path.join(root,'distribution-center/scope-ui.js'),'utf8');
   assert.match(html,/auth-loader\.js\?v=581/);
-  assert.match(hq,/frame\.src='\/distribution-center\/index\.html\?'\+new URLSearchParams\(\{manage_country:selectedCountry,lang:'ko'\}\)/);
+  assert.match(hq,/new URLSearchParams\(\{manage_country:selectedCountry,lang:'ko',admin_embed:'727'\}\)/);assert.match(hq,/var src='\/distribution-center\/index\.html\?'\+q/);assert.match(hq,/frame\.src=src/);
   assert.match(scope,/embeddedHQ&&\(d\.country!==requested\|\|d\.headquarters!==true\)/);
   assert.match(scope,/window\.DCenterCountryHeader=.*X-DCenter-Country/);
 });

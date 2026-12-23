@@ -33,10 +33,14 @@
    if(!prior){verified=null;hide();if(onAdmin()){clearFrame();status('관리 권한 확인 중…');}}
    const timer=setTimeout(()=>ctl.abort(),16000);
    try{const r=await fetch('/.netlify/functions/distribution-center-grants?action=access',{headers:{Authorization:'Bearer '+t},cache:'no-store',signal:ctl.signal});
+     if(n!==epoch||token()!==t)return;
+     // A temporary service/network failure is not a role revocation. Keep only
+     // the current still-valid verified session; all private APIs recheck it.
+     if(!r.ok&&r.status!==401&&r.status!==403&&current()){status('관리 권한 재확인 지연 · 잠시 후 다시 확인합니다.');return;}
      const d=r.ok?route(await r.json()):null;if(n!==epoch||token()!==t)return;
      if(!d){verified=null;hide();if(onAdmin()){clearFrame();status(r.status===401||r.status===403?'승인된 관리자 권한이 없습니다.':'회원 인증 서비스 응답 오류 · 다시 로그인하거나 새로고침해 주세요.');}return;}
-     verified={...d,token:t,until:Date.now()+65000};show(verified);if(onAdmin())apply(true,prior?.kind===d.kind&&prior?.country===d.country);
-   }catch{if(n===epoch){verified=null;hide();if(onAdmin()){clearFrame();status('회원 인증 서비스 연결 지연 · 새로고침해 주세요.');}}}
+     verified={...d,token:t,until:Date.now()+90000};show(verified);if(onAdmin())apply(true,prior?.kind===d.kind&&prior?.country===d.country);
+   }catch{if(n===epoch&&token()===t){if(current()){status('관리 권한 재확인 지연 · 잠시 후 다시 확인합니다.');return;}verified=null;hide();if(onAdmin()){clearFrame();status('회원 인증 서비스 연결 지연 · 새로고침해 주세요.');}}}
    finally{clearTimeout(timer);if(request===ctl){request=null;pending=null;}}
  }
  window.IGDCAdminEntry716={role:()=>current()?.kind||null,open(replace=false){if(current())return apply(replace);if(!onAdmin())history[replace?'replaceState':'pushState']({igdcPage:7,lang:document.documentElement.lang||'ko'},'', '/admin?lang='+encodeURIComponent(document.documentElement.lang||'ko'));clearFrame();void refresh(true);return false;}};
@@ -45,6 +49,6 @@
  for(const event of ['osauth:ready','osauth:done','igdc:member-auth-ready','igdc:auth-storage-ready','igdc:session-refresh-complete'])document.addEventListener(event,()=>refresh(true));
  for(const event of ['pageshow','storage','focus'])window.addEventListener(event,()=>refresh());
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
- setInterval(()=>{if(verified&&verified.token!==token()){verified=null;hide();if(onAdmin())clearFrame();void refresh(true);}},1000);
- setInterval(()=>{if(!document.hidden)refresh(true);},60000);void refresh(true);
+ setInterval(()=>{if(verified&&(verified.token!==token()||Date.now()>=verified.until)){verified=null;hide();if(onAdmin())clearFrame();void refresh(true);}},1000);
+ setInterval(()=>{if(!document.hidden)refresh(true);},45000);void refresh(true);
 })();
