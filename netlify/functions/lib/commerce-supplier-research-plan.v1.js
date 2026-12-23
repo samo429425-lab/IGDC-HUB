@@ -160,23 +160,23 @@ const KR_ENTITY_CLUSTERS = Object.freeze([
 const PACKS = Object.freeze({
   en:{commerce:"official online store direct sales shipping returns refunds customer support",lanes:{
     agri_cooperative:"producer farm agricultural fishery forestry cooperative local products",
-    manufacturer_brand:"manufacturer factory brand owner official products",
+    manufacturer_brand:"manufacturer factory brand owner official products factory direct wholesale B2B supplier",
     food_essentials:"food groceries household essentials responsible seller",
     consumer_goods:"beauty skincare makeup foundation cushion BB CC lipstick lip tint mascara eyeliner eyebrow eyeshadow blush concealer powder fragrance nail hair body grooming beauty device electric shaver hair styler LED mask galvanic facial massager scalp care clothing shoes bags small electronics bluetooth earbuds headphones speakers microphone tablet USB hub flash drive cable charger power bank webcam small home appliances portable fan desk fan circulator humidifier air purifier vacuum kitchen baby education products",
     industrial_goods:"industrial goods tools parts machinery materials manufacturer product catalog",
     regional_market:"regional products traditional market producer collective local ecommerce",
-    wholesale_distribution:"authorized distributor wholesaler regional supplier official ordering",
+    wholesale_distribution:"authorized distributor wholesaler regional supplier official ordering wholesale price reseller B2B",
     small_business:"small business social enterprise cooperative maker official store",
     public_directory:"official producer directory chamber of commerce cooperative member directory manufacturer registry"
   }},
   ko:{commerce:"공식 온라인몰 직영 판매 배송 반품 환불 고객센터",lanes:{
     agri_cooperative:"생산자 농가 농협 축협 수협 산림조합 협동조합 지역 특산품",
-    manufacturer_brand:"제조사 공장 브랜드 본사 공식 제품",
+    manufacturer_brand:"제조사 공장 브랜드 본사 공식 제품 공장도 공급가 사업자 도매",
     food_essentials:"식품 식료품 생활필수품 책임 판매업체",
     consumer_goods:"화장품 스킨케어 메이크업 파운데이션 쿠션 BB CC 립스틱 립틴트 마스카라 아이라이너 아이브로우 아이섀도 블러셔 컨실러 파우더 향수 네일 헤어 바디 그루밍 미용기기 전동면도기 헤어스타일러 LED마스크 갈바닉 피부마사지 두피관리 의류 신발 가방 소형전자 블루투스 이어폰 헤드폰 스피커 무선 핀마이크 마이크 태블릿 USB 허브 메모리 충전기 보조배터리 웹캠 액션카메라 브이로그카메라 짐벌카메라 휴대용카메라 스마트워치 미니프로젝터 차량용전자기기 소형가전 선풍기 휴대용 선풍기 써큘레이터 가습기 공기청정기 청소기 주방 유아 교육용품",
     industrial_goods:"산업재 공구 부품 기계 자재 제조업체 제품 카탈로그",
     regional_market:"지역 특산품 전통시장 생산자 공동판매 로컬 온라인몰",
-    wholesale_distribution:"공식 총판 도매 지역 유통업체 온라인 주문",
+    wholesale_distribution:"공식 총판 도매 지역 유통업체 온라인 주문 도매가 공급가 사업자 리셀",
     small_business:"소상공인 사회적기업 마을기업 협동조합 제조 판매",
     public_directory:"공식 생산자 명단 상공회의소 협동조합 회원 제조업체 사업자 목록"
   }},

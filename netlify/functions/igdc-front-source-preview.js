@@ -8,8 +8,8 @@ const reply=(statusCode,body)=>({statusCode,headers:{'Content-Type':'application
 const err=(message,statusCode=503)=>Object.assign(Error(message),{statusCode});
 async function read(table,query){if(!['igdc_front_source_drafts_v1','igdc_center_activation_v1','dcenter_products','dcenter_grants'].includes(table))throw err('Invalid table');const {url,key}=Config.resolve();const r=await fetch(`${url}/rest/v1/${table}?${new URLSearchParams(query)}`,{headers:{apikey:key,Authorization:'Bearer '+key},signal:AbortSignal.timeout(4000),redirect:'error'});if(!r.ok)throw err('공급원 조회 실패');return r.json();}
 function checkedRows(rows,n){if(!Array.isArray(rows)||rows.length>n||rows.some(r=>!r||typeof r!=='object'||Array.isArray(r)))throw err('응답 범위 오류');return rows;}
-function makeHandler({db=read,owner=Auth.requireOwner}={}){return async event=>{try{
- if(event.httpMethod!=='GET')return reply(405,{ok:false});if(!(await owner(event))?.memberId)throw err('오너 전용',403);
+function makeHandler({db=read,owner=Auth.requireHeadquarters}={}){return async event=>{try{
+ if(event.httpMethod!=='GET')return reply(405,{ok:false});if(!(await owner(event))?.memberId)throw err('본사 관리자 전용',403);
  const q=event.queryStringParameters||{},country=Policy.country(q.country),section=q.section;if(q.action!=='preview'||!Policy.keys.includes(section))throw err('섹션 선택 필요',400);
  async function configuration(){const [draft,activation]=await Promise.all([db('igdc_front_source_drafts_v1',{country:'eq.'+country,select:'country,revision,policy',limit:'2'}),db('igdc_center_activation_v1',{country:'eq.'+country,select:'country,revision,enabled',limit:'2'})]);const d=checkedRows(draft,1)[0],a=checkedRows(activation,1)[0];if(d&&(d.country!==country||!Number.isSafeInteger(d.revision)||d.revision<1||d.policy?.publicationAllowed!==false))throw err('검토 정책 불일치');if(a&&(!Activation.rowValid(a)||a.country!==country))throw err('가동 설정 불일치');return {policy:Policy.policy(d?.policy||{mode:'hq',centerSections:[]}),revision:d?.revision||0,enabled:a?.enabled??true,activationRevision:a?.revision||0};}
  const conf=await configuration();let rows=[],grants=new Map();

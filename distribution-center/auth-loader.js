@@ -1,8 +1,8 @@
 'use strict';
 window.DCenterAuthReady=window.DCenterLocal?Promise.resolve():new Promise((resolve,reject)=>{
- try{if(window.parent!==window&&window.parent.location.origin===location.origin&&(window.parent.document.getElementById('mainFrame')?.contentWindow===window||(/^\/commerce-country-control(?:\.html)?\/?$/.test(window.parent.location.pathname)&&window.parent.document.getElementById('hq-center-ledger-frame236')?.contentWindow===window))){
+ try{if(window.parent!==window&&window.parent.location.origin===location.origin&&(window.parent.document.getElementById('mainFrame')?.contentWindow===window||(/^\/commerce-country-control(?:\.html)?\/?$/.test(window.parent.location.pathname)&&['hq-center-ledger-frame236','hq-board-frame773'].some(id=>window.parent.document.getElementById(id)?.contentWindow===window)))){
    const parentAuth=()=>window.parent.IGDCMemberAuth;
-   const hqFrame=window.parent.document.getElementById('hq-center-ledger-frame236')?.contentWindow===window;
+   const hqFrame=['hq-center-ledger-frame236','hq-board-frame773'].some(id=>window.parent.document.getElementById(id)?.contentWindow===window);
    // HQ child frames must use the parent's frame+country+session-bound token bridge.
    // The general member token is not a safe substitute after a country switch or stale parent load.
    window.IGDCMemberAuth={getIdToken:()=>{try{if(!hqFrame)return parentAuth()?.getIdToken?.()||null;const bridge=window.parent.IGDCHqLedgerToken245;return typeof bridge==='function'?bridge(window)||null:null;}catch{return null;}}};

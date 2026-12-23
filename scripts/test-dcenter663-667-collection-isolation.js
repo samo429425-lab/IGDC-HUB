@@ -29,7 +29,7 @@ test('665 actual collection run continues official reads after Brave quota and p
  await ui.run();assert.equal(ui.evidence().attempted,3);assert.equal(ui.evidence().web_blocker,'provider_usage_limit');assert.ok(ui.state().rows>=2);assert.equal(calls.filter(x=>x.url.endsWith('discovery')&&x.b.action==='search').length,1);assert.ok(calls.some(x=>x.b.provider==='domeggook'));assert.ok(calls.some(x=>x.b.provider==='domeme'));assert.ok(!calls.some(x=>x.url.includes('market-web636')));assert.ok(ui.events().some(x=>x.code==='provider_usage_limit'));
 });
 test('666 unauthorized role never calls owner-only APIs; diagnostic distinguishes missing owner',async()=>{
- const {env,ui}=fixture();env.DCenterFinanceOwner=false;env.sources=[src('domeggook','https://www.domeggook.com/')];const calls=[];
+ const {env,ui}=fixture();env.DCenterFinanceOwner=false;env.DCenterResearchManager773=false;env.sources=[src('domeggook','https://www.domeggook.com/')];const calls=[];
  env.fetch=async(url,opts)=>{calls.push(url);return {ok:true,status:200,json:async()=>({rows:[],status:'provider_usage_limit',site_ready:false,site_blocker:'approval_required',statuses:{feed:'not_configured'}})};};
  await ui.run();assert.ok(!calls.some(x=>x.endsWith('wholesale-search')));assert.ok(ui.events().some(x=>x.code==='owner_scope_required'));
 });

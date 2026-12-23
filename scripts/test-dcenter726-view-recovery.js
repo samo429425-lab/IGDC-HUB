@@ -24,10 +24,10 @@ test('726 token rotation reconnects once; denial removes private frame; same ver
  h.account('owner-1','t2');h.allow(true);h.ctx.syncHqLedger236();a.equal(h.frames.length,2);a.equal(h.ctx.hqCenterToken236,'t2');
  h.allow(false);h.ctx.hqLedgerView236(false);h.account('owner-2','t3');h.allow(true);h.ctx.syncHqLedger236();a.equal(h.mount.childNodes.length,0);a.equal(h.elements['hq-ledger-hq236'].attrs['aria-pressed'],'true');
 });
-test('726 section handoff opens exact URL once, normal center reuses one mount and removes handoff only on intentional tab change',()=>{
- const h=harness();h.elements['hq-ledger-center236'].onclick();h.ctx.shared725={scope:'KR|NATIONWIDE',key:'home_1',chosen:['hq','center']};h.ctx.hqLedgerView236(true,false);a.equal(h.frames.length,2);a.match(h.frames[1],/section725=home_1/);a.equal(h.mount.parentNode,h.board);
- h.ctx.syncHqLedger236();a.equal(h.frames.length,2);h.elements['hq-ledger-center236'].onclick();a.equal(h.frames.length,3);a.doesNotMatch(h.frames[2],/section725/);a.equal(h.mount.parentNode,h.top);
- h.elements['hq-target681'].onclick();a.match(h.frames[3],/hq_research=1/);h.ctx.syncHqLedger236();a.equal(h.frames.length,4);h.elements['hq-target681'].onclick();a.equal(h.mount.hidden,false);a.equal(h.frames.length,4);h.elements['hq-ledger-hq236'].onclick();a.equal(h.mount.hidden,true);
+test('773 section handoff no longer relocates or reopens the selected research workspace',()=>{
+ const h=harness();h.elements['hq-ledger-center236'].onclick();h.ctx.shared725={scope:'KR|NATIONWIDE',key:'home_1',chosen:['hq','center']};h.ctx.hqLedgerView236(true,false);a.equal(h.frames.length,1);a.doesNotMatch(h.frames[0],/section725/);a.equal(h.mount.parentNode,h.top);
+ h.ctx.syncHqLedger236();a.equal(h.frames.length,1);h.elements['hq-ledger-center236'].onclick();a.equal(h.frames.length,1);
+ h.elements['hq-target681'].onclick();a.match(h.frames[1],/hq_research=1/);h.ctx.syncHqLedger236();a.equal(h.frames.length,2);h.elements['hq-target681'].onclick();a.equal(h.mount.hidden,false);a.equal(h.frames.length,2);h.elements['hq-ledger-hq236'].onclick();a.equal(h.mount.hidden,true);
 });
 test('726 initial embedded route respects mode; AI opens research, normal center no forced placement, focused handoff not overridden',()=>{
  const start=phase.indexOf("if(window.DCenterEmbeddedHQ236===true&&!active)queueMicrotask"),end=phase.indexOf("});document.addEventListener('dcenter:revoked'",start);

@@ -35,7 +35,7 @@ test('742 intrinsic content changes expand and collapse the frame once; detached
  const root={setAttribute(k,v){attrs[k]=v},style:{setProperty(k,v){vars[k]=v}}};
  const content={getBoundingClientRect:()=>({height:contentHeight})};
  const d={documentElement:root,querySelector:q=>q==='main.console'?content:q==='dialog:modal'&&modal?{}:null,body:{},location:{origin:'https://test.invalid'},addEventListener:(n,f)=>docEvents[n]=f,removeEventListener:(n)=>delete docEvents[n]};
- let frame={isConnected:true,contentDocument:d,contentWindow:{addEventListener:(n,f)=>childEvents[n]=f},style:{set height(v){heightWrites.push(v)}},getBoundingClientRect:()=>({top:rectTop,height:parseInt(heightWrites.at(-1))}),addEventListener:(n,f)=>frameHandler[n]=f};
+ let frame={id:'hq-center-ledger-frame236',isConnected:true,contentDocument:d,contentWindow:{addEventListener:(n,f)=>childEvents[n]=f},style:{set height(v){heightWrites.push(v)}},getBoundingClientRect:()=>({top:rectTop,height:parseInt(heightWrites.at(-1))}),addEventListener:(n,f)=>frameHandler[n]=f};
  const win={get innerHeight(){return viewport},requestAnimationFrame(f){rafQueue.push(f);return rafQueue.length},cancelAnimationFrame(){rafQueue=[]},addEventListener(n,f){winEvents[n]=f},removeEventListener(n){delete winEvents[n]}};
  let resize,mut;
  const ctx={window:win,location:d.location,$:()=>frame,ResizeObserver:class{constructor(fn){resize=fn}observe(v){observed=v}disconnect(){disconnected++}},MutationObserver:class{constructor(fn){mut=fn}observe(){}disconnect(){disconnected++}}};

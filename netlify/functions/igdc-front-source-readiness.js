@@ -6,9 +6,9 @@ const Readiness=require('./lib/igdc-front-source-readiness.v1');
 const Registry=require('./lib/search-exposure/registry');
 const reply=(statusCode,body)=>({statusCode,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private,no-store','Netlify-CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff'},body:JSON.stringify(body)});
 async function db(table,params){if(!['dcenter_products','dcenter_grants','igdc_front_source_drafts_v1'].includes(table))throw Error('Invalid table');const {url,key}=Config.resolve();const r=await fetch(`${url}/rest/v1/${table}?${new URLSearchParams(params)}`,{headers:{apikey:key,Authorization:'Bearer '+key},redirect:'error',signal:AbortSignal.timeout(4000)});if(!r.ok)throw Object.assign(Error('검증 저장소 연결 실패'),{statusCode:503});return r.json();}
-function makeHandler(deps={}){const owner=deps.owner||Auth.requireOwner,read=deps.db||db,registry=deps.registry||Registry.buildRegistry;return async e=>{try{
+function makeHandler(deps={}){const owner=deps.owner||Auth.requireHeadquarters,read=deps.db||db,registry=deps.registry||Registry.buildRegistry;return async e=>{try{
  if(e.httpMethod!=='GET')return reply(405,{ok:false,error:'GET only'});
- const actor=await owner(e);if(!actor?.memberId)return reply(403,{ok:false,error:'본사 오너 전용'});
+ const actor=await owner(e);if(!actor?.memberId)return reply(403,{ok:false,error:'본사 본사 관리자 전용'});
  const q=e.queryStringParameters||{},country=Core.country(q.country);if(q.action!=='inspect')return reply(400,{ok:false,error:'지원하지 않는 동작'});
  Readiness.pageParams(q.section,q.after);
  const rows=await read('igdc_front_source_drafts_v1',{country:'eq.'+country,select:'country,revision,policy',limit:'2'});if(!Array.isArray(rows)||rows.length>1)throw Error('Invalid settings');const row=rows[0];

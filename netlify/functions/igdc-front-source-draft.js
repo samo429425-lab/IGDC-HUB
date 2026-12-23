@@ -10,10 +10,10 @@ async function store(params,method='GET',body){
  if(!response.ok)throw fail(response.status===409?409:503,'운영 설정 검토본 저장소 연결 실패');
  return response.json();
 }
-function makeHandler({db=store,owner=Auth.requireOwner}={}){return async event=>{try{
+function makeHandler({db=store,owner=Auth.requireHeadquarters}={}){return async event=>{try{
  const method=event.httpMethod;if(method!=='GET'&&method!=='POST')return reply(405,{ok:false,error:'지원하지 않는 요청'});
  const actor=await owner(event);
- if(!actor||typeof actor.memberId!=='string'||!actor.memberId||actor.memberId.length>200)throw fail(403,'오너 권한 필요');
+ if(!actor||typeof actor.memberId!=='string'||!actor.memberId||actor.memberId.length>200)throw fail(403,'본사 관리자 권한 필요');
  let data=event.queryStringParameters||{};
  if(method==='POST'){if(typeof event.body!=='string'||event.body.length>700000)throw fail(400,'요청 오류');try{data=JSON.parse(event.body);}catch{throw fail(400,'JSON 오류');}}
  if(!data||typeof data!=='object'||Array.isArray(data))throw fail(400,'요청 오류');
