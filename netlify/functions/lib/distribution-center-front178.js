@@ -24,7 +24,7 @@ async function plan({db,g,row,b,routerEnabled}){
  }
   if(b.section!==row.section||!Center.sections.some(x=>x.id===b.section))throw err(409,'상품의 배정 섹션을 다시 확인하세요.');
  const release=await Release.current(db,g.country),conf=await Release.configuration(db,g.country);
- const selected=release&&Source.plan(release.policy).some(x=>x.section===row.section&&x.requestedSource==='center');
+ const selected=release&&Source.plan(release.policy).some(x=>x.section===row.section&&x.requestedSource!=='hq');
  const active=!!(selected&&conf.activation?.enabled===true&&conf.activation.revision===release.activation_revision);
  if(!g.headquarters&&conf.activation?.enabled!==true)throw err(403,'본사에서 해당 국가의 국가센터 운영권을 먼저 승인하세요.');
  if(b.action==='front_unmatch')return {patch:{details:details(row,'hidden')},result:'unmatch_saved'};

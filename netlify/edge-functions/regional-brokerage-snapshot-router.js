@@ -376,6 +376,7 @@ function initialDistributionCard(card) {
   const candidateId = String(publication.candidateId || card.candidateId || "").trim();
   if (candidateId) out.candidateId = candidateId;
   const slot = card.slot !== undefined && card.slot !== null ? card.slot : placement.slot;
+  if (Number.isSafeInteger(card.displaySlot715)) out.displaySlot715 = card.displaySlot715;
   if (slot !== undefined && slot !== null && slot !== "") {
     out.slot = slot;
     out.slotId = slot;
@@ -385,7 +386,7 @@ function initialDistributionCard(card) {
   }
   if (placement.page && placement.section) {
     out.placement = { page: placement.page, section: placement.section,
-      slot: slot === undefined ? null : slot, country: placement.country || "", region: placement.region || "" };
+      slot: card.displaySlot715!==undefined ? placement.slot : slot === undefined ? null : slot, country: placement.country || "", region: placement.region || "" };
   }
   return out;
 }
@@ -437,6 +438,7 @@ function projectedFrontCard(card) {
   const candidateId = String(publication.candidateId || card.candidateId || "").trim();
   if (candidateId) out.candidateId = candidateId;
   const slot = card.slot !== undefined && card.slot !== null ? card.slot : placement.slot;
+  if (Number.isSafeInteger(card.displaySlot715)) out.displaySlot715 = card.displaySlot715;
   if (slot !== undefined && slot !== null && slot !== "") {
     out.slot = slot;
     out.slotId = slot;
@@ -446,7 +448,7 @@ function projectedFrontCard(card) {
   }
   if (placement.page && placement.section) {
     out.placement = { page: placement.page, section: placement.section,
-      slot: slot === undefined ? null : slot, country: placement.country || "", region: placement.region || "" };
+      slot: card.displaySlot715!==undefined ? placement.slot : slot === undefined ? null : slot, country: placement.country || "", region: placement.region || "" };
   }
   return out;
 }
@@ -493,6 +495,7 @@ function socialRightPanelView(bytes, verifiedDoc = null) {
     ];
     const project = (card) => {
       if (!card || typeof card !== "object") return card;
+      if (card.displaySlot715!==undefined) return projectedFrontCard(card);
       const out = {};
       for (const key of keep) if (card[key] !== undefined) out[key] = card[key];
       return out;
@@ -586,7 +589,7 @@ async function readVerifiedSnapshot(request, context, hqBaseOnly) {
   // On a warm hit published.doc is absent; rehydrate the *same verified bytes*
   // before a center overlay, otherwise HQ sections silently disappear.
   const verifiedDoc = center && !published.doc ? JSON.parse(new TextDecoder().decode(published.bytes)) : published.doc;
-  const responseDoc = center ? mergeDelivery(verifiedDoc,page,center,geo.region) : verifiedDoc;
+  let responseDoc;try{responseDoc=center?mergeDelivery(verifiedDoc,page,center,geo.region):verifiedDoc;}catch{return new Response(request.method==='HEAD'?null:JSON.stringify({error:'verified section arrangement unavailable'}),{status:503,headers:{'Content-Type':'application/json','Cache-Control':'private,no-store','Netlify-CDN-Cache-Control':'no-store'}});}
   const sourceBytes = center ? new TextEncoder().encode(JSON.stringify(responseDoc)) : published.bytes;
   let responseBytes = sourceBytes;
   if(center){for(const name of ["Content-Length","ETag","Content-Encoding","Content-MD5","Digest"])headers.delete(name);headers.set("X-IGDC-Center-Source-Revision",String(center.revision));}

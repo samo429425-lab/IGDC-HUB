@@ -2,3 +2,20 @@
 
 /* Dedicated shared HQ research workspace; no country archive controls. */
 html[data-hq-research691=true] #workspace>.navboard,html[data-hq-research691=true] #workspace>section:not(#country-tools):not(#dc56-setup),html[data-hq-research691=true] #dc105-individual,html[data-hq-research691=true] #dc114-browser-results,html[data-hq-research691=true] #dc61-saved-inline,html[data-hq-research691=true] #dc51-admin-reference{display:none!important}
+
+.dc701-file{margin:0;color:#245677;overflow-wrap:anywhere;text-align:center}.dc681-preview{max-height:440px;overflow:auto}.dc701-source-choice{background:#e5f0db!important;color:#254b24!important;border:1px solid #88a578!important;border-radius:5px;padding:8px;max-width:100%}.dc701-source-choice:disabled{opacity:.6}
+
+.dc191-section-overview .dc200-section-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dc191-section-overview .dc200-section-row>button{flex:1 1 220px;text-align:left}
+.dc191-section-overview .dc200-section-row>select{flex:0 1 185px;background:#e1eff5;color:#184562;border:1px solid #7295ac;border-radius:4px;padding:7px;font-size:13px}
+.dc715-arrangement{border:1px solid #c8d7df;border-radius:6px;padding:12px;margin:12px 0}
+.dc715-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:8px 0}
+.dc715-candidates{border:1px solid #d1dce3;padding:8px;max-height:420px;overflow:auto}
+.dc715-candidates label{display:flex;gap:6px;align-items:center;padding:5px;border-bottom:1px solid #edf1f3;font-size:13px}
+.dc715-plan-row{display:flex;align-items:center;gap:6px;border-bottom:1px solid #e4e9ed;padding:7px;cursor:grab}
+.dc715-plan-row>span{flex:1;overflow-wrap:anywhere}.dc715-plan-row img{width:48px;height:48px;object-fit:contain}
+.dc715-plan-row button{padding:4px 8px;font-size:12px}
+
+.dc178-shared .dc191-section-overview .dc200-section-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,auto);gap:6px}
+.dc178-shared .dc191-section-overview .dc200-section-row>select{width:100%;min-width:0;max-width:185px;font-size:12px}
+@media(max-width:600px){.dc178-shared .dc191-section-overview .dc200-section-row{grid-template-columns:minmax(0,1fr)}.dc178-shared .dc191-section-overview .dc200-section-row>select{max-width:none}}
