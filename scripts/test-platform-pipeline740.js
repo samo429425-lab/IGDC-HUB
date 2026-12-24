@@ -55,7 +55,7 @@ test('736: delayed prior-country policy response cannot replace a newer policy; 
  const a=fs.readFileSync('assets/js/admin-commerce-country-control.js','utf8');
  const start=a.indexOf('  function sourceBoardScope725()'),end=a.indexOf('  function openGroup725(',start);
  const requests=[],messages=[];
- const env={sourceBoard725:new Map(),sourceEpoch740:0,sourceScope725:'',sourcePolicy725:null,sourceRead725:null,selectedCountry:'KR',selectedSubdivision:'NATIONWIDE',acceptedSession:{session:{roles:['owner']}},acceptedToken:'tok',scopeKey(){return env.selectedCountry+'|'+env.selectedSubdivision},hqLedgerAccess245:()=>true,window:{IGDCSource725:require('../distribution-center/source725-core')},api(_e,_a,_m,{country}){return new Promise((resolve,reject)=>requests.push({country,resolve,reject}));},document:{querySelectorAll:()=>[]},show:m=>messages.push(m)};
+ const env={PRODUCT_SECTION_MAP:{'home|home_1':{}},sourceBoard725:new Map(),sourceEpoch740:0,sourceScope725:'',sourcePolicy725:null,sourceRead725:null,selectedCountry:'KR',selectedSubdivision:'NATIONWIDE',acceptedSession:{session:{roles:['owner']}},acceptedToken:'tok',scopeKey(){return env.selectedCountry+'|'+env.selectedSubdivision},hqLedgerAccess245:()=>true,window:{IGDCSource725:require('../distribution-center/source725-core')},api(_e,_a,_m,{country}){return new Promise((resolve,reject)=>requests.push({country,resolve,reject}));},document:{querySelectorAll:()=>[]},show:m=>messages.push(m)};
  vm.createContext(env);vm.runInContext(a.slice(start,end),env);
  env.refreshSourceBoard725();env.selectedCountry='US';env.refreshSourceBoard725();
  assert.deepEqual(requests.map(r=>r.country),['KR','US']);

@@ -2,7 +2,7 @@
 const {test}=require('node:test'),a=require('node:assert/strict'),W=require('../netlify/functions/lib/distribution-center-market-web636'),C=require('../distribution-center/market-review633-core');
 const p={title:'브랜드 세럼 30ml',brand:'브랜드',model:'ABC123'},title='브랜드 세럼 ABC123 30ml',now=Date.now(),policy={fee:10,target:20,other:0};
 function store(){const m=new Map();let i=0;return {async getWithMetadata(k){return m.get(k);},async setJSON(k,data,o){const old=m.get(k);if(o?.onlyIfNew&&old||o?.onlyIfMatch&&old?.etag!==o.onlyIfMatch)return {modified:false};const etag='x'+(++i);m.set(k,{data,etag});return {modified:true,etag};}};}
-const base={...p,stock:184,minimum_order:1,shipping_observed:3000,observed_supplier_cost:{amount:9900,currency:'KRW'},options:[],internal_save_eligible:true};
+const base={...p,source_url:'https://domeggook.com/123',supplier:'domeggook',supplier_sku:'123',observed_at:new Date(now).toISOString(),stock:184,minimum_order:1,shipping_observed:3000,observed_supplier_cost:{amount:9900,currency:'KRW'},options:[],internal_save_eligible:true};
 const source=(url,price,metric=null)=>({url,price,metric,count:metric?100:null,identity:'web_exact_candidate_reference',checked_at:new Date(now).toISOString(),currency:'KRW'});
 const br=(url,description,t=title)=>({url,title:t,description});
 const res=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{'Content-Type':'application/json'}});

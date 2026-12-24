@@ -135,3 +135,36 @@
 #dc105-collection[hidden]{display:none!important}
 #dc656-market-section .dc641-selection[hidden]{display:none!important}
 #dc656-market-section .dc641-selection{margin:8px 0 12px;padding:8px 0;border-top:0;box-shadow:none}
+
+/* 805: shared manager report, responsive five-card overview; one optional comparison table. */
+.dc633-review.dc650-unified{background:#142233;color:#e9f1f8;border-color:#425a70;padding:16px}
+.dc650-unified header{background:transparent;color:inherit}
+.dc650-unified h1,.dc650-unified h3,.dc650-unified h4{color:#f1f7ff}
+.dc650-unified p,.dc650-unified .dc641-intro,.dc650-unified .dc641-note,.dc650-unified [role=status]{color:#bcd0e2}
+.dc650-unified .dc641-selection{background:#172a3d;border:1px solid #3c536a;border-radius:8px;padding:10px}
+.dc650-unified button{background:#255d83;color:#fff;border:1px solid #5883a4}
+.dc650-unified button:disabled{opacity:.48}
+.dc650-unified a{color:#9edaff}
+.dc650-unified .dc805-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:12px 0;align-items:start}
+.dc650-unified .dc805-product{min-width:0;padding:10px;display:flex;flex-direction:column;gap:8px;background:#1d3449;border:1px solid #4d657c;border-radius:8px;overflow-wrap:anywhere}
+.dc805-product>label{display:flex;align-items:center;gap:6px}
+.dc650-unified .dc805-product .dc656-thumbnail{width:100%;height:auto;aspect-ratio:1/1;margin:0;background:#fff}
+.dc650-unified .dc805-product .dc656-thumbnail img{width:100%;height:100%;object-fit:contain}
+.dc805-product>strong{font-size:14px;line-height:1.45;min-height:2.9em;color:#fff}
+.dc805-badge{align-self:start;display:inline-block;padding:4px 8px;border-radius:4px;background:#725321;color:#fff3d5;font-weight:700}
+.dc805-badge.good{background:#12684a;color:#fff}
+.dc805-facts{display:grid;gap:4px;font-size:12px}
+.dc805-facts>div{display:grid;grid-template-columns:1fr 1fr;gap:4px;border-bottom:1px solid #40566b;padding:3px 0}
+.dc805-facts span{color:#bad0e0}.dc805-facts b{text-align:right;color:#fff;font-variant-numeric:tabular-nums}
+.dc805-product details,.dc805-comparison{border:1px solid #4d657c;padding:8px;border-radius:6px}
+.dc805-product summary,.dc805-comparison summary{cursor:pointer;color:#b5e4ff;font-weight:650}
+.dc805-comparison{margin:14px 0}.dc805-comparison .table-scroll{margin-top:10px;background:#fff;color:#192c3a}
+.dc805-comparison .table-scroll p,.dc805-comparison .table-scroll small{color:#354e62}
+.dc805-comparison .table-scroll a{color:#205776}
+.dc805-comparison .table-scroll th{color:#1b3449}
+@media(max-width:1250px){.dc650-unified .dc805-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:950px){.dc650-unified .dc805-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.dc650-unified .dc805-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:380px){.dc650-unified .dc805-grid{grid-template-columns:1fr}}
+
+.dc806-final{padding:12px;border:1px solid #498671;border-radius:6px;background:#123c36;color:#e4fff5;font-weight:700}.dc806-final[hidden]{display:none}

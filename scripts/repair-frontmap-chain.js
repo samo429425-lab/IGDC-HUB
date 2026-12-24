@@ -366,10 +366,13 @@ function validateExistingChain() {
   const psom = JSON.parse(read(path.join(ROOT,"data/psom.json")));
   const front = JSON.parse(read(path.join(ROOT,"data/front.snapshot.json")));
   const distribution = JSON.parse(read(path.join(ROOT,"data/distribution.snapshot.json")));
+  // Publisher and AutoMap use distinct page snapshots; validate each against its own PSOM.
+  // A legacy combined front snapshot may also contain distribution, but is not required.
+  const validatePages = require("./verify-snapshot-page-contract.cjs");
+  validatePages(psom, front, distribution, route.keys);
   const langs = psom.global.lang;
   for(const key of route.keys){
     if(!psom.pages.distribution.sections.includes(key)) throw new Error("PSOM missing "+key);
-    if(!Array.isArray(front.pages.distribution.sections[key])) throw new Error("Front snapshot missing "+key);
     if(!Array.isArray(distribution.pages.distribution.sections[key])) throw new Error("Distribution snapshot missing "+key);
     if(!route.researchTerms(key,"ko").length || !route.researchTerms(key,"en").length) throw new Error("Research terms missing "+key);
     mustContain(read(DIST_AUTOMAP), `{key:'${key}'`, "Distribution AutoMap "+key);
