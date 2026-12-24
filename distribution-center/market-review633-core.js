@@ -46,7 +46,7 @@
  const rank=blocked?'hold':market===null||a.cost===null?'unconfirmed':difference<=0||estimatedProfit!==null&&estimatedProfit<=0||contrary?'exclude':a.state==='priority'&&marketKind==='checkout_quote'?'priority':sourceCount>=2&&estimatedMargin!==null&&target!==null&&estimatedMargin>=target&&!p.identity_review&&p.minimum_order===1&&p.stock>0&&!p.options?.length&&!p.options_truncated?'price_candidate':'review';
  const demandKnown=metrics.some(m=>m.count>0)||(a.demandLower??0)>0;
  const supplyKnown=p.stock>0&&p.minimum_order===1&&a.shipping!==null&&!p.options?.length&&!p.options_truncated&&!p.identity_review;
- const freshHosts=new Set(recentPrices.map(host).filter(Boolean)); const fresh=marketKind==='checkout_quote'||reference&&recentPrices.includes(reference)&&freshHosts.size>=2;
+ const freshHosts=new Set(recentPrices.filter(o=>o.currency==='KRW').map(host).filter(Boolean)); const fresh=marketKind==='checkout_quote'||reference&&recentPrices.includes(reference)&&freshHosts.size>=2;
  const supplierFresh=recent(p.supplier_cost_observed_at||p.observed_at,now),stockFresh=recent(p.stock_observed_at||p.observed_at,now); const wholesaleObserved=!!p.source_url&&(p.observed_supplier_cost?.verified_purchase_cost===true||(['domeggook','domeme','ownerclan','domesin','specialoffer'].includes(p.supplier)&&!!p.supplier_sku)||p.research_intake691?.method==='official_api'); const viable=competitiveProfit!==null&&competitiveProfit>0&&target!==null&&competitiveMargin>=target&&saleTarget<market&&(!positive(p.minimum_resale)||saleTarget>=p.minimum_resale); // Test resilience at a further 5% markdown; this is a scenario, not a predicted price.
  const stressSale=positive(saleTarget)?Math.floor(saleTarget*0.95):null,stressSupply=supplyCost(a,stressSale,policy),stressProfit=positive(stressSale)&&stressSupply.total!==null?stressSale-stressSupply.total:null;
  const targetMaxPurchase=positive(saleTarget)&&competitiveSupply.fee_tax_estimate!==null&&nonnegative(a.shipping)&&nonnegative(policy.other)&&target!==null?Math.floor(saleTarget-Math.ceil(saleTarget*policy.fee/100)-a.shipping-policy.other-Math.ceil(saleTarget*target/100)):null;
@@ -56,7 +56,7 @@
  const gaps=Object.keys(checks).filter(k=>!checks[k]);
  const purchaseCostVerified=p.observed_supplier_cost?.verified_purchase_cost===true;
  const recommendation_reasons=[purchaseCostVerified?'매입원가 확인 자료 별도 검토':'관측 공급가 · 실제 매입원가 미확정',demandKnown?'수요 지표 확인':'수요 미확인',supplyKnown?'재고·낱개 주문·배송 관측 확인':'공급 조건 추가 확인',estimatedMargin===null?'예상 마진 미확인':'예상 마진 '+estimatedMargin.toFixed(1)+'%',sourceCount?'독립 시장 출처 '+sourceCount+'곳':'독립 웹 가격 출처 미확인',fresh?'최근 가격 근거':'최근 가격 재확인 필요',supplierFresh?'최근 공급 관측':'공급가·재고 재확인 필요',wholesaleObserved?'공급처 원가 근거 있음':'도매·제조 공급 원가 근거 미확인',viable?'시중가보다 낮은 판매가에서도 목표 마진 충족':'경쟁 판매가 기준 목표 마진 미확인 또는 미달',stockFresh?'최근 재고 관측':'재고 재확인 필요',stressProfit!==null&&stressProfit>0?'추가 5% 가격 하락 시에도 예상 이익 유지':'추가 가격 하락 시 수익 위험','실매입·반품·판매권 별도 검증'];
- return {...r,recommendation,recommendation_reasons,purchaseCostVerified,supplierFresh,stockFresh,wholesaleObserved,saleTarget,stressSale,stressProfit,targetMaxPurchase,breakEven,recommendation_checks:checks,recommendation_gaps:gaps,competitiveProfit,competitiveMargin,competitiveSupply,finalSaleApproved:false,reference,market,marketKind,similar,metrics,supply,estimatedProfit,estimatedMargin,maximumCost,difference,rank,sourceCount,marketRange:sourceCount?{min:marketPrices[0],max:marketPrices[sourceCount-1],median:sourceCount%2?marketPrices[(sourceCount-1)/2]:(marketPrices[sourceCount/2-1]+marketPrices[sourceCount/2])/2}:null};});
+ return {...r,recommendation,recommendation_reasons,purchaseCostVerified,supplierFresh,stockFresh,wholesaleObserved,saleTarget,stressSale,stressProfit,targetMaxPurchase,breakEven,recommendation_checks:checks,recommendation_gaps:gaps,freshSourceCount:freshHosts.size,competitiveProfit,competitiveMargin,competitiveSupply,finalSaleApproved:false,reference,market,marketKind,similar,metrics,supply,estimatedProfit,estimatedMargin,maximumCost,difference,rank,sourceCount,marketRange:sourceCount?{min:marketPrices[0],max:marketPrices[sourceCount-1],median:sourceCount%2?marketPrices[(sourceCount-1)/2]:(marketPrices[sourceCount/2-1]+marketPrices[sourceCount/2])/2}:null};});
  const popular=list.filter(r=>r.metrics.length||r.analysis.demandLower!==null);
  const ranks={priority:0,price_candidate:1,review:2,unconfirmed:3,hold:4,exclude:5};
  const candidates=list.filter(r=>r.difference>0&&r.competitiveProfit!==null&&r.competitiveProfit>0&&['priority','price_candidate','review'].includes(r.rank)).sort((a,b)=>Number(b.recommendation==='priority_review')-Number(a.recommendation==='priority_review')||ranks[a.rank]-ranks[b.rank]||(b.competitiveMargin??-Infinity)-(a.competitiveMargin??-Infinity)||(b.stressProfit??-Infinity)-(a.stressProfit??-Infinity)||b.difference-a.difference);
@@ -87,5 +87,19 @@
   for(const o of fresh.observations||[]){const k=o.url+'|'+(o.metric||''),prev=map.get(k);map.set(k,prev&&prev.identity===o.identity&&prev.currency===o.currency&&o.price==null&&prev.price>0?{...o,price:prev.price,price_basis:prev.price_basis,price_checked_at:prev.price_checked_at||prev.checked_at}:o);}
   return {...fresh,observations:[...map.values()]};
  }
- const api={compare,sort,query,report,marketBreakdown,supplyCost,mergeObservation,mergeWeb};if(typeof module==='object'&&module.exports)module.exports=api;else root.DCenterMarket633=api;
+ // Local-only investigation: no external calls and no fabricated prices.
+ function investigation807(v){
+   const p=v.product||{},a=v.analysis||{},c=v.competitiveSupply||{},range=v.marketRange;
+   const targetCut=nonnegative(a.cost)&&Number.isFinite(v.targetMaxPurchase)?Math.max(0,a.cost-v.targetMaxPurchase):null;
+   const cutPercent=targetCut!==null&&positive(a.cost)?targetCut/a.cost*100:null;
+   const minOrder=Number.isSafeInteger(p.minimum_order)&&p.minimum_order>0?p.minimum_order:null;
+   const moqCost=minOrder!==null&&positive(a.cost)&&Number.isSafeInteger(a.cost*minOrder)?a.cost*minOrder:null;
+   return {freshSources:v.freshSourceCount??0,marketRange:range||null,priceBasis:v.marketKind,sourceTime:v.reference?.price_checked_at||v.reference?.checked_at||null,
+    supplierTime:p.supplier_cost_observed_at||p.observed_at||null,stockTime:p.stock_observed_at||p.observed_at||null,minimumOrder:minOrder,minimumOrderPurchaseOnly:moqCost,
+    purchaseReduction:targetCut,purchaseReductionPercent:cutPercent,fees:c.fee_tax_estimate??null,other:c.other??null,priceSpread:range&&positive(range.min)?(range.max-range.min)/range.min*100:null,
+    needsSupplier:!v.supplierFresh||!v.stockFresh||!positive(a.cost)||!nonnegative(a.shipping)||minOrder===null||!nonnegative(p.stock),
+    needsMarket:v.marketKind!=='checkout_quote'&&(v.freshSourceCount??0)<2,
+    aiEligible:v.rank!=='hold'&&v.rank!=='exclude'&&(v.competitiveProfit===null||v.competitiveProfit>0)&&!p.identity_review&&!p.identity_conflict&&positive(a.cost)&&nonnegative(a.shipping)&&minOrder===1&&p.stock>0&&!p.options?.length&&!p.options_truncated&&v.marketKind!=='checkout_quote'&&(v.freshSourceCount??0)<2};
+ }
+ const api={compare,sort,query,report,marketBreakdown,supplyCost,mergeObservation,mergeWeb,investigation807};if(typeof module==='object'&&module.exports)module.exports=api;else root.DCenterMarket633=api;
 })(typeof window==='undefined'?globalThis:window);

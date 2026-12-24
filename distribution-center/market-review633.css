@@ -168,3 +168,13 @@
 @media(max-width:380px){.dc650-unified .dc805-grid{grid-template-columns:1fr}}
 
 .dc806-final{padding:12px;border:1px solid #498671;border-radius:6px;background:#123c36;color:#e4fff5;font-weight:700}.dc806-final[hidden]{display:none}
+
+/* 807 embedded admin contrast, scoped to the market report only. */
+#dc633-review.dc650-unified{background:#142233!important;color:#e9f1f8!important}
+#dc633-review.dc650-unified header,#dc633-review.dc650-unified h1,#dc633-review.dc650-unified h3,#dc633-review.dc650-unified h4{color:#f1f7ff!important}
+#dc633-review.dc650-unified p,#dc633-review.dc650-unified small,#dc633-review.dc650-unified [role=status],#dc633-review.dc650-unified .toolbar label,#dc633-review.dc650-unified .toolbar span{color:#c7dceb!important}
+#dc633-review.dc650-unified a,#dc633-review.dc650-unified summary{color:#aee1ff!important}
+#dc633-review.dc650-unified .dc805-comparison .table-scroll :is(p,small,span,strong,td,th){color:#203b50!important}
+#dc633-review.dc650-unified .dc805-comparison .table-scroll a{color:#205776!important}
+#dc633-review.dc650-unified .dc805-product{background:#1d3449!important;color:#e9f1f8!important}
+#dc633-review.dc650-unified .dc807-history{border-top:1px solid #4d657c;margin-top:8px;padding-top:6px;font-size:12px}
