@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test'),a=require('node:assert/strict'),W=require('../netlify/functions/lib/distribution-center-market-web636'),C=require('../distribution-center/market-review633-core'),H=require('../netlify/functions/distribution-center-market-web636'),fs=require('node:fs');
-const p={title:'브랜드 크림 50ml',model:'ABC123',observed_supplier_cost:{amount:5000,currency:'KRW'},internal_save_eligible:true},url='https://shop.example.kr/product/abc';
+const p={title:'브랜드 크림 50ml',model:'ABC123',observed_supplier_cost:{amount:5000,currency:'KRW'},internal_save_eligible:true},url='https://www.coupang.com/vp/products/123';
 const observation={title:'브랜드 크림 ABC123 50ml',url,identity:'exact_candidate',price_krw:15000,price_basis:'displayed_product_price',metric:'reviews',count:1048,period:'기간 미확인',evidence:'15,000원, 후기 1,048건'};
 function packet(r=observation){return {status:'completed',output:[{type:'web_search_call',status:'completed',action:{sources:[{url}]}},{type:'message',content:[{type:'output_text',text:JSON.stringify({observations:[r]})}]}]};}
 test('web source-bound price, count, no verified checkout',()=>{const [o]=W.decode(packet(),p);a.equal(o.price,15000);a.equal(o.count,1048);a.equal(o.metric,'reviews');a.equal(o.verified,false);a.equal(o.identity,'web_exact_candidate_reference');});

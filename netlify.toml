@@ -1,9 +1,9 @@
 # netlify_relaxed.toml — 완화된 CSP (https 전반 허용)
 # 여러 포털/플랫폼을 넓게 쓰기 위해 https 전체, data/blob, wss 허용
 [build]
-  publish = "."
+  publish = "public-build"
   functions = "netlify/functions"
-  command = "npm run start && node scripts/report-function-bundle-inputs.js"
+  command = "npm run start && node scripts/report-function-bundle-inputs.js && node scripts/stage-public-build890.cjs"
 
 [functions]
   directory = "netlify/functions"
@@ -50,6 +50,10 @@
 [[plugins]]
   package = "./netlify/plugins/media-snapshot-release"
 
+# Final public copy must run after approved media release processing.
+[[plugins]]
+  package = "./netlify/plugins/public-build890"
+
 # Social content refresh: registered creators are priority seeds, while broad discovery remains active.
 [functions."social-content-rotation-scheduler"]
   included_files = ["netlify/functions/**", "data/search-bank.snapshot.json", "!netlify/functions/data/commerce-candidate-review-queue.v1.json", "!netlify/functions/data/commerce-candidate-staging.audit.v1.json", "!netlify/functions/data/search-bank.upstream.snapshot.json", "!netlify/functions/search-bank.upstream.snapshot.json"]
@@ -61,7 +65,7 @@
   path = "/*"
 
 [functions."global-search-exposure-engine"]
-  included_files = ["netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
   schedule = "17 3,11,21 * * *"
 
 [[redirects]]
@@ -89,7 +93,7 @@
 # Bounded readers keep their original required runtime data paths.
 # This changes bundling only: no application file, data source or schedule is removed.
 [functions."admin-organic-search-diagnostic"]
-  included_files = ["netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
 
 [functions."affiliate-outbound"]
   included_files = ["netlify/functions/**", "data/search-bank.snapshot.json", "!netlify/functions/data/commerce-candidate-review-queue.v1.json", "!netlify/functions/data/commerce-candidate-staging.audit.v1.json", "!netlify/functions/data/search-bank.upstream.snapshot.json", "!netlify/functions/search-bank.upstream.snapshot.json"]
@@ -119,7 +123,7 @@
   included_files = ["netlify/functions/data/commerce-publication-canonical-issues.v1.json"]
 
 [functions."distribution-center-discovery"]
-  included_files = ["netlify/functions/data/search-exposure.public.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json"]
 
 [functions."donation-candidate-admin"]
   included_files = ["netlify/functions/**", "data/search-bank.snapshot.json", "!netlify/functions/data/commerce-candidate-review-queue.v1.json", "!netlify/functions/data/commerce-candidate-staging.audit.v1.json", "!netlify/functions/data/search-bank.upstream.snapshot.json", "!netlify/functions/search-bank.upstream.snapshot.json"]
@@ -137,22 +141,22 @@
   included_files = ["netlify/functions/**", "data/search-bank.snapshot.json", "!netlify/functions/data/commerce-candidate-review-queue.v1.json", "!netlify/functions/data/commerce-candidate-staging.audit.v1.json", "!netlify/functions/data/search-bank.upstream.snapshot.json", "!netlify/functions/search-bank.upstream.snapshot.json"]
 
 [functions."global-search-sitemap"]
-  included_files = ["netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
 
 [functions."igdc-amplify-baidu-sitemap"]
-  included_files = ["netlify/functions/data/search-exposure.public.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json"]
 
 [functions."igdc-amplify-product"]
-  included_files = ["netlify/functions/data/search-exposure.public.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json"]
 
 [functions."igdc-amplify-query"]
-  included_files = ["netlify/functions/data/search-exposure.public.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json"]
 
 [functions."igdc-amplify-sitemap"]
-  included_files = ["netlify/functions/data/search-exposure.public.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json"]
 
 [functions."igdc-amplify-status"]
-  included_files = ["netlify/functions/data/search-exposure.public.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json"]
 
 [functions."igdc-center-market-evidence"]
   included_files = ["netlify/functions/data/ip-slot-policy.v1.json"]
@@ -161,25 +165,25 @@
   included_files = ["netlify/functions/**", "data/search-bank.snapshot.json", "!netlify/functions/data/commerce-candidate-review-queue.v1.json", "!netlify/functions/data/commerce-candidate-staging.audit.v1.json", "!netlify/functions/data/search-bank.upstream.snapshot.json", "!netlify/functions/search-bank.upstream.snapshot.json"]
 
 [functions."igdc-front-source-readiness"]
-  included_files = ["netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
 
 [functions."igdc-front-source-release"]
   included_files = ["netlify/functions/data/ip-slot-policy.v1.json"]
 
 [functions."igdc-global-quote-draft"]
-  included_files = ["netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
 
 [functions."igdc-maru-organic-search-amplifier"]
   included_files = ["netlify/functions/**", "data/search-bank.snapshot.json", "!netlify/functions/data/commerce-candidate-review-queue.v1.json", "!netlify/functions/data/commerce-candidate-staging.audit.v1.json", "!netlify/functions/data/search-bank.upstream.snapshot.json", "!netlify/functions/search-bank.upstream.snapshot.json"]
 
 [functions."igdc-organic-catalog"]
-  included_files = ["netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
 
 [functions."igdc-product-page-data"]
-  included_files = ["netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
 
 [functions."igdc-product-route"]
-  included_files = ["netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
 
 [functions."loadKeys"]
   included_files = ["netlify/functions/**", "data/search-bank.snapshot.json", "!netlify/functions/data/commerce-candidate-review-queue.v1.json", "!netlify/functions/data/commerce-candidate-staging.audit.v1.json", "!netlify/functions/data/search-bank.upstream.snapshot.json", "!netlify/functions/search-bank.upstream.snapshot.json"]
@@ -248,7 +252,7 @@
   included_files = ["netlify/functions/secure/media-catalog.json", "netlify/functions/secure/media-delivery-profiles.json", "netlify/functions/secure/media-access-products.json"]
 
 [functions."media-search-detail"]
-  included_files = ["netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
 
 [functions."media-snapshot-publish"]
   included_files = ["netlify/functions/**", "data/search-bank.snapshot.json", "!netlify/functions/data/commerce-candidate-review-queue.v1.json", "!netlify/functions/data/commerce-candidate-staging.audit.v1.json", "!netlify/functions/data/search-bank.upstream.snapshot.json", "!netlify/functions/search-bank.upstream.snapshot.json"]
@@ -260,10 +264,10 @@
   included_files = ["netlify/functions/**", "data/search-bank.snapshot.json", "!netlify/functions/data/commerce-candidate-review-queue.v1.json", "!netlify/functions/data/commerce-candidate-staging.audit.v1.json", "!netlify/functions/data/search-bank.upstream.snapshot.json", "!netlify/functions/search-bank.upstream.snapshot.json"]
 
 [functions."product-search-detail"]
-  included_files = ["netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
 
 [functions."public-commerce-search-index"]
-  included_files = ["netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
 
 [functions."qa-proxy"]
   included_files = ["netlify/functions/**", "data/search-bank.snapshot.json", "!netlify/functions/data/commerce-candidate-review-queue.v1.json", "!netlify/functions/data/commerce-candidate-staging.audit.v1.json", "!netlify/functions/data/search-bank.upstream.snapshot.json", "!netlify/functions/search-bank.upstream.snapshot.json"]
@@ -302,10 +306,10 @@
   included_files = ["netlify/functions/**", "data/search-bank.snapshot.json", "!netlify/functions/data/commerce-candidate-review-queue.v1.json", "!netlify/functions/data/commerce-candidate-staging.audit.v1.json", "!netlify/functions/data/search-bank.upstream.snapshot.json", "!netlify/functions/search-bank.upstream.snapshot.json"]
 
 [functions."search-exposure-engine"]
-  included_files = ["netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
 
 [functions."search-exposure-status"]
-  included_files = ["netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
+  included_files = ["data/auto/ip-slot-manifest.json", "netlify/functions/data/search-exposure.public.json", "netlify/functions/data/search-bank.snapshot.json", "netlify/functions/data/distribution.snapshot.json", "netlify/functions/data/networkhub-snapshot.json", "netlify/functions/data/tour-snapshot.json", "netlify/functions/data/front.snapshot.json", "netlify/functions/data/media.snapshot.json", "netlify/functions/data/country-region-registry.v1.json", "netlify/functions/data/search-exposure-maru-pages.json", "netlify/functions/data/igdc-maru-organic-search.config.json", "netlify/functions/search-bank.snapshot.json", "data/search-bank.snapshot.json"]
 
 [functions."secureEnvBridge"]
   included_files = ["netlify/functions/**", "data/search-bank.snapshot.json", "!netlify/functions/data/commerce-candidate-review-queue.v1.json", "!netlify/functions/data/commerce-candidate-staging.audit.v1.json", "!netlify/functions/data/search-bank.upstream.snapshot.json", "!netlify/functions/search-bank.upstream.snapshot.json"]

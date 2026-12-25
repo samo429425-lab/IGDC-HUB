@@ -43,15 +43,12 @@
   const SNAPSHOT_PATHS = [
     // 1) direct builder (feed integrated)
     '/.netlify/functions/donation-snapshot-builder',
-    '/netlify/functions/donation-snapshot-builder',
 
     // 2) legacy thin feed wrapper (still accepted if present)
     '/.netlify/functions/donation-feed',
-    '/netlify/functions/donation-feed',
 
     // 3) static snapshot fallback
-    '/data/donation.snapshot.json',
-    '/netlify/functions/data/donation.snapshot.json'
+    '/data/donation.snapshot.json'
   ];
 
   async function fetchJsonLoose(url){

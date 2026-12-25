@@ -34,7 +34,7 @@ function extFixture(granted){
  const data={},tabs=new Map([[1,{id:1,windowId:1,active:true}]]),creates=[],focuses=[],closed=[];let next=2;
  const chrome={runtime:{getURL:p=>'chrome-extension://fixture/'+p},permissions:{contains:async()=>granted},storage:{session:{get:async k=>k===null?data:{[k]:data[k]},set:async p=>Object.assign(data,p),remove:async k=>delete data[k]}},tabs:{create:async o=>{creates.push(o);const t={...o,id:next++};if(t.active)for(const v of tabs.values())v.active=false;tabs.set(t.id,t);return t;},get:async id=>{if(!tabs.has(id))throw Error('gone');return tabs.get(id);},onRemoved:{addListener(){}}}};
  const ctx={chrome,URL,Date,JSON,queue:Promise.resolve(),admin:u=>u==='https://igdcglobal.com/distribution-center/index.html',target:u=>u?.startsWith('https://')?u:'',focus:async id=>{focuses.push(id);for(const v of tabs.values())v.active=v.id===id;},close:async id=>{closed.push(id);tabs.delete(id);}};
- vm.createContext(ctx);vm.runInContext(fs.readFileSync('../phase755-extension/batch-worker.js','utf8')+'\nthis.task=batchTask',ctx);
+ vm.createContext(ctx);vm.runInContext(require('./read-browser-archive889.cjs').read('batch-worker.js')+'\nthis.task=batchTask',ctx);
  const id='12345678-1234-1234-1234-123456789012',sender={url:'https://igdcglobal.com/distribution-center/index.html',tab:{id:1,windowId:1},frameId:2};
  return {data,creates,focuses,closed,tabs,grant:()=>granted=true,request:(action,extra={},from=sender)=>ctx.task({action:'batch_'+action,id,...extra},from),sender,collector:()=>({url:'chrome-extension://fixture/batch.html?id='+id,tab:{id:2}})};
 }
@@ -58,7 +58,7 @@ test('missing permission requests approval only, no unauthorized source open, re
  await a.rejects(f.request('poll',{}, {...f.sender,frameId:3}),/다른 관리자/);
 });
 test('automatic approval executes real scan/detail/send callbacks in order and selects candidate set',async()=>{
- const src=fs.readFileSync('../phase755-extension/batch.js','utf8');
+ const src=require('./read-browser-archive889.cjs').read('batch.js');
  const calls=[],rows=[{key:'one'},{key:'two'}],permit={},detail={onclick:async()=>calls.push('details')},send={onclick:async()=>{calls.push('send');ctx.delivered=true;}};
  const ctx={rows,jobs:[{}],windowEnd:0,stopped:false,delivered:false,key:x=>x.key,selected:new Set(),document:{body:{classList:{add(){}}}},$:id=>({permit,detail,send})[id],msg:async action=>calls.push(action),runScan:async()=>calls.push('scan'),status:()=>{},record:()=>{},save:async()=>{}};
  vm.createContext(ctx);vm.runInContext(src.slice(src.indexOf('async function automaticRun()'),src.indexOf('(async()=>{try{const r=await msg(\'get\')'))+'\nthis.run=automaticRun;',ctx);

@@ -43,6 +43,6 @@ test('754 120 distinct requests finish once on both routes even with 0 or few go
  const stopped=targetedFixture({abortAt:2});await stopped.run(t);a.equal(stopped.api.length,2);a.equal(stopped.browser.length,1);
 });
 test('755 automatic browser list never extends, manual pagination not removed, unified card and explicit detail retained',()=>{
- const ext=fs.readFileSync('../phase755-extension/batch.js','utf8'),worker=fs.readFileSync('../phase755-extension/batch-worker.js','utf8'),html=fs.readFileSync('distribution-center/index.html','utf8');
+ const ext=require('./read-browser-archive889.cjs').read('batch.js'),worker=require('./read-browser-archive889.cjs').read('batch-worker.js'),html=fs.readFileSync('distribution-center/index.html','utf8');
  a.match(ext,/if\(!automatic&&!detail&&packet\)/);a.match(worker,/if\(j.automatic\)return \{ok:true,added:\[\],jobs_count:j.jobs.length\}/);a.match(worker,/DCenter140.append/);a.match(html,/IGDC_Browser_143.zip/);a.match(col,/version!==143/);a.match(col,/general681=targetUI681.search/);a.doesNotMatch(col,/const b=\(r.classification==='review'\?'분류 확인 필요/);a.match(col,/IGDC 상품 상세보기/);a.match(col,/선택 상품 최신 리서치 상품 목록 원장 저장/);
 });

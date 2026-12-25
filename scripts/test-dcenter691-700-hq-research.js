@@ -39,7 +39,7 @@ test('HQ transport separate from country save, private mode scope bound and dire
  a.match(server,/requireCommerceHeadquarters\(event\).*requireRole\(actor,write\)/);
  a.match(server,/product_research_target_import691.*method!=="POST"/);
  a.match(c,/if\(hqMode691\).*return saveHQ691\(work,m\)/);
- a.match(c,/receiptKey=.*hqMode691/);a.match(c,/batchPlan691\(m\)/);a.match(c,/mode.value==='direct'&&!hqMode691/);
+ a.match(c,/receiptKey=.*hqMode691/);a.match(c,/batchPlan691\(m\)/);a.match(c,/direct\.hidden=!hqMode691&&mode\.value!=='direct'/);
  a.match(hq,/IGDCHqResearchChanged691=function\(frameWindow,c\).*IGDCHqLedgerToken245\(frameWindow\)/);a.match(hq,/q\.set\('hq_research','1'\)/);
  a.match(selector,/Site.readPage\(/);a.match(selector,/strictPublicRead691===true\?false:allowSupplierRecovery/);
  a.match(source,/if\(options.importOnly691===true&&existing\)return/);

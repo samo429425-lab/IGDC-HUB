@@ -338,12 +338,18 @@ function runSnapshotEngineIsolated(publishRoot,bank,template,releaseId){
   }
 }
 
+// The isolated static output is not the source workspace. Keep all original
+// server-side mirrors and engine reads at the repository root.
+function sourceRoot(constants){
+  const target=path.resolve(constants.PUBLISH_DIR||process.cwd());
+  return path.basename(target)==='public-build'?path.dirname(target):target;
+}
 module.exports={
   onPostBuild:async({constants,utils})=>{
     try{Adapter.assertSearchBankCoreApi();}
     catch(error){utils.build.failBuild("미디어 SearchBank 연결 어댑터와 공통 SearchBank Engine의 공개 API가 맞지 않습니다.",{error});return;}
     const expected=incomingReleaseExpectation();
-    const publishRoot=path.resolve(constants.PUBLISH_DIR||process.cwd());
+    const publishRoot=sourceRoot(constants);
     async function protectLastPublishedMedia(reason){
       const recovery=await restoreApprovedMediaFromProduction(publishRoot);
       if(recovery.restored){
@@ -389,7 +395,7 @@ module.exports={
     }
 
     try{
-      const publishRoot=path.resolve(constants.PUBLISH_DIR||process.cwd());
+      const publishRoot=sourceRoot(constants);
       const psomReports=assertMediaPsomFiles(publishRoot);
       safeManagedSlots(release.snapshot);
       const requestHash=sha256(release.snapshot);

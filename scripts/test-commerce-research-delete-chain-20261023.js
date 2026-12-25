@@ -31,7 +31,7 @@ async function testCandidateAfterTransfer(){
 function testDirectResearchUi(){const js=fs.readFileSync(path.join(root,'assets/js/admin-commerce-country-control.js'),'utf8'),html=fs.readFileSync(path.join(root,'commerce-country-control.html'),'utf8'),backend=fs.readFileSync(path.join(root,'netlify/functions/lib/commerce-country-automation.v1.js'),'utf8');
  for(let key of ['data-latest-delete-one','data-latest-purge-one','data-candidate-delete-one','removeSinglePrivateCandidate','idsOverride:[id]'])assert.ok(js.includes(key),'missing card action or routing: '+key);
  for(let key of ['LATEST_RESEARCH_DELETE_TARGET_NOT_FOUND','LATEST_RESEARCH_PURGE_TARGET_NOT_FOUND','LEGACY_LATEST_DELETE_TARGET_NOT_FOUND','LEGACY_LATEST_PURGE_TARGET_NOT_FOUND'])assert.ok(backend.includes(key),'missing missing-target failure: '+key);
- assert.match(html,/admin-commerce-country-control\.js\?(?:v=\d+|build=[a-z0-9-]+)"/,'browser cache bust missing');
+ assert.match(html,/admin-commerce-country-control\.js\?(?:v=\d+|build=[a-z0-9-]+)(?:&amp;[a-zA-Z0-9_-]+=[a-zA-Z0-9_-]+)*"/,'browser cache bust missing');
  console.log('PASS direct card delete actions, stable delegation, failed selection readback and cache revision');
 }
 (async()=>{await testCandidateAfterTransfer();testDirectResearchUi();console.log('PASS research-to-candidate deletion chain');})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -195,7 +195,12 @@ function main(){
   installIntegratedAdminAudit();
   writeMaruPageManifest();
   const manifest=readJson(manifestPath);
-  if(!manifest||manifest.schema!=="canonical-ip-slot-release-manifest-v1"||!manifest.canonicalReleaseId){
+  // A clean local checkout has no live artifacts. Production must never
+  // replace a valid release with an empty registry because carry/rebuild failed.
+  const manifestPresent=fs.existsSync(manifestPath);
+  if(manifestPresent&&(!manifest||manifest.schema!=="canonical-ip-slot-release-manifest-v1"||!manifest.canonicalReleaseId||!Array.isArray(manifest.snapshots)))throw new Error("SEARCH_EXPOSURE_INVALID_CANONICAL_MANIFEST");
+  if(!manifest){
+    if(String(process.env.CONTEXT||"").trim().toLowerCase()==="production")throw new Error("SEARCH_EXPOSURE_PRODUCTION_MANIFEST_MISSING");
     writeOutput({schema:"igdc-search-exposure-public-v1",version:VERSION,generatedAt:new Date().toISOString(),source:"no-canonical-ip-manifest",canonicalReleaseId:null,ipSlotPolicyDigest:null,verifiedSnapshotCount:0,scannedCardCount:0,publishedCardCount:0,itemCount:0,items:[]});
     process.stdout.write("IGDC Search Exposure Registry · no canonical IP manifest · items=0\n");
     return;
