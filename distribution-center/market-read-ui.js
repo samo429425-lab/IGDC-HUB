@@ -12,4 +12,38 @@ $('mr-inventory').onclick=()=>inventory(false);$('mr-compare').onclick=()=>inven
 function resetOrders(){ordEpoch++;page=null;next='';busy=false;$('mr-next').disabled=true;$('mr-download').disabled=true;$('mr-orders').disabled=false;$('mr-order-rows').replaceChildren();$('mr-order-state').textContent='';}for(const k of ['mr-from','mr-to','mr-order-status'])$(k).onchange=resetOrders;
 async function orders(more){if(busy)return;if(!more)resetOrders();if(more&&!next)return;const n=++ordEpoch;busy=true;$('mr-orders').disabled=true;$('mr-next').disabled=true;$('mr-download').disabled=true;const out=$('mr-order-state');out.textContent='조회 중';try{const q={action:'orders',from:$('mr-from').value,to:$('mr-to').value,status:$('mr-order-status').value,...(more?{next}:{})};const selectedScope=scopeNow();const d=await api(q);if(n!==ordEpoch||!scopeValid(selectedScope))return;if(more&&d.next&&d.next===next)throw Error('페이지 토큰 반복 · 다시 조회하세요.');page={format:'igdc-coupang-order-review-v1',source:d.source,checked_at:d.checked_at,from:q.from,to:q.to,status:q.status,complete:d.complete,rows:d.rows};next=d.next;rows('mr-order-rows',d.rows,['order_id','shipment_id','name','vendor_item_id','quantity','cancelled','hold','available','order_amount','discount']);for(const [i,item] of d.rows.entries()){const tr=$('mr-order-rows').children[i],td=document.createElement('td'),btn=document.createElement('button');btn.type='button';btn.textContent='상품 대조';btn.onclick=()=>{if(n!==ordEpoch||busy||!scopeValid(selectedScope))return;document.dispatchEvent(new CustomEvent('dcenter:order-review-selection',{detail:{country:'KR',epoch:selectedScope.epoch,order:item.order_id,shipment:item.shipment_id,sequence:item.sequence,from:q.from,to:q.to,status:q.status,next:q.next||''}}));};td.append(btn);tr.append(td);}out.textContent=`현재 페이지 상세 ${d.rows.length}행 · ${d.complete?'마지막 페이지':'다음 페이지 있음'} · 매출 장부 미반영`; $('mr-next').disabled=!next;$('mr-download').disabled=!d.rows.length;}catch(e){if(n===ordEpoch){page=null;next='';$('mr-order-rows').replaceChildren();out.textContent=e.message;}}finally{if(n===ordEpoch){busy=false;$('mr-orders').disabled=false;}}}
 for(const event of ['dcenter:scope','dcenter:revoked'])document.addEventListener(event,()=>{resetProduct();resetOrders();});$('scope-country')?.addEventListener('change',()=>{resetProduct();resetOrders();});
-$('mr-orders').onclick=()=>orders(false);$('mr-next').onclick=()=>orders(true);$('mr-download').onclick=()=>{if(!page||busy)return;const u=URL.createObjectURL(new Blob([JSON.stringify(page,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='igdc-coupang-order-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};})();
+$('mr-orders').onclick=()=>orders(false);$('mr-next').onclick=()=>orders(true);$('mr-download').onclick=()=>{if(!page||busy)return;const u=URL.createObjectURL(new Blob([JSON.stringify(page,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='igdc-coupang-order-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
+// Explicit, read-only settlement lookups. Scope changes discard all in-flight responses.
+if($('mr-settlement809')){
+ let revGen=0,payGen=0,revNext='',revBusy=false;
+ $('mr-rev-from').value=today;$('mr-rev-to').value=today;$('mr-payout-month').value=today.slice(0,7);
+ function clearRev(){revGen++;revBusy=false;revNext='';$('mr-revenue').disabled=false;$('mr-revenue-next').disabled=true;$('mr-rev-state').textContent='';$('mr-rev-rows').replaceChildren();}
+ function clearPay(){payGen++;$('mr-payouts').disabled=false;$('mr-payout-state').textContent='';$('mr-payout-rows').replaceChildren();}
+ for(const ev of ['dcenter:scope','dcenter:revoked','dcenter:management-group','dcenter:parent-auth'])document.addEventListener(ev,()=>{clearRev();clearPay();});
+ $('scope-country')?.addEventListener('change',()=>{clearRev();clearPay();});
+ $('mr-rev-from').onchange=clearRev;$('mr-rev-to').onchange=clearRev;$('mr-payout-month').onchange=clearPay;
+ async function revenue(more=false){
+  if(revBusy||more&&!revNext)return;if(!more)clearRev();
+  const n=++revGen,started=scopeNow(),token=revNext;revBusy=true;
+  $('mr-revenue').disabled=true;$('mr-revenue-next').disabled=true;$('mr-rev-state').textContent='공식 매출자료 조회 중';
+  try{
+   const d=await api({action:'revenue',from:$('mr-rev-from').value,to:$('mr-rev-to').value,...(more?{next:token}:{})});
+   if(n!==revGen||!scopeValid(started))return;
+   if(d.read_only!==true||d.order_funding_verified!==false||d.payment_allowed!==false||!Array.isArray(d.rows)||d.next&&d.next===token)throw Error('정산 응답 검증 실패');
+   const target=$('mr-rev-rows');target.replaceChildren();
+   for(const r of d.rows){const tr=document.createElement('tr');for(const v of [r.order_id,r.sale_type==='REFUND'?'반품':'판매',r.recognition_date,r.settlement_date,r.shipping_charge,r.shipping_settlement]){const td=document.createElement('td');td.textContent=fmt(v);tr.append(td);}
+    const td=document.createElement('td');for(const it of r.items){const line=document.createElement('div');line.textContent=fmt(it.name)+' · 옵션 '+fmt(it.vendor_item_id)+' · 매출 '+fmt(it.sale_amount)+'원 / 수수료 '+fmt(it.service_fee)+'원 + VAT '+fmt(it.service_fee_vat)+'원 / 정산대상 '+fmt(it.settlement_amount)+'원';td.append(line);}tr.append(td);target.append(tr);}
+   revNext=d.next||'';$('mr-revenue-next').disabled=!revNext;$('mr-rev-state').textContent='현재 페이지 '+d.rows.length+'건 · '+(d.complete?'마지막 페이지':'다음 페이지 있음')+' · 출고 전 자금확보 미검증';
+  }catch(e){if(n===revGen){revNext='';$('mr-rev-rows').replaceChildren();$('mr-rev-state').textContent=e.message;}}finally{if(n===revGen){revBusy=false;$('mr-revenue').disabled=false;}}
+ }
+ async function payouts(){
+  const n=++payGen,started=scopeNow();$('mr-payouts').disabled=true;$('mr-payout-rows').replaceChildren();$('mr-payout-state').textContent='공식 지급내역 조회 중';
+  try{const d=await api({action:'payouts',month:$('mr-payout-month').value});if(n!==payGen||!scopeValid(started))return;
+   if(d.read_only!==true||d.payout_to_igdc_verified!==false||d.payment_allowed!==false||!Array.isArray(d.rows))throw Error('지급 응답 검증 실패');
+   rows('mr-payout-rows',d.rows.map(r=>({...r,status:r.status==='DONE'?'지급 완료(쿠팡 보고)':'지급 예정'})),['settlement_type','settlement_date','status','target_amount','reserve_amount','final_amount']);
+   $('mr-payout-state').textContent=d.rows.length+'건 · 개별 주문의 선지급 가능성 또는 IGDC 입금 미검증';
+  }catch(e){if(n===payGen)$('mr-payout-state').textContent=e.message;}finally{if(n===payGen)$('mr-payouts').disabled=false;}
+ }
+ $('mr-revenue').onclick=()=>revenue(false);$('mr-revenue-next').onclick=()=>revenue(true);$('mr-payouts').onclick=payouts;
+}
+})(); 
