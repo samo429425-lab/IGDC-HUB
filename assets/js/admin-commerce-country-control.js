@@ -85,7 +85,7 @@
     try{if(window.parent!==window&&window.parent.IGDCMemberAuth)return jwt(window.parent.IGDCMemberAuth.getIdToken());}catch(_e){}
     return '';
   }
-  function setHqAccess(allowed,message){document.documentElement.setAttribute('data-hq-access',allowed?'allowed':'denied');var m=$('igdc-hq-access-message');if(m)m.textContent=message||'Owner·Admin 권한 확인 필요';var main=document.querySelector('body > main');if(main)main.inert=!allowed;if(!allowed){clearReturn870();hqLedgerView236(false);var review=$('hq-price-dialog236');if(review&&review.open)review.close();}else syncHqLedger236();}
+  function setHqAccess(allowed,message){document.documentElement.setAttribute('data-hq-access',allowed?'allowed':'denied');var m=$('igdc-hq-access-message');if(m)m.textContent=message||'Owner·Admin 권한 확인 필요';var main=document.querySelector('body > main');if(main)main.inert=!allowed;if(!allowed){clearReturn870();hqLedgerView236(false);var review=$('hq-price-dialog236');if(review&&review.open)review.close();}else syncHqLedger236();syncDirect894();}
   // 873: only the current verified HQ session may display refund evidence.
   var return870Epoch=0,return870Offset=0,return870Controller=null;
   function clearReturn870(){return870Epoch++;if(return870Controller)return870Controller.abort();return870Controller=null;return870Offset=0;['resaleReturn870Summary','resaleReturn870Rows'].forEach(function(id){if($(id))$(id).replaceChildren();});if($('resaleReturn870Status'))$('resaleReturn870Status').textContent='조회 대기';if($('resaleReturn870Next'))$('resaleReturn870Next').disabled=true;if($('resaleReturn870Prev'))$('resaleReturn870Prev').disabled=true;}
@@ -495,7 +495,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-scope-audit]'),function(b){b.addEventListener('click',function(){openScopeAudit(b.getAttribute('data-scope-audit'),false);});});
     if($('supplierManualScopeLabel'))$('supplierManualScopeLabel').textContent='현재 선택 범위: '+scopeName();
   }
-  function renderAll(){renderMaster();syncKrSelectedAutoButton();setButtonEnabled('countryRunDownloadBtn',true);renderOperatingStatus();renderRegions();renderCountries();renderSubdivisions();renderScope();var r=region(selectedRegion);$('selectedRegionSignalName').textContent=r?((r.nameKo||r.nameEn||r.id)+' · '+r.id+' 권역의 수요·물류·규제·문화·행사 흐름을 점검합니다.'):'권역을 선택하면 해당 권역의 특별 이슈와 수요 변화를 점검합니다.';persistScope();}
+  function renderAll(){renderMaster();syncKrSelectedAutoButton();setButtonEnabled('countryRunDownloadBtn',true);renderOperatingStatus();renderRegions();renderCountries();renderSubdivisions();renderScope();var r=region(selectedRegion);$('selectedRegionSignalName').textContent=r?((r.nameKo||r.nameEn||r.id)+' · '+r.id+' 권역의 수요·물류·규제·문화·행사 흐름을 점검합니다.'):'권역을 선택하면 해당 권역의 특별 이슈와 수요 변화를 점검합니다.';persistScope();syncDirect894();}
   function selectCountry(code,load,source){var next=text(code).toUpperCase();if(next!==selectedCountry||selectedSubdivision!=='NATIONWIDE')invalidateJson();selectedCountry=next;selectionSource=source||'manual-selected';var c=country(selectedCountry);if(c)selectedRegion=c.regionGroup;selectedSubdivision='NATIONWIDE';persistScope();renderAll();if(load)loadScope();}
 
   async function saveSetting(input,timeoutMs){var d=await api(CONTROL,'setting_save','POST',{}, {setting:input},timeoutMs);settings=settings.filter(function(x){return x.id!==d.setting.id;});settings.push(d.setting);mapSettings();catalog.settings=settings;if(d.setting.scopeType==='master')catalog.master=d.setting;renderAll();return d.setting;}
@@ -5849,24 +5849,67 @@
     if(center&&!retain){var frame=document.createElement('iframe');frame.id='hq-center-ledger-frame236';frame.title=research?'본사 전용 상품 리서치':'선택 국가 유통센터 상품 원장';frame.src=src;fitCenterFrame716(frame);mount.append(frame);}
   }
   function syncHqLedger236(){var mode=chosenHqView726();hqLedgerView236(mode!=='hq',mode==='research');}
-  async function openDirect885(pool){
+  async function openDirect885(pool,item,mode){
     var status=$('directProduct885Status'),button=$('directProduct885Open');
     if(!hqLedgerAccess245()||!hqLedgerCountry245()||selectedSubdivision!=='NATIONWIDE'){status.textContent='승인된 관리 국가의 전국 범위를 선택하세요.';return;}
     var existing=$('hq-center-ledger-frame236');
     try{if(existing?.contentWindow?.DCenterCollectionBusy795?.()||existing?.contentWindow?.DCenterMediaBusy?.()){status.textContent='진행 중인 상품 조사 또는 업로드를 완료하거나 중단하세요.';return;}}catch(_e){}
+    if(window.DCenterDirect891?.busy()||button.disabled)return;
     if(!confirm('선택 국가 '+selectedCountry+'의 기존 직접 상품 편집기를 엽니다. 저장하지 않은 편집 내용은 닫힐 수 있습니다. 계속할까요?'))return;
     var key=hqLedgerScope245(),token=acceptedToken;button.disabled=true;status.textContent='상품 편집기 연결 중…';
     try{shared725=null;rememberHqView726('center');hqLedgerView236(true,false);var mount=$('hq-ledger-frame236');if(mount.hidden)$('hq-ledger-collapse805')?.click();
       var f=$('hq-center-ledger-frame236');for(var i=0;i<60;i++){
         if(!hqLedgerAccess245()||token!==acceptedToken||key!==hqLedgerScope245()||f!==$('hq-center-ledger-frame236'))throw Error('관리 범위 변경');
         var w=f?.contentWindow;try{if(w?.DCenterScopeTokenMatches?.(token)&&!w.document.getElementById('workspace')?.hidden&&typeof w.DCenterStartDirect==='function'){
-          if((pool?w.DCenterOpenDirectPool888?.(pool):w.DCenterStartDirect())!==true)throw Error('기존 편집 작업 완료 필요');mount.scrollIntoView({block:'start',behavior:'smooth'});status.textContent=pool?'직접 등록 상품 원장 연결 완료':'직접 상품 편집기 연결 완료 · 임시 저장 후 기존 원장 관리';return;
+          if(item){if(item.country!==selectedCountry||!w.DCenterDirect891Bridge?.context()||w.DCenterDirect891Bridge.context().country!==selectedCountry||(mode==='edit'?w.DCenterDirect891Bridge.edit(item):w.DCenterDirect891Bridge.detail(item))!==true)throw Error('기존 편집 작업 완료 필요');}else if((pool?w.DCenterOpenDirectPool888?.(pool):w.DCenterStartDirect())!==true)throw Error('기존 편집 작업 완료 필요');mount.scrollIntoView({block:'start',behavior:'smooth'});status.textContent=pool?'직접 등록 상품 원장 연결 완료':'직접 상품 편집기 연결 완료 · 임시 저장 후 기존 원장 관리';return;
         }}catch(e){if(e.message==='기존 편집 작업 완료 필요')throw e;}
         await new Promise(r=>setTimeout(r,500));
       }throw Error('연결 지연 · 상단 국가센터 상품 원장에서 다시 연결하세요.');
     }catch(e){status.textContent=e.message;}finally{button.disabled=false;}
   }
-  document.addEventListener('click',function(e){if(e.target.id==='directProduct885Open')void openDirect885();else if(['latest','reserve','section'].includes(e.target.dataset?.direct888))void openDirect885(e.target.dataset.direct888);});
+  // 894: mount the existing 891 manager in the actual HQ direct-product section.
+  // The same authenticated API and server-side lifecycle are used in both views.
+  var direct894Context=null,direct894Epoch=0,direct894Pool='all',direct895Place='catalog';
+  function direct895HeldOpen(){return !!($('excludedLedgerPanel')?.open&&$('directHeld895')?.open);}
+  function showDirect895(force=false){var place=direct895HeldOpen()?'held':'catalog';if(window.DCenterDirect891?.busy())return;var changed=place!==direct895Place;direct895Place=place;window.DCenterDirect891?.show(place,place==='held'?'held':direct894Pool,force||changed);}
+  function direct894Current(){
+    var panel=$('directProduct885');
+    if((!panel?.open&&!direct895HeldOpen())||!hqLedgerAccess245()||!hqLedgerCountry245()||selectedSubdivision!=='NATIONWIDE')return null;
+    return {t:acceptedToken,country:selectedCountry,epoch:direct894Epoch};
+  }
+  function sameDirect894(a,b){return !!a&&!!b&&a.t===b.t&&a.country===b.country&&a.epoch===b.epoch;}
+  function syncDirect894(force=false){
+    var next=direct894Current(),status=$('directProduct885Status');
+    if(!sameDirect894(next,direct894Context)){
+      if(!next&&!direct894Context){if($('directProduct885')?.open&&status)status.textContent='승인된 관리 국가의 전국 범위를 선택하세요.';return;}
+      direct894Epoch++;direct894Context=null;direct894Pool='all';
+      if(window.DCenterDirect891?.busy()){document.dispatchEvent(new Event('dcenter:revoked'));return;}
+      direct894Context=direct894Current();
+      document.dispatchEvent(new Event('dcenter:revoked'));
+      if(status)status.textContent=direct894Context?'':'승인된 관리 국가의 전국 범위를 선택하세요.';
+      if(direct894Context)showDirect895(true);
+    }else if(force||direct895Place!==(direct895HeldOpen()?'held':'catalog'))showDirect895(force);
+  }
+  window.DCenterDirect891Bridge={
+    hq895:true,context:direct894Current,valid:c=>sameDirect894(c,direct894Current()),
+    async api(body,query=''){
+      var c=direct894Current();if(!c||!sameDirect894(c,direct894Context))throw Error('관리 범위 변경 · 다시 조회하세요.');
+      if(body){if(query||!['direct_hold891','direct_restore891','direct_delete891'].includes(body.action)||body.confirmCountry!==c.country)throw Error('직접 등록 관리 요청 범위 오류');}else{var q=new URLSearchParams(query);if(q.get('direct_cursor891')!=='1'||!['all','latest','reserve','section'].includes(q.get('direct_pool'))||[...q.keys()].some(k=>!['direct_cursor891','direct_pool','after891'].includes(k)))throw Error('직접 등록 조회 범위 오류');}
+      var r=await fetch('/.netlify/functions/distribution-center-api'+query,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+c.t,'Content-Type':'application/json','X-DCenter-Country':c.country},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(20000)});
+      var data=await r.json();if(!sameDirect894(c,direct894Current()))throw Error('관리 범위 변경 · 응답 제외');
+      if(!r.ok){if([401,403].includes(r.status))void checkHqAccess();throw Object.assign(Error(data.error||'원장 요청 실패'),{http:r.status});}
+      if(data.country!==c.country||!body&&(data.headquarters!==true||!['manager','director'].includes(data.role)))throw Error('본사 권한 또는 국가 원장 응답 불일치');
+      return data;
+    },
+    openPool(k){if(!['all','latest','reserve','section'].includes(k)||window.DCenterDirect891?.busy())return;var held=$('directHeld895');if(held)held.open=false;syncDirect894();if(direct894Context){direct894Pool=k;showDirect895(true);}},
+    edit(p){void openDirect885(null,p,'edit');},detail(p){void openDirect885(null,p,'detail');},
+    changed(ids){if(!ids.length)return;var f=$('hq-center-ledger-frame236');try{if(f&&window.IGDCHqLedgerToken245(f.contentWindow)===acceptedToken&&f.contentWindow.DCenterDirect891Bridge?.context()?.country===selectedCountry)f.contentWindow.DCenterDirect891Bridge.changed(ids,'catalog');}catch(_e){}
+      document.dispatchEvent(new CustomEvent('igdc:country-ledger-changed',{detail:{country:selectedCountry,kind:'ledger',direct894:true}}));}
+  };
+  document.addEventListener('click',function(e){if(e.target.id==='directProduct885Open'){var held=$('directHeld895');if(held&&!window.DCenterDirect891?.busy())held.open=false;syncDirect894();void openDirect885();}else if(['all','latest','reserve','section'].includes(e.target.dataset?.direct888))window.DCenterDirect891Bridge.openPool(e.target.dataset.direct888);});
+  document.addEventListener('toggle',function(e){if(e.target.id==='directProduct885'){if(e.target.open&&!window.DCenterDirect891?.busy()&&$('directHeld895'))$('directHeld895').open=false;syncDirect894();}else if(['directHeld895','excludedLedgerPanel'].includes(e.target.id))syncDirect894();},true);
+  document.addEventListener('igdc:country-ledger-changed',function(e){if(e.detail?.country===selectedCountry&&e.detail.kind==='ledger'&&!e.detail.direct894)syncDirect894(true);});
+
   function wireHqLedger236(){var a=$('hq-ledger-hq236'),b=$('hq-ledger-center236');if(!a||!b)return;var collapse805=$('hq-ledger-collapse805');if(collapse805)collapse805.onclick=function(){var mount=$('hq-ledger-frame236');if(!hqCenterView236||!mount)return;mount.hidden=!mount.hidden;collapse805.textContent=mount.hidden?'리서치 영역 펼치기':'리서치 영역 접기';collapse805.setAttribute('aria-expanded',String(!mount.hidden));};a.onclick=function(){if(!hqCenterView236||confirm('본사 원장으로 돌아갑니다. 국가센터에서 저장하지 않은 편집은 닫힙니다. 계속할까요?')){rememberHqView726('hq');hqLedgerView236(false);}};b.onclick=function(){if(!hqLedgerAccess245()||!hqLedgerCountry245())return;shared725=null;rememberHqView726('center');hqLedgerView236(true);if($('hq-ledger-frame236')?.hidden)collapse805?.click();};var target681=$('hq-target681');if(target681)target681.onclick=function(){if(!hqLedgerAccess245()||!hqLedgerCountry245()||selectedSubdivision!=='NATIONWIDE')return;rememberHqView726('research');hqLedgerView236(true,true);if($('hq-ledger-frame236')?.hidden)collapse805?.click();};syncHqLedger236();}
   // HQ worksheet saves an administrator-only draft using existing plan storage.
   // Never changes a public offer, candidate assignment or actual sale row.
@@ -5996,6 +6039,6 @@
   document.addEventListener('click',function(e){if(e.target&&e.target.id==='igdc-hq-access-retry')checkHqAccess();});
   setInterval(function(){if(!document.hidden)checkHqAccess();},60000);
   // Immediately hide a revoked/changed browser session while the next server check runs.
-  setInterval(function(){if(acceptedToken&&acceptedToken!==currentHqToken()){denyHq('로그인 상태 변경 · 본사 접근 차단');checkHqAccess();}},1000);
+  setInterval(function(){if(acceptedToken&&acceptedToken!==currentHqToken()){denyHq('로그인 상태 변경 · 본사 접근 차단');checkHqAccess();}syncDirect894();},1000);
   function startHq(){boot().catch(function(){hqBooting=false;hqBooted=false;denyHq('본사 화면 연결 실패 · 권한 다시 확인');});}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startHq);else startHq();
 })();

@@ -18,7 +18,7 @@ test('883 no sum across listings',()=>a.equal(M.turnover885([metric,{...metric,c
 test('875 hidden admin grant read only timer',()=>{const s=fs.readFileSync('assets/js/dcenter-entry.v24.js','utf8');a.match(s,/onAdmin\(\)\|\|!document.hidden/);a.match(s,/verified.token!==token\(\)\|\|Date.now\(\)>=verified.until/);});
 test('880 direct editor uses authenticated existing frame',()=>{const s=fs.readFileSync('assets/js/admin-commerce-country-control.js','utf8');a.match(s,/DCenterScopeTokenMatches\?\.\(token\)/);a.match(s,/DCenterStartDirect\(\)/);});
 test('881 media uses existing guarded upload',()=>{const s=fs.readFileSync('distribution-center/direct-upload-ui.js','utf8');a.match(s,/for\(const f of files\)checkFile\(f,video\)/);a.match(s,/첨부 PDF 미리보기 \(아직 저장되지 않음\)/);});
-test('882 no implicit publication in direct launcher',()=>{const s=fs.readFileSync('assets/js/admin-commerce-country-control.js','utf8').split('async function openDirect885(pool)')[1].split('function wireHqLedger236')[0];a.doesNotMatch(s,/runProductFrontSync|authorityCandidateAction|fetch\(/);});
+test('882 no implicit publication in direct launcher',()=>{const s=fs.readFileSync('assets/js/admin-commerce-country-control.js','utf8').split('async function openDirect885(pool,item,mode)')[1].split('// 894: mount')[0];a.doesNotMatch(s,/runProductFrontSync|authorityCandidateAction|fetch\(/);});
 test('875 background timer 40 cycles, then true revocation closes frame',async()=>{
  const vm=require('node:vm'),callbacks=[],events={},store={};let t=1700000000000,token='T',denied=false,calls=0,restores=0;
  const frame={src:'/admin.html?lang=ko',contentWindow:{location:{href:'https://igdcglobal.com/admin.html?lang=ko'}}};
