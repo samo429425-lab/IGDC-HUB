@@ -15,6 +15,7 @@ const path = require("path");
 const crypto = require("crypto");
 const ProfitabilityGate = require("../commerce-profitability-gate.v1");
 const MarketSaleScope = require("../market-sale-scope.v1");
+const Identity = require("./identity893");
 
 const ORIGIN = "https://igdcglobal.com";
 const VERSION = "igdc-public-search-registry-v3.3.0-front-scopes";
@@ -114,6 +115,8 @@ function pinnedOf(x){ return low(plain(x&&x.sectionRevenueOverride).mode)==="pin
 function rootCandidates(rel){
   return uniq([
     path.join(process.cwd(),rel),
+    // Resolve the repository root even if the deployed function has a different cwd.
+    path.resolve(__dirname,"..","..","..","..",rel),
     path.join(__dirname,"..","..","..",rel.replace(/^netlify\/functions\//,"")),
     path.join(__dirname,"..","..",rel.replace(/^netlify\/functions\//,""))
   ]);
@@ -320,10 +323,13 @@ function combinePublishedScopes(scopes){
 function detailTargetsFromProjection(doc){
   if(!doc||doc.schema!=="igdc-search-exposure-public-v1"||doc.source!=="canonical-ip-slot-release"||!text(doc.canonicalReleaseId)||!Number.isSafeInteger(doc.verifiedSnapshotCount)||doc.verifiedSnapshotCount<1||!Array.isArray(doc.items)||doc.itemCount!==doc.items.length)return null;
   const seen=new Map(),conflicts=new Set();
+  const strictIdentity=doc.identityContract===Identity.CONTRACT;
+  if(doc.identityContract&&!strictIdentity)return null;
   for(const row of doc.items){
     if(!row||text(plain(row.canonicalPublication).releaseId)!==text(doc.canonicalReleaseId))continue;
     const hasScopes=Object.hasOwn(row,"searchMarketScopes"),routes=plain(hasScopes?row.searchMarketScopes:row.searchMarkets),source=sourceUrlOf(row),approved=[];
     for(const [key,route] of Object.entries(routes)){
+      if(strictIdentity&&!Identity.routeProof(row,route,doc.canonicalReleaseId))continue;
       const scope=plain(route&&route.marketScope),record=plain(scope.marketEvidence),placement=plain(route&&route.placement),slot=plain(route&&route.ipSlot);
       const [cc,scopeRegion,extra]=key.split("|");
       if(extra!==undefined||(!hasScopes&&scopeRegion!==undefined)||!/^[A-Z]{2}$/.test(cc)||cc==="KP"||countryCatalog()[cc]?.enabled===false||
@@ -332,7 +338,7 @@ function detailTargetsFromProjection(doc){
       const verdict=MarketSaleScope.validateMarketRecord(record,{maxVerificationAgeDays:MARKET_EVIDENCE_MAX_AGE_DAYS,requireFresh:true});
       if(!verdict.ok||!scope.marketEvidenceDigest||text(scope.marketEvidenceDigest)!==text(verdict.evidenceDigest))continue;
       const region=MarketSaleScope.normalizeRegion(placement.region,cc);
-      if(!["home","distribution","network","tour"].includes(placement.page)||MarketSaleScope.normalizeCountry(placement.country)!==cc||!region||
+      if((placement.page==="social"&&!strictIdentity)||!Identity.publishedProductPage(placement.page,placement.section)||MarketSaleScope.normalizeCountry(placement.country)!==cc||!region||
         (hasScopes&&scopeRegion!==region)||slot.required!==true||MarketSaleScope.normalizeCountry(slot.marketCountry)!==cc||MarketSaleScope.normalizeRegion(slot.marketRegion,cc)!==region||slot.marketEvidenceDigest!==verdict.evidenceDigest||
         !MarketSaleScope.validateMarketScope(scope,cc,region,{maxVerificationAgeDays:MARKET_EVIDENCE_MAX_AGE_DAYS,requireFresh:true}).ok)continue;
       // Never infer a published subdivision merely from the broader seller evidence.
@@ -359,7 +365,11 @@ function commerceDetailRegistry(){
   const targets=projected===null?[]:projected;
   let until=now+30000;for(const item of targets)for(const market of item.markets){const stamp=Date.parse(market.verifiedAt);if(Number.isFinite(stamp))until=Math.min(until,stamp+MARKET_EVIDENCE_MAX_AGE_DAYS*86400000);}
   const hash=crypto.createHash("sha256").update(JSON.stringify(targets.map(x=>[x.id,x.sourceUrl,x.fingerprint,x.eligibleMarkets,x.markets.map(m=>m.evidenceDigest)]))).digest("hex");
-  const diagnostics={verifiedSnapshotCount:projected===null?null:doc.verifiedSnapshotCount,publishedCardCount:projected===null?null:Number.isSafeInteger(doc.publishedCardCount)?doc.publishedCardCount:null,conflictedProductCount:projected===null?null:Number.isSafeInteger(doc.conflictedProductCount)?doc.conflictedProductCount:null,projectedItemCount:projected===null?null:doc.itemCount,verifiedProductScopeCount:projected===null?null:(Number.isSafeInteger(doc.verifiedProductScopeCount)?doc.verifiedProductScopeCount:null),multiRegionProductCountryPairs:projected===null?null:(Number.isSafeInteger(doc.multiRegionProductCountryPairs)?doc.multiRegionProductCountryPairs:null),verifiedProductScopesByCountry:projected===null?null:(doc.verifiedProductScopesByCountry||null),eligibleItemCount:targets.length,excludedAfterProjection:projected===null?null:doc.itemCount-targets.length};
+  const rawDiagnosis=plain(doc&&doc.projectionDiagnosis);
+  const diagnosticState=!doc?"REGISTRY_MISSING":!manifestMatches?"MANIFEST_MISMATCH":projected===null?(doc.source==="no-canonical-ip-manifest"?"NO_CANONICAL_MANIFEST":"INVALID_PUBLIC_PROJECTION"):targets.length?"VERIFIED_PRODUCTS_READY":doc.itemCount>0?"ALL_PROJECTED_PRODUCTS_REJECTED_AT_RUNTIME":text(rawDiagnosis.state)||"VERIFIED_RELEASE_WITH_ZERO_PRODUCTS";
+  // Only publish locally defined reason codes and numeric aggregate counts.
+  const rejectionCounts={};for(const [key,count] of Object.entries(plain(rawDiagnosis.rejectionCounts))){if(/^[A-Z_]{1,80}$/.test(key)&&Number.isSafeInteger(count)&&count>=0)rejectionCounts[key]=count;}
+  const diagnostics={state:diagnosticState,manifestPresent:!!manifest,registryPresent:!!doc,scannedCardCount:Number.isSafeInteger(doc?.scannedCardCount)?doc.scannedCardCount:null,rejectionCounts,verifiedSnapshotCount:projected===null?null:doc.verifiedSnapshotCount,publishedCardCount:projected===null?null:Number.isSafeInteger(doc.publishedCardCount)?doc.publishedCardCount:null,conflictedProductCount:projected===null?null:Number.isSafeInteger(doc.conflictedProductCount)?doc.conflictedProductCount:null,projectedItemCount:projected===null?null:doc.itemCount,verifiedProductScopeCount:projected===null?null:(Number.isSafeInteger(doc.verifiedProductScopeCount)?doc.verifiedProductScopeCount:null),multiRegionProductCountryPairs:projected===null?null:(Number.isSafeInteger(doc.multiRegionProductCountryPairs)?doc.multiRegionProductCountryPairs:null),verifiedProductScopesByCountry:projected===null?null:(doc.verifiedProductScopesByCountry||null),eligibleItemCount:targets.length,excludedAfterProjection:projected===null?null:doc.itemCount-targets.length};
   const value={targets,hash,diagnostics,source:projected===null?"no_verified_public_front_release":"canonical_ip_detail_projection"};productDetailCache={value,until};return value;
 }
 function mediaTargets(){

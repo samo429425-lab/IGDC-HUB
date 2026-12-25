@@ -13,13 +13,14 @@ const path=require("path");
 const crypto=require("crypto");
 const {execFileSync}=require("child_process");
 const MarketSaleScope=require("../netlify/functions/lib/market-sale-scope.v1");
+const Identity=require("../netlify/functions/lib/search-exposure/identity893");
 
 const root=path.resolve(__dirname,"..");
 const manifestPath=path.join(root,"data","auto","ip-slot-manifest.json");
 const outputPath=path.join(root,"netlify","functions","data","search-exposure.public.json");
-const ALLOWED_PAGES=new Set(["home","distribution","network","tour"]);
-const PAGE_FILES={home:"front.snapshot.json",distribution:"distribution.snapshot.json",network:"networkhub-snapshot.json",tour:"tour-snapshot.json"};
-const VERSION="search-exposure-public-registry-build-v1.4.0-front-scopes";
+const ALLOWED_PAGES=new Set(["home","distribution","network","tour","social"]);
+const PAGE_FILES={home:"front.snapshot.json",distribution:"distribution.snapshot.json",network:"networkhub-snapshot.json",tour:"tour-snapshot.json",social:"social.snapshot.json"};
+const VERSION="search-exposure-public-registry-build-v1.5.0-market-identity";
 const MARKET_EVIDENCE_MAX_AGE_DAYS=Math.max(1,Math.min(90,Number(process.env.SEARCH_MARKET_EVIDENCE_MAX_AGE_DAYS||30)));
 
 function text(v){return v==null?"":String(v).trim();}
@@ -27,11 +28,11 @@ function plain(v){return v&&typeof v==="object"&&!Array.isArray(v)?v:{};}
 function clone(v){return JSON.parse(JSON.stringify(v==null?null:v));}
 function readJson(file){try{return JSON.parse(fs.readFileSync(file,"utf8"));}catch(_e){return null;}}
 function sha256Bytes(buf){return crypto.createHash("sha256").update(buf).digest("hex");}
-function safeLocalPath(publicPath){
+function safeLocalPath(publicPath,base=root){
   const rel=text(publicPath).replace(/^\/+/,"");
   if(!rel.startsWith("data/auto/")||rel.includes(".."))return "";
-  const file=path.resolve(root,rel);
-  const auto=path.resolve(root,"data","auto")+path.sep;
+  const file=path.resolve(base,rel);
+  const auto=path.resolve(base,"data","auto")+path.sep;
   return file.startsWith(auto)?file:"";
 }
 function cardRows(doc,page){
@@ -40,6 +41,7 @@ function cardRows(doc,page){
   const addSections=sections=>{for(const value of Object.values(sections||{})){if(Array.isArray(value))value.forEach(add);else if(value&&value.public!==false&&value.isVisible!==false&&value.enabled!==false&&value.frontSupplyAllowed!==false&&Array.isArray(value.slots))value.slots.forEach(add);}};
   if(page==="home")addSections(doc&&doc.pages&&doc.pages.home&&doc.pages.home.sections);
   else if(page==="distribution")addSections(doc&&doc.pages&&doc.pages.distribution&&doc.pages.distribution.sections);
+  else if(page==="social"){const sections=doc?.pages?.social?.sections;addSections({rightPanel:sections?.rightPanel});}
   else {for(const v of Array.isArray(doc&&doc.items)?doc.items:[])add(v);for(const v of Array.isArray(doc&&doc.slots)?doc.slots:[])add(v);}
   return out;
 }
@@ -60,36 +62,37 @@ function externalSellerUrl(v){
 function sellerUrlOf(card){
   return [card.externalProductUrl,card.officialProductUrl,card.productPageUrl,card.productDetailUrl,card.detailUrl,card.productUrl,card.product_url,card.productLink,card.originalProductUrl,card.sourceUrl,card.source_url,card.targetUrl,card.target_url,card.displayUrl,card.link,card.href,card.url,plain(card.canonicalSource).url,plain(card.canonicalSource).productUrl].map(externalSellerUrl).find(Boolean)||"";
 }
-function published(card,country,releaseId,page,region){
+function rejectionReason(card,country,releaseId,page,region){
   if(!card||typeof card!=="object"||card.sample===true||card.isSample===true||card.placeholder===true||
      card.replaceableSlot===true||card.seedContent===true||card.deleted===true||card.public===false||card.isPrivate===true||card.blocked===true||card.blockedReason||
      card.frontMatched===false||card.isVisible===false||card.frontSupplyAllowed===false||card.snapshotEligible===false||card.searchBankEligible===false||
-     [card.status,card.publicationStatus,card.reviewStatus].some(x=>["blocked","hold","held","excluded","draft","pending","unplaced","rejected","deleted","private"].includes(text(x).toLowerCase())))return false;
+     [card.status,card.publicationStatus,card.reviewStatus].some(x=>["blocked","hold","held","excluded","draft","pending","unplaced","rejected","deleted","private"].includes(text(x).toLowerCase())))return "NOT_PUBLIC_OR_SAMPLE";
   const publication=plain(card.canonicalPublication);
-  if(text(publication.status).toLowerCase()!=="published"||!publication.candidateId||text(publication.releaseId)!==text(releaseId))return false;
-  if(!(card.commerceCandidatePublication===true||(card.commerceCandidatePublication&&typeof card.commerceCandidatePublication==="object")))return false;
-  if(!sellerUrlOf(card))return false;
+  if(text(publication.status).toLowerCase()!=="published"||!publication.candidateId||text(publication.releaseId)!==text(releaseId))return "CANONICAL_RELEASE_MISMATCH";
+  if(!(card.commerceCandidatePublication===true||(card.commerceCandidatePublication&&typeof card.commerceCandidatePublication==="object")))return "COMMERCE_APPROVAL_MISSING";
+  if(!sellerUrlOf(card))return "SELLER_URL_MISSING_OR_INVALID";
   const title=text(card.title||card.productName||card.name);
-  if(!title||/^(?:[a-z0-9_ -]+\s+)?(?:product|item)\s+\d+$/i.test(title))return false;
+  if(!title||/^(?:[a-z0-9_ -]+\s+)?(?:product|item)\s+\d+$/i.test(title))return "TITLE_MISSING_OR_SAMPLE";
   const scope=plain(card.marketScope), record=plain(scope.marketEvidence);
   const cc=MarketSaleScope.normalizeCountry(country);
-  if(!cc||MarketSaleScope.normalizeCountry(scope.marketCountry)!==cc||MarketSaleScope.normalizeCountry(record.country)!==cc)return false;
+  if(!cc||MarketSaleScope.normalizeCountry(scope.marketCountry)!==cc||MarketSaleScope.normalizeCountry(record.country)!==cc)return "MARKET_COUNTRY_MISMATCH";
   const verdict=MarketSaleScope.validateMarketRecord(record,{maxVerificationAgeDays:MARKET_EVIDENCE_MAX_AGE_DAYS,requireFresh:true});
-  if(!verdict.ok)return false;
+  if(!verdict.ok)return verdict.reasons.includes("MARKET_VERIFICATION_TIMESTAMP_STALE_OR_INVALID")?"MARKET_EVIDENCE_STALE":"MARKET_EVIDENCE_INVALID";
   const placement=plain(card.placement),slot=plain(card.ipSlot);
   const placedRegion=MarketSaleScope.normalizeRegion(placement.region,cc);
   const requestedRegion=MarketSaleScope.normalizeRegion(region,cc)||"NATIONWIDE";
-  if(placement.page!==page||MarketSaleScope.normalizeCountry(placement.country)!==cc||!placedRegion||
+  if(placement.page!==page||!Identity.publishedProductPage(page,placement.section)||MarketSaleScope.normalizeCountry(placement.country)!==cc||!placedRegion||
      (placedRegion!==requestedRegion&&placedRegion!=="NATIONWIDE")||
      slot.required!==true||MarketSaleScope.normalizeCountry(slot.marketCountry)!==cc||
-     MarketSaleScope.normalizeRegion(slot.marketRegion,cc)!==placedRegion||slot.marketEvidenceDigest!==verdict.evidenceDigest)return false;
-  if(placedRegion==="NATIONWIDE"?record.nationwide!==true:record.nationwide!==true&&!Array.isArray(record.regions))return false;
-  if(placedRegion!=="NATIONWIDE"&&record.nationwide!==true&&!record.regions.map(v=>MarketSaleScope.normalizeRegion(v,cc)).includes(placedRegion))return false;
+     MarketSaleScope.normalizeRegion(slot.marketRegion,cc)!==placedRegion||slot.marketEvidenceDigest!==verdict.evidenceDigest)return "PLACEMENT_OR_IP_SCOPE_MISMATCH";
+  if(placedRegion==="NATIONWIDE"?record.nationwide!==true:record.nationwide!==true&&!Array.isArray(record.regions))return "MARKET_REGION_NOT_VERIFIED";
+  if(placedRegion!=="NATIONWIDE"&&record.nationwide!==true&&!record.regions.map(v=>MarketSaleScope.normalizeRegion(v,cc)).includes(placedRegion))return "MARKET_REGION_NOT_VERIFIED";
   const scopeVerdict=MarketSaleScope.validateMarketScope(scope,cc,placedRegion,{maxVerificationAgeDays:MARKET_EVIDENCE_MAX_AGE_DAYS,requireFresh:true});
-  if(!scopeVerdict.ok)return false;
-  if(!scope.marketEvidenceDigest||text(scope.marketEvidenceDigest)!==text(verdict.evidenceDigest))return false;
-  return !!safeId(card);
+  if(!scopeVerdict.ok)return "MARKET_SCOPE_INVALID";
+  if(!scope.marketEvidenceDigest||text(scope.marketEvidenceDigest)!==text(verdict.evidenceDigest))return "MARKET_EVIDENCE_DIGEST_MISMATCH";
+  return safeId(card)&&Identity.candidateBase(card)?null:"PRODUCT_ID_INVALID";
 }
+function published(...args){return rejectionReason(...args)===null;}
 function pick(card){
   const keys=[
     "id","contentId","productId","uid","sku","title","name","productName","itemName","displayName","manufacturerName","manufacturer","summary","description","subtitle",
@@ -107,7 +110,7 @@ function pick(card){
   return out;
 }
 function routeProjection(card){
-  const keys=["country","region","placement","ipSlot","marketScope","countrySupply","affiliate","extension","linkRevenue","outboundReferral","commerceCandidate","outboundRoute","externalProductUrl","officialProductUrl","productUrl","product_url","productPageUrl","productDetailUrl","originalProductUrl","detailUrl","productLink","sourceUrl","source_url","targetUrl","target_url","displayUrl","canonicalSource","url","href","link","affiliateOutboundUrl","externalOutboundUrl","sellerResponsibility","searchBankContract","sanmaruSearchBankContract","searchBankUnifiedContract","commerceCandidatePublication"];
+  const keys=["canonicalPublication","country","region","placement","ipSlot","marketScope","countrySupply","affiliate","extension","linkRevenue","outboundReferral","commerceCandidate","outboundRoute","externalProductUrl","officialProductUrl","productUrl","product_url","productPageUrl","productDetailUrl","originalProductUrl","detailUrl","productLink","sourceUrl","source_url","targetUrl","target_url","displayUrl","canonicalSource","url","href","link","affiliateOutboundUrl","externalOutboundUrl","sellerResponsibility","searchBankContract","sanmaruSearchBankContract","searchBankUnifiedContract","commerceCandidatePublication"];
   const out={};for(const k of keys)if(card&&card[k]!==undefined)out[k]=clone(card[k]);return out;
 }
 function marketRecord(card,country){
@@ -201,15 +204,23 @@ function main(){
   if(manifestPresent&&(!manifest||manifest.schema!=="canonical-ip-slot-release-manifest-v1"||!manifest.canonicalReleaseId||!Array.isArray(manifest.snapshots)))throw new Error("SEARCH_EXPOSURE_INVALID_CANONICAL_MANIFEST");
   if(!manifest){
     if(String(process.env.CONTEXT||"").trim().toLowerCase()==="production")throw new Error("SEARCH_EXPOSURE_PRODUCTION_MANIFEST_MISSING");
-    writeOutput({schema:"igdc-search-exposure-public-v1",version:VERSION,generatedAt:new Date().toISOString(),source:"no-canonical-ip-manifest",canonicalReleaseId:null,ipSlotPolicyDigest:null,verifiedSnapshotCount:0,scannedCardCount:0,publishedCardCount:0,itemCount:0,items:[]});
+    writeOutput({schema:"igdc-search-exposure-public-v1",version:VERSION,generatedAt:new Date().toISOString(),source:"no-canonical-ip-manifest",canonicalReleaseId:null,ipSlotPolicyDigest:null,verifiedSnapshotCount:0,scannedCardCount:0,publishedCardCount:0,itemCount:0,items:[],projectionDiagnosis:{state:"NO_CANONICAL_MANIFEST",rejectionCounts:{}}});
     process.stdout.write("IGDC Search Exposure Registry · no canonical IP manifest · items=0\n");
     return;
   }
+  const payload=projectManifest(manifest,root);
+  writeOutput(payload);
+  process.stdout.write(`IGDC Search Exposure Registry · release=${payload.canonicalReleaseId} · snapshots=${payload.verifiedSnapshotCount} · publishedCards=${payload.publishedCardCount} · products=${payload.itemCount} · diagnosis=${JSON.stringify(payload.projectionDiagnosis)}\n`);
+}
+// The same projection runs on real builds and isolated regression fixtures; no admin sources.
+function projectManifest(manifest,base=root){
+  if(!manifest||manifest.schema!=="canonical-ip-slot-release-manifest-v1"||!manifest.canonicalReleaseId||!Array.isArray(manifest.snapshots))throw new Error("SEARCH_EXPOSURE_INVALID_CANONICAL_MANIFEST");
+  const rejectionCounts={};
   const products=new Map(),conflicts=new Set(),seenPaths=new Set(),scopeAudit=new Map();let verifiedSnapshots=0,scannedCards=0,publishedCards=0;
   for(const row of Array.isArray(manifest.snapshots)?manifest.snapshots:[]){
     const page=text(row&&row.page), fileName=text(row&&row.file), country=text(row&&row.country).toUpperCase();
     if(!ALLOWED_PAGES.has(page)||PAGE_FILES[page]!==fileName||!/^[A-Z]{2}$/.test(country))continue;
-    const file=safeLocalPath(row.path);if(!file||path.basename(file)!==fileName||!fs.existsSync(file))throw new Error("SEARCH_EXPOSURE_PUBLIC_ARTIFACT_MISSING:"+text(row.path));
+    const file=safeLocalPath(row.path,base);if(!file||path.basename(file)!==fileName||!fs.existsSync(file))throw new Error("SEARCH_EXPOSURE_PUBLIC_ARTIFACT_MISSING:"+text(row.path));
     const bytes=fs.readFileSync(file), expected=text(row.sha256).toLowerCase();
     if(!/^[a-f0-9]{64}$/.test(expected)||sha256Bytes(bytes)!==expected)throw new Error("SEARCH_EXPOSURE_SCOPED_HASH_MISMATCH:"+text(row.path));
     if(seenPaths.has(file))throw new Error("SEARCH_EXPOSURE_DUPLICATE_ARTIFACT:"+text(row.path));
@@ -219,12 +230,12 @@ function main(){
     if(page!=="distribution"&&(meta.ipSlotSnapshot!==true||meta.geoMatched!==true||meta.targetCountry!==country||meta.ipSlotPolicyDigest!==manifest.ipSlotPolicyDigest||text(meta.targetRegion)!==text(row.region)))throw new Error("SEARCH_EXPOSURE_ARTIFACT_SCOPE_MISMATCH:"+text(row.path));
     verifiedSnapshots++;
     for(const card of cardRows(doc,page)){
-      scannedCards++;if(!published(card,country,manifest.canonicalReleaseId,page,row.region))continue;publishedCards++;
+      scannedCards++;const reason=rejectionReason(card,country,manifest.canonicalReleaseId,page,row.region);if(reason){rejectionCounts[reason]=(rejectionCounts[reason]||0)+1;continue;}publishedCards++;
       const id=safeId(card);let entry=products.get(id);
       const scopeKey=country+"|"+MarketSaleScope.normalizeRegion(plain(card.placement).region,country);
       if(!scopeAudit.has(id))scopeAudit.set(id,new Set());scopeAudit.get(id).add(scopeKey);
       if(conflicts.has(id))continue;
-      if(entry&&(sellerUrlOf(entry)!==sellerUrlOf(card)||text(entry.title||entry.productName||entry.name)!==text(card.title||card.productName||card.name)||text(entry.canonicalPublication.candidateId)!==text(card.canonicalPublication.candidateId))){products.delete(id);conflicts.add(id);continue;}
+      if(entry&&(sellerUrlOf(entry)!==sellerUrlOf(card)||text(entry.title||entry.productName||entry.name)!==text(card.title||card.productName||card.name)||Identity.candidateBase(entry)!==Identity.candidateBase(card))){products.delete(id);conflicts.add(id);continue;}
       if(!entry){entry=pick(card);entry.searchMarkets={};entry.searchMarketScopes={};entry.marketAvailability={markets:[]};products.set(id,entry);}
       mergeRecord(entry,card,country);
     }
@@ -235,9 +246,8 @@ function main(){
     for(const scope of scopes){const [cc,region]=scope.split("|");if(!byCountry.has(cc))byCountry.set(cc,new Set());byCountry.get(cc).add(region);verifiedProductScopeCount++;byCountryScope[cc]=(byCountryScope[cc]||0)+1;}
     for(const regions of byCountry.values())if(regions.size>1)multiRegionProductCountryPairs++;
   }
-  const payload={schema:"igdc-search-exposure-public-v1",version:VERSION,generatedAt:new Date().toISOString(),source:"canonical-ip-slot-release",verifiedProductScopeCount,multiRegionProductCountryPairs,verifiedProductScopesByCountry:byCountryScope,canonicalReleaseId:manifest.canonicalReleaseId,ipSlotPolicyDigest:manifest.ipSlotPolicyDigest||null,verifiedSnapshotCount:verifiedSnapshots,scannedCardCount:scannedCards,publishedCardCount:publishedCards,conflictedProductCount:conflicts.size,itemCount:items.length,items};
-  writeOutput(payload);
-  process.stdout.write(`IGDC Search Exposure Registry · release=${manifest.canonicalReleaseId} · snapshots=${verifiedSnapshots} · publishedCards=${publishedCards} · products=${items.length}\n`);
+  const payload={schema:"igdc-search-exposure-public-v1",version:VERSION,generatedAt:new Date().toISOString(),source:"canonical-ip-slot-release",identityContract:Identity.CONTRACT,verifiedProductScopeCount,multiRegionProductCountryPairs,verifiedProductScopesByCountry:byCountryScope,canonicalReleaseId:manifest.canonicalReleaseId,ipSlotPolicyDigest:manifest.ipSlotPolicyDigest||null,verifiedSnapshotCount:verifiedSnapshots,scannedCardCount:scannedCards,publishedCardCount:publishedCards,conflictedProductCount:conflicts.size,itemCount:items.length,items,projectionDiagnosis:{state:items.length?"VERIFIED_PRODUCTS_READY":!verifiedSnapshots?"NO_ELIGIBLE_SCOPED_SNAPSHOTS":!scannedCards?"NO_VISIBLE_CARDS":publishedCards?"ALL_PUBLISHED_IDS_CONFLICTED":"ALL_CARDS_REJECTED",rejectionCounts}};
+  return payload;
 }
 if(require.main===module)main();
-module.exports={main,published,safeId,sellerUrlOf,cardRows,mergeRecord,installIntegratedAdminAudit};
+module.exports={main,projectManifest,rejectionReason,published,safeId,sellerUrlOf,cardRows,mergeRecord,installIntegratedAdminAudit};
