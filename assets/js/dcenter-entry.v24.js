@@ -50,5 +50,6 @@
  for(const event of ['pageshow','storage','focus'])window.addEventListener(event,()=>refresh());
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
  setInterval(()=>{if(verified&&(verified.token!==token()||Date.now()>=verified.until)){verified=null;hide();if(onAdmin())clearFrame();void refresh(true);}},1000);
- setInterval(()=>{if(!document.hidden)refresh(true);},45000);void refresh(true);
+ // 875: a background tab is not logout; renew the read-only grant while the token remains present.
+ setInterval(()=>{if(onAdmin()||!document.hidden)refresh(true);},45000);void refresh(true);
 })();

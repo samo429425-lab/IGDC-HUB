@@ -1,0 +1,34 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),R=require('../distribution-center/research885-core'),M=require('../distribution-center/market-review633-core');
+const now=Date.now(),scope={country:'KR',search:'KR',token:'SECRET',epoch:2};
+for(const [i,v] of ['A','  A  ','\uFEFFA','https://example.com','https://example.com/catalog','https://example.com/P','https://example.com/p','한글 제조사','A\r\nB','["A","B"]','{"suppliers":[{"name":"A","type":"manufacturer"}]}','[{"url":"https://example.com","type":"brand"}]'].entries())test('878 parse valid '+i,()=>a.ok(R.parseSources(v).length));
+for(const [i,v] of ['', ' ', '[]','{}','[1]','[null]','[{}]','[{"name":"A","type":"bad"}]','http://example.com','https://u:p@example.com','https://example.com:123','https://127.0.0.1','https://[::1]','https://foo.local','https://foo.internal','https://foo.test','https://foo.invalid','https://foo.lan','https://foo.home','https://localhost','file:///etc/passwd','javascript:alert(1)','data:text/html,test',Array.from({length:21},(_,i)=>'X'+i).join('\n'),'x'.repeat(24001)].entries())test('879 reject invalid '+i,()=>a.throws(()=>R.parseSources(v)));
+test('879 deduplicate names and preserve URL case',()=>{a.equal(R.parseSources('A\na\n A').length,1);a.equal(R.parseSources('https://example.com/P\nhttps://example.com/p').length,2);a.equal(R.parseSources('https://example.com/#a\nhttps://example.com/#b').length,1);});
+const entry=i=>({row:{key:'r'+i},display:{key:'d'+i},origin:{...scope,group:'digital'},product:{title:'p'+i},condition:{state:'match'}});
+test('876 no token in checkpoint',()=>{const d=R.checkpoint([entry(1)],new Set(['z']),'digital',now);a.ok(!JSON.stringify(d).includes('SECRET'));a.equal(d.entries[0].origin.epoch,undefined);});
+test('877 same verified scope rebinding',()=>{const d=R.checkpoint([entry(1)],new Set(['z']),'digital',now);const r=R.restore(d,{...scope,epoch:3},now);a.equal(r.entries[0].origin.epoch,3);a.equal(r.entries[0].origin.token,scope.token);a.deepEqual(r.saved,['z']);});
+for(const c of ['US','JP','GB','DE','FR','CA','AU','CN','IN','BR'])test('877 scope reject '+c,()=>a.equal(R.restore(R.checkpoint([entry(1)],new Set(),'digital',now),{...scope,country:c,search:c},now).entries.length,0));
+for(const t of [-1,43200001,86400000])test('877 expired or future '+t,()=>a.equal(R.restore(R.checkpoint([entry(1)],new Set(),'digital',now),scope,now+t),null));
+test('876 size clamp',()=>a.equal(R.checkpoint(Array.from({length:800},(_,i)=>entry(i)),new Set(),'digital',now).entries.length,500));
+test('876 payload capacity',()=>{const d=R.checkpoint(Array.from({length:500},(_,i)=>({...entry(i),product:{title:'x'.repeat(10000)}})),new Set(),'digital',now);a.ok(JSON.stringify(d).length<=1000000);});
+const metric={metric:'sold',count:14,period:'최근 7일',evidence:'최근 7일 판매 14건',url:'https://example.com/p',checked_at:new Date(now).toISOString()};
+test('883 sales rate observed only',()=>a.equal(M.turnover885([metric],now).perDay,2));
+for(const change of [{metric:'reviews'},{metric:'purchases'},{period:'누적'},{period:'기간 미확인'},{count:-1},{count:1.5},{evidence:'판매 14건'},{evidence:'최근 7일 후기'},{checked_at:'2000-01-01'},{checked_at:'bad'}])test('883 no fictional turnover '+JSON.stringify(change),()=>a.equal(M.turnover885([{...metric,...change}],now),null));
+test('883 no sum across listings',()=>a.equal(M.turnover885([metric,{...metric,count:140}],now).count,14));
+test('875 hidden admin grant read only timer',()=>{const s=fs.readFileSync('assets/js/dcenter-entry.v24.js','utf8');a.match(s,/onAdmin\(\)\|\|!document.hidden/);a.match(s,/verified.token!==token\(\)\|\|Date.now\(\)>=verified.until/);});
+test('880 direct editor uses authenticated existing frame',()=>{const s=fs.readFileSync('assets/js/admin-commerce-country-control.js','utf8');a.match(s,/DCenterScopeTokenMatches\?\.\(token\)/);a.match(s,/DCenterStartDirect\(\)/);});
+test('881 media uses existing guarded upload',()=>{const s=fs.readFileSync('distribution-center/direct-upload-ui.js','utf8');a.match(s,/for\(const f of files\)checkFile\(f,video\)/);a.match(s,/첨부 PDF 미리보기 \(아직 저장되지 않음\)/);});
+test('882 no implicit publication in direct launcher',()=>{const s=fs.readFileSync('assets/js/admin-commerce-country-control.js','utf8').split('async function openDirect885(pool)')[1].split('function wireHqLedger236')[0];a.doesNotMatch(s,/runProductFrontSync|authorityCandidateAction|fetch\(/);});
+test('875 background timer 40 cycles, then true revocation closes frame',async()=>{
+ const vm=require('node:vm'),callbacks=[],events={},store={};let t=1700000000000,token='T',denied=false,calls=0,restores=0;
+ const frame={src:'/admin.html?lang=ko',contentWindow:{location:{href:'https://igdcglobal.com/admin.html?lang=ko'}}};
+ const link={style:{removeProperty(){}},setAttribute(){},addEventListener(){}},status={};
+ const doc={hidden:true,documentElement:{lang:'ko'},getElementById:id=>id==='igdc-dcenter-entry-v24'?link:id==='mainFrame'?frame:id==='igdc-admin-entry-status716'?status:null,addEventListener(n,f){events[n]=f;}};
+ const d={allowed:true,countries:['KR'],country:'KR',headquarters:true,owner:true,session:{authenticated:true,headquarters:true,memberId:'a',roles:['owner'],write:true}};
+ const env={document:doc,location:{pathname:'/admin',search:'?lang=ko',origin:'https://igdcglobal.com'},history:{replaceState(){},pushState(){}},URL,URLSearchParams,AbortController,setTimeout:()=>0,clearTimeout(){},setInterval:(fn,ms)=>callbacks.push({fn,ms}),Date:{now:()=>t},fetch:async()=>{calls++;return denied?{ok:false,status:403}:{ok:true,json:async()=>d};},IGDCMemberAuth:{getIdToken:()=>token},restoreFrameWithoutHistory(){restores++;},addEventListener(){}};
+ env.window=env;vm.runInNewContext(fs.readFileSync('assets/js/dcenter-entry.v24.js','utf8'),env);const settle=async()=>{for(let j=0;j<8;j++)await Promise.resolve();};await settle();a.equal(env.IGDCAdminEntry716.role(),'hq');const initial=restores;
+ frame.src='/admin.html?lang=ko';
+ const tick=callbacks.find(x=>x.ms===45000),guard=callbacks.find(x=>x.ms===1000);
+ for(let i=0;i<40;i++){t+=45000;tick.fn();await settle();guard.fn();await settle();a.equal(env.IGDCAdminEntry716.role(),'hq');a.equal(frame.src,'/admin.html?lang=ko');}
+ a.equal(restores,initial);a.equal(calls,41);denied=true;t+=45000;tick.fn();await settle();a.equal(env.IGDCAdminEntry716.role(),null);a.equal(frame.src,'about:blank');
+});

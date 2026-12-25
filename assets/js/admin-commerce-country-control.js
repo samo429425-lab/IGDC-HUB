@@ -5849,6 +5849,24 @@
     if(center&&!retain){var frame=document.createElement('iframe');frame.id='hq-center-ledger-frame236';frame.title=research?'본사 전용 상품 리서치':'선택 국가 유통센터 상품 원장';frame.src=src;fitCenterFrame716(frame);mount.append(frame);}
   }
   function syncHqLedger236(){var mode=chosenHqView726();hqLedgerView236(mode!=='hq',mode==='research');}
+  async function openDirect885(pool){
+    var status=$('directProduct885Status'),button=$('directProduct885Open');
+    if(!hqLedgerAccess245()||!hqLedgerCountry245()||selectedSubdivision!=='NATIONWIDE'){status.textContent='승인된 관리 국가의 전국 범위를 선택하세요.';return;}
+    var existing=$('hq-center-ledger-frame236');
+    try{if(existing?.contentWindow?.DCenterCollectionBusy795?.()||existing?.contentWindow?.DCenterMediaBusy?.()){status.textContent='진행 중인 상품 조사 또는 업로드를 완료하거나 중단하세요.';return;}}catch(_e){}
+    if(!confirm('선택 국가 '+selectedCountry+'의 기존 직접 상품 편집기를 엽니다. 저장하지 않은 편집 내용은 닫힐 수 있습니다. 계속할까요?'))return;
+    var key=hqLedgerScope245(),token=acceptedToken;button.disabled=true;status.textContent='상품 편집기 연결 중…';
+    try{shared725=null;rememberHqView726('center');hqLedgerView236(true,false);var mount=$('hq-ledger-frame236');if(mount.hidden)$('hq-ledger-collapse805')?.click();
+      var f=$('hq-center-ledger-frame236');for(var i=0;i<60;i++){
+        if(!hqLedgerAccess245()||token!==acceptedToken||key!==hqLedgerScope245()||f!==$('hq-center-ledger-frame236'))throw Error('관리 범위 변경');
+        var w=f?.contentWindow;try{if(w?.DCenterScopeTokenMatches?.(token)&&!w.document.getElementById('workspace')?.hidden&&typeof w.DCenterStartDirect==='function'){
+          if((pool?w.DCenterOpenDirectPool888?.(pool):w.DCenterStartDirect())!==true)throw Error('기존 편집 작업 완료 필요');mount.scrollIntoView({block:'start',behavior:'smooth'});status.textContent=pool?'직접 등록 상품 원장 연결 완료':'직접 상품 편집기 연결 완료 · 임시 저장 후 기존 원장 관리';return;
+        }}catch(e){if(e.message==='기존 편집 작업 완료 필요')throw e;}
+        await new Promise(r=>setTimeout(r,500));
+      }throw Error('연결 지연 · 상단 국가센터 상품 원장에서 다시 연결하세요.');
+    }catch(e){status.textContent=e.message;}finally{button.disabled=false;}
+  }
+  document.addEventListener('click',function(e){if(e.target.id==='directProduct885Open')void openDirect885();else if(['latest','reserve','section'].includes(e.target.dataset?.direct888))void openDirect885(e.target.dataset.direct888);});
   function wireHqLedger236(){var a=$('hq-ledger-hq236'),b=$('hq-ledger-center236');if(!a||!b)return;var collapse805=$('hq-ledger-collapse805');if(collapse805)collapse805.onclick=function(){var mount=$('hq-ledger-frame236');if(!hqCenterView236||!mount)return;mount.hidden=!mount.hidden;collapse805.textContent=mount.hidden?'리서치 영역 펼치기':'리서치 영역 접기';collapse805.setAttribute('aria-expanded',String(!mount.hidden));};a.onclick=function(){if(!hqCenterView236||confirm('본사 원장으로 돌아갑니다. 국가센터에서 저장하지 않은 편집은 닫힙니다. 계속할까요?')){rememberHqView726('hq');hqLedgerView236(false);}};b.onclick=function(){if(!hqLedgerAccess245()||!hqLedgerCountry245())return;shared725=null;rememberHqView726('center');hqLedgerView236(true);if($('hq-ledger-frame236')?.hidden)collapse805?.click();};var target681=$('hq-target681');if(target681)target681.onclick=function(){if(!hqLedgerAccess245()||!hqLedgerCountry245()||selectedSubdivision!=='NATIONWIDE')return;rememberHqView726('research');hqLedgerView236(true,true);if($('hq-ledger-frame236')?.hidden)collapse805?.click();};syncHqLedger236();}
   // HQ worksheet saves an administrator-only draft using existing plan storage.
   // Never changes a public offer, candidate assignment or actual sale row.

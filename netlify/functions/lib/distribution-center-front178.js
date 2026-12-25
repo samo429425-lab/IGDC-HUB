@@ -28,6 +28,7 @@ async function plan({db,g,row,b,routerEnabled}){
  const active=!!(selected&&conf.activation?.enabled===true&&conf.activation.revision===release.activation_revision);
  if(!g.headquarters&&conf.activation?.enabled!==true)throw err(403,'본사에서 해당 국가의 국가센터 운영권을 먼저 승인하세요.');
  if(b.action==='front_unmatch')return {patch:{details:details(row,'hidden')},result:'unmatch_saved'};
+ if(['latest','reserve'].includes(row.details?.direct_pool888))throw err(409,'직접 상품을 먼저 섹션 예비 배치하세요.');
  if(g.country!==Release.MARKET)throw err(409,'해당 국가의 판매 가격·공개 정책이 승인되지 않았습니다.');
  if(!routerEnabled)throw err(409,'국가센터 공개 라우터 연결 필요');
  const grant=verifyRow(await db('dcenter_grants',{member_id:eq(row.seller_id),limit:'2'}),'member_id',row.seller_id);

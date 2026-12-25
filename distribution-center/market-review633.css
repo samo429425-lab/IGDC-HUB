@@ -178,3 +178,6 @@
 #dc633-review.dc650-unified .dc805-comparison .table-scroll a{color:#205776!important}
 #dc633-review.dc650-unified .dc805-product{background:#1d3449!important;color:#e9f1f8!important}
 #dc633-review.dc650-unified .dc807-history{border-top:1px solid #4d657c;margin-top:8px;padding-top:6px;font-size:12px}
+
+/* 883: distinguish cost and market evidence without relying on color alone. */
+.dc805-facts .dc885-break-even{background:#13565c;border:1px solid #78e1d9;border-radius:4px;padding:5px 4px;font-weight:700}.dc805-facts .dc885-break-even span,.dc805-facts .dc885-break-even b{color:#fff}.dc805-facts .dc885-market b{color:#a9d9ff}.dc805-facts .dc885-median b{color:#f6e29b;font-weight:800}.dc805-facts .dc885-cost b{color:#bfe9b4}
