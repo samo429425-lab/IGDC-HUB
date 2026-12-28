@@ -37,7 +37,7 @@ function move(row,b,{country,linked,held}){
   if(b.auto===true){if(b.section)throw err(400,'자동 분류와 수동 섹션 충돌');const r=row.record;const result=require('./commerce-product-ranking.v1').strictPlacementSectionKeys({...r,productName:r.title,category:r.category_path||r.category});const keys=result.keys.filter(k=>C.sections.some(x=>x.id===k)&&G.fromSection(k)===G.of(row));b={...b,section:keys.find(k=>k.startsWith('distribution|'))||keys[0]||''};}if(!C.sections.some(x=>x.id===b.section))throw err(400,'배치 섹션 오류');
   const r=row.record,group=G.of(row),target=G.fromSection(b.section);
   if(!G.valid(group)||target&&target!==group)throw err(409,'상품 분류와 배치 섹션을 확인하세요.');
-  if(r.variant_conflict||r.capture_type==='catalog_group'||r.catalog155?.image_reuse==='denied'||r.catalog155?.detail_state==='unavailable'||!K.pictures(r).length)throw err(409,'상품 식별·이미지·자료 이용 조건 확인 필요');
+  if(r.identity_review||r.variant_conflict||r.capture_type==='catalog_group'||r.catalog155?.image_reuse==='denied'||r.catalog155?.detail_state==='unavailable'||!K.pictures(r).length)throw err(409,'상품 식별·이미지·자료 이용 조건 확인 필요');
   destination=b.section;
  }else if(b.section!==undefined&&b.section!=='')throw err(400,'미배치 목록에는 섹션을 지정하지 않습니다.');
  // Do not modify plan, sourcing, rights, image, price, seller, or original URL.
