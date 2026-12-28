@@ -146,12 +146,12 @@ function writeMaruPageManifest(){
   const pages={},fingerprints={},sourceCache=new Map();
   const config=readJson(path.join(root,"netlify/functions/data/igdc-maru-organic-search.config.json"))||{};
   const entries=[["maru-windows",["maru-download.html","maru-media-player-update.json"]],["maru-android",["maru-android.html"]],
-    ["player-selection-guide",["igdc-amplify-maru.html","netlify/functions/igdc-amplify-i18n.mjs","netlify/functions/lib/igdc-amplify/i18n-pages.mjs"]],
+    ["player-selection-guide",["igdc-amplify-maru.html","netlify/functions/igdc-amplify-i18n.mjs","netlify/functions/lib/igdc-amplify/i18n-pages.mjs","netlify/functions/lib/igdc-play-aso.v1.js","netlify/functions/data/igdc-maru-organic-search.config.json"]],
     ["organic-directory",["organic-search/index.html"]]];
   for(const [id,filename] of [["home","home.html"],["distribution","distributionhub.html"],["network","networkhub.html"],["media","mediahub.html"],["tour","tour.html"],["donation","donation.html"],["support","support.html"]])entries.push([id,[filename]]);
   for(const kind of ["platform","maru"])for(const lang of Object.keys(config.locales||{})){
     if(kind==="maru"&&lang==="ko")continue;
-    entries.push([`guide-${kind}-${lang}`,["netlify/functions/igdc-amplify-i18n.mjs","netlify/functions/lib/igdc-amplify/i18n-pages.mjs"]]);
+    entries.push([`guide-${kind}-${lang}`,["netlify/functions/igdc-amplify-i18n.mjs","netlify/functions/lib/igdc-amplify/i18n-pages.mjs",...(kind==="maru"?["netlify/functions/lib/igdc-play-aso.v1.js","netlify/functions/data/igdc-maru-organic-search.config.json"]:[])]]);
   }
   for(const [id,files] of entries){
     const digests=[],dates=[];

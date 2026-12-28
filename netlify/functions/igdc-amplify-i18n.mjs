@@ -2,6 +2,11 @@
 // Does not modify Netlify configuration, existing UI pages, product ranking, or front data.
 import { PAGES, LANGUAGES, LANGUAGE_NAMES, MARU_WINDOWS_RELEASE_COPY, MARU_WINDOWS_EVIDENCE_VERSION } from "./lib/igdc-amplify/i18n-pages.mjs";
 
+import ASO from "./lib/igdc-play-aso.v1.js";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const searchConfig = require("./data/igdc-maru-organic-search.config.json");
+const androidCopy = new Map(ASO.proposal("maru-player", searchConfig).map(row=>[row.siteLanguage,row]));
 const ORIGIN = "https://igdcglobal.com";
 const PLAYER_HEADINGS=Object.freeze({"ko":"미디어 플레이어 · 비디오 플레이어","en":"Media Player & Video Player","ar":"مشغل وسائط ومشغل فيديو","bn":"মিডিয়া প্লেয়ার ও ভিডিও প্লেয়ার","de":"Mediaplayer und Videoplayer","es":"Reproductor multimedia y de vídeo","fa":"پخش‌کننده رسانه و ویدیو","fr":"Lecteur multimédia et vidéo","hi":"मीडिया प्लेयर और वीडियो प्लेयर","hu":"Médialejátszó és videólejátszó","id":"Pemutar media dan video","it":"Lettore multimediale e video","ja":"メディアプレーヤー・動画プレーヤー","ms":"Pemain media dan video","nl":"Mediaspeler en videospeler","pl":"Odtwarzacz multimedialny i wideo","pt":"Reprodutor de mídia e vídeo","ru":"Медиаплеер и видеоплеер","sv":"Mediespelare och videospelare","sw":"Kicheza midia na video","ta":"மீடியா பிளேயர் மற்றும் வீடியோ பிளேயர்","th":"เครื่องเล่นสื่อและวิดีโอ","tl":"Media player at video player","tr":"Medya oynatıcı ve video oynatıcı","uk":"Медіаплеєр і відеоплеєр","ur":"میڈیا پلیئر اور ویڈیو پلیئر","uz":"Media va video pleyer","vi":"Trình phát đa phương tiện và video","zh":"媒体播放器与视频播放器","zht":"媒體播放器與影片播放器"});
 const RTL = new Set(["ar", "fa", "ur"]);
@@ -30,13 +35,15 @@ function renderPage(kind,lang) {
  // Only curated text/data from the previous 30-language release is used.
  const release=kind==="maru"?MARU_WINDOWS_RELEASE_COPY[lang]:null;
  const releaseSection=release?`<section aria-label="Windows ${esc(MARU_WINDOWS_EVIDENCE_VERSION)}"><h2>${esc(release.heading)}</h2><p><strong>Windows ${esc(MARU_WINDOWS_EVIDENCE_VERSION)}</strong> — ${esc(release.note)}</p><p><a href="/maru-download.html#maru-use-cases">Windows · MP4 / ${esc(MARU_WINDOWS_EVIDENCE_VERSION)}</a> · <a href="/maru-android.html#android-use-cases">Android · MARU Media Player</a></p></section>`:"";
+ const android=kind==="maru"?androidCopy.get(lang):null;
+ const androidSection=android?`<section><h2>Android · ${esc(PLAYER_HEADINGS[lang])}</h2><p>${esc(android.shortDescription)}</p><p>${esc(android.fullDescription.split("\n\n").slice(1).join(" "))}</p><p><a href="/maru-android.html">Android · MARU Media Player</a></p></section>`:"";
  const ld=JSON.stringify(d.schema).replace(/</g,"\\u003c");
  return `<!doctype html>\n<html lang="${esc(pageLang(lang))}"${RTL.has(lang)?' dir="rtl"':''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`+
  `<title>${title}</title><meta name="description" content="${desc}"><meta name="robots" content="index,follow,max-image-preview:large">`+
  `<link rel="canonical" href="${url}">\n${alternates(kind)}\n`+
  `<meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${url}">`+
  `<script type="application/ld+json">${ld}</script><style>${CSS}</style></head>`+
- `<body><main><nav aria-label="IGDC official navigation">${d.navigation}</nav><article class="card">${article}${releaseSection}${playLink}${languageNav(kind)}</article><footer>${d.footer}</footer></main></body></html>`;
+ `<body><main><nav aria-label="IGDC official navigation">${d.navigation}</nav><article class="card">${article}${androidSection}${releaseSection}${playLink}${languageNav(kind)}</article><footer>${d.footer}</footer></main></body></html>`;
 }
 export default async function handler(request) {
   const pathname=new URL(request.url).pathname;
