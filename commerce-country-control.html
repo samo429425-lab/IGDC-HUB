@@ -188,6 +188,12 @@ select.igdc-channel773{display:inline-block;flex:0 1 auto;width:auto;min-width:1
 #productCandidatePanel > .heavy-panel-summary > .product-group-summary-actions{flex-wrap:wrap;flex-shrink:1;justify-content:flex-start;min-width:0;max-width:100%}
 #productCandidatePanel > .heavy-panel-summary > .product-group-summary-actions > *{max-width:100%;min-width:0}
 #productCandidatePanel > .heavy-panel-summary > .product-group-summary-actions button{white-space:normal;overflow-wrap:anywhere;word-break:keep-all}
+
+/* rev906: four section disclosure labels only */
+#productCandidatePanel > summary #productCandidateToggleLabel,
+#directProduct885 > summary > .pill.info,
+#excludedLedgerPanel > summary > #excludedLedgerToggleLabel,
+#resaleReturn870Details > summary > .pill.info{font-size:12px;line-height:1.4;padding:5px 11px;min-height:27px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;white-space:nowrap;cursor:pointer}
 </style></head>
 <body>
 <div id="igdc-hq-access-state" role="status" aria-live="polite"><h2>본사 디스트리뷰션 관리</h2><p id="igdc-hq-access-message">관리 작업창 불러오는 중…</p><div id="igdc-hq-access-actions"><button type="button" id="igdc-hq-access-retry">연결 다시 확인</button> <a href="/">홈으로 돌아가기</a></div></div>
@@ -498,7 +504,7 @@ select.igdc-channel773{display:inline-block;flex:0 1 auto;width:auto;min-width:1
     <details id="directProduct885" class="product-management-details heavy-data-panel">
       <summary class="heavy-panel-summary"><span><strong>직접 상품 등록</strong></span><span class="pill info">목록 열기 / 닫기</span></summary>
       <div class="heavy-panel-content"><p class="small">보유 상품을 선택 국가의 기존 상품 편집기에 등록합니다. 사진·영상, 상품 설명, 단가, 재고, 배치 섹션을 설정한 뒤 임시 저장하고 기존 판매 승인·프론트 매칭을 이용하세요.</p>
-      <button type="button" id="directProduct885Open" class="secondary">IGDC 상세 편집</button> <button type="button" id="externalProduct905Open">외부 판매 전용 원장</button>
+      <button type="button" id="directProduct885Open" class="secondary">＋ 신규 상품 작성 (사진·가격·설명)</button> <button type="button" id="externalProduct905Open">외부 판매 전용 원장</button>
       <button type="button" data-direct888="all">전체 상품 원장</button> <button type="button" data-direct888="latest">선택 상품 최신 원장</button> <button type="button" data-direct888="reserve">선택 상품 미배치 원장</button> <button type="button" data-direct888="section">선택 상품 섹션 원장</button>
       <span id="directProduct885Status" class="small" role="status"></span><div id="dc891-catalog-anchor" aria-label="직접 등록 상품 관리"></div></div>
     </details>
