@@ -181,6 +181,13 @@ select.igdc-channel773{display:inline-block;flex:0 1 auto;width:auto;min-width:1
 @media(max-width:950px){.product-group .product-group-grid,.product-group .igdc-source-block773 .product-group-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:680px){.product-group .product-group-grid,.product-group .igdc-source-block773 .product-group-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.product-group .product-group-grid,.product-group .igdc-source-block773 .product-group-grid{grid-template-columns:1fr}}
+</style><style>
+/* Candidate board heading and actions occupy independent rows at every width. */
+#productCandidatePanel > .heavy-panel-summary{flex-direction:column;align-items:stretch;justify-content:flex-start;min-width:0}
+#productCandidatePanel > .heavy-panel-summary > span:first-child{min-width:0;overflow-wrap:anywhere;word-break:keep-all}
+#productCandidatePanel > .heavy-panel-summary > .product-group-summary-actions{flex-wrap:wrap;flex-shrink:1;justify-content:flex-start;min-width:0;max-width:100%}
+#productCandidatePanel > .heavy-panel-summary > .product-group-summary-actions > *{max-width:100%;min-width:0}
+#productCandidatePanel > .heavy-panel-summary > .product-group-summary-actions button{white-space:normal;overflow-wrap:anywhere;word-break:keep-all}
 </style></head>
 <body>
 <div id="igdc-hq-access-state" role="status" aria-live="polite"><h2>본사 디스트리뷰션 관리</h2><p id="igdc-hq-access-message">관리 작업창 불러오는 중…</p><div id="igdc-hq-access-actions"><button type="button" id="igdc-hq-access-retry">연결 다시 확인</button> <a href="/">홈으로 돌아가기</a></div></div>
