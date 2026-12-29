@@ -1,0 +1,11 @@
+#form [hidden],#editor [hidden]{display:none!important}
+#dc910-brand,#dc910-supplier{width:100%;max-width:100%;min-width:0}
+#dc910-title-label{grid-column:1/-1}
+#dc910-picker{display:flex;flex-direction:column;gap:10px;border:1px dashed #7795b0;border-radius:10px;padding:14px;margin:8px 0;min-width:0}
+#dc910-picker input{max-width:100%}
+#dc910-photo-cards{display:flex;flex-wrap:wrap;gap:12px}
+#dc910-photo-cards article{max-width:100%;width:160px;border:1px solid #a4b9ca;padding:8px;border-radius:8px}
+#dc910-photo-cards img{width:100%;height:110px;object-fit:contain}
+#dc910-photo-cards button{margin:3px;padding:7px}
+#dc910-photo-advanced,#dc910-extra-advanced,#dc910-legacy-drop{margin:12px 0;min-width:0}
+#dc910-photo-advanced summary,#dc910-extra-advanced summary,#dc910-legacy-drop summary{cursor:pointer;font-weight:600;padding:8px}
