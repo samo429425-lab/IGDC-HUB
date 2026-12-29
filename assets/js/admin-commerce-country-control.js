@@ -5861,7 +5861,7 @@
       var f=$('hq-center-ledger-frame236');for(var i=0;i<60;i++){
         if(!hqLedgerAccess245()||token!==acceptedToken||key!==hqLedgerScope245()||f!==$('hq-center-ledger-frame236'))throw Error('관리 범위 변경');
         var w=f?.contentWindow;try{if(w?.DCenterScopeTokenMatches?.(token)&&!w.document.getElementById('workspace')?.hidden&&typeof w.DCenterStartDirect==='function'){
-          if(item){if(item.country!==selectedCountry||!w.DCenterDirect891Bridge?.context()||w.DCenterDirect891Bridge.context().country!==selectedCountry||(mode==='edit'?w.DCenterDirect891Bridge.edit(item):w.DCenterDirect891Bridge.detail(item))!==true)throw Error('기존 편집 작업 완료 필요');}else if((pool?w.DCenterOpenDirectPool888?.(pool):w.DCenterStartDirect())!==true)throw Error('기존 편집 작업 완료 필요');mount.scrollIntoView({block:'start',behavior:'smooth'});status.textContent=pool?'직접 등록 상품 원장 연결 완료':'직접 상품 편집기 연결 완료 · 임시 저장 후 기존 원장 관리';return;
+          if(item){if(item.country!==selectedCountry||!w.DCenterDirect891Bridge?.context()||w.DCenterDirect891Bridge.context().country!==selectedCountry||(mode==='edit'?w.DCenterDirect891Bridge.edit(item):w.DCenterDirect891Bridge.detail(item))!==true)throw Error('기존 편집 작업 완료 필요');}else if((pool==='external'?w.DCenterOpenExternal905?.():pool?w.DCenterOpenDirectPool888?.(pool):w.DCenterStartDirect())!==true)throw Error('기존 편집 작업 완료 필요');mount.scrollIntoView({block:'start',behavior:'smooth'});status.textContent=pool?'직접 등록 상품 원장 연결 완료':'직접 상품 편집기 연결 완료 · 임시 저장 후 기존 원장 관리';return;
         }}catch(e){if(e.message==='기존 편집 작업 완료 필요')throw e;}
         await new Promise(r=>setTimeout(r,500));
       }throw Error('연결 지연 · 상단 국가센터 상품 원장에서 다시 연결하세요.');
@@ -5906,7 +5906,7 @@
     changed(ids){if(!ids.length)return;var f=$('hq-center-ledger-frame236');try{if(f&&window.IGDCHqLedgerToken245(f.contentWindow)===acceptedToken&&f.contentWindow.DCenterDirect891Bridge?.context()?.country===selectedCountry)f.contentWindow.DCenterDirect891Bridge.changed(ids,'catalog');}catch(_e){}
       document.dispatchEvent(new CustomEvent('igdc:country-ledger-changed',{detail:{country:selectedCountry,kind:'ledger',direct894:true}}));}
   };
-  document.addEventListener('click',function(e){if(e.target.id==='directProduct885Open'){var held=$('directHeld895');if(held&&!window.DCenterDirect891?.busy())held.open=false;syncDirect894();void openDirect885();}else if(['all','latest','reserve','section'].includes(e.target.dataset?.direct888))window.DCenterDirect891Bridge.openPool(e.target.dataset.direct888);});
+  document.addEventListener('click',function(e){if(e.target.id==='externalProduct905Open'){void openDirect885('external');}else if(e.target.id==='directProduct885Open'){var held=$('directHeld895');if(held&&!window.DCenterDirect891?.busy())held.open=false;syncDirect894();void openDirect885();}else if(['all','latest','reserve','section'].includes(e.target.dataset?.direct888))window.DCenterDirect891Bridge.openPool(e.target.dataset.direct888);});
   document.addEventListener('toggle',function(e){if(e.target.id==='directProduct885'){if(e.target.open&&!window.DCenterDirect891?.busy()&&$('directHeld895'))$('directHeld895').open=false;syncDirect894();}else if(['directHeld895','excludedLedgerPanel'].includes(e.target.id))syncDirect894();},true);
   document.addEventListener('igdc:country-ledger-changed',function(e){if(e.detail?.country===selectedCountry&&e.detail.kind==='ledger'&&!e.detail.direct894)syncDirect894(true);});
 
