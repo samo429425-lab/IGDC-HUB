@@ -3,10 +3,10 @@
  const B=window.DCenterDirect891Bridge;if(!B)return;
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
  const button=(text,fn)=>{const b=el('button',text);b.type='button';b.onclick=fn;return b;};
- const labels={all:'전체 상품 원장',latest:'선택 상품 최신 원장',reserve:'선택 상품 미배치 원장',section:'선택 상품 섹션 원장',held:'보류 상품 목록'};
- const panel=el('div');panel.id='dc-direct891';panel.hidden=true;panel.className='dc891-panel';
+ const labels={all:'IGDC 전체 상품 원장',latest:'선택 상품 최신 원장',reserve:'선택 상품 미배치 원장',section:'선택 상품 섹션 원장',held:'보류 상품 목록'};
+ const registration=el('div');registration.hidden=true;const panel=el('div');panel.id='dc-direct891';panel.hidden=true;panel.className='dc891-panel';
  const heading=el('h3','직접 등록 상품 목록'),tabs=el('div'),tools=el('div'),status=el('p'),grid=el('div'),nav=el('div');tabs.className=tools.className=nav.className='dc891-toolbar';status.setAttribute('role','status');grid.className='dc891-grid';
- let place='',pool='all',rows=[],selected=new Set(),page=0,after=null,complete=false,loading=false,changing=false,generation=0,scope=null;
+ let place='',pool='all',rows=[],selected=new Set(),page=0,after=null,complete=false,loading=false,changing=false,generation=0,scope=null,regId=null;
  const PAGE=25;
  const hold=p=>p.details?.direct_hold891?.active===true;
  const direct=p=>/^direct:/i.test(p?.source_ref||'')&&!p?.details?.archive_id;
@@ -20,12 +20,12 @@
  const restoreBtn=button('선택 상품 보류 해제',()=>mutate('direct_restore891'));
  const delBtn=button('선택 상품 삭제',()=>mutate('direct_delete891'));
  for(const [k,v] of Object.entries(labels))tabs.append(button(v,()=>{if(k===pool||changing)return;if(place==='catalog'&&k!=='held')B.openPool(k);else show(place,k,true);}));
- tools.append(allBtn,delBtn,holdBtn,restoreBtn,refresh,desc);nav.append(prev,next,more);panel.append(heading,tabs,tools,status,grid,nav);
- function reset(){generation++;rows=[];selected.clear();page=0;after=null;complete=false;loading=false;scope=null;panel.hidden=true;grid.replaceChildren();}
+ const market=el('select');market.setAttribute('aria-label','선택 상품 판매처');for(const n of ['IGDC','쿠팡','당근','G마켓','옥션']){const o=el('option',n);o.value=n;market.append(o);}const register=button('선택 상품 등록 화면 열기',()=>{const chosen=picked();if(!scopeOk()||changing||loading||chosen.length!==1||hold(chosen[0]))return;const p=chosen[0],c=scope,which=market.value;if(which==='IGDC'){if(['draft','withdrawn'].includes(p.status)){if(confirm('선택 상품의 IGDC 등록·편집 화면을 열까요?'))B.edit(p);}else B.detail(p);return;}if(c.country!=='KR')return;regId=p.id;window.DCenterMarket915.open(which);window.DCenterMarket915.show(registration,which,p,()=>scopeOk()&&B.valid(c)&&picked().some(x=>x.id===p.id));});market.addEventListener('change',()=>{registration.replaceChildren();registration.hidden=true;registration.style.display='none';});tools.append(allBtn,delBtn,holdBtn,restoreBtn,refresh,desc,market,register);nav.append(prev,next,more);panel.append(heading,tabs,tools,status,registration,grid,nav);
+ function reset(){regId=null;registration.replaceChildren();registration.hidden=true;registration.style.display='none';generation++;rows=[];selected.clear();page=0;after=null;complete=false;loading=false;scope=null;panel.hidden=true;grid.replaceChildren();}
  function render(){
   grid.replaceChildren();const valid=scopeOk(),locked=!valid||loading||changing;
   panel.hidden=!place||!valid;
-  const chosen=picked(),allSelected=complete&&rows.length>0&&selected.size===rows.length;allBtn.textContent=allSelected?'전체 선택 해제':'전체 상품 선택';allBtn.disabled=locked||(complete&&!rows.length);allBtn.setAttribute('aria-pressed',String(allSelected));
+  const chosen=picked();for(const o of market.options)o.disabled=o.value!=='IGDC'&&scope?.country!=='KR';if(scope?.country!=='KR')market.value='IGDC';register.disabled=locked||chosen.length!==1||chosen.some(hold);market.disabled=locked||pool==='held';if(chosen.length!==1||chosen[0]?.id!==regId){registration.replaceChildren();registration.hidden=true;registration.style.display='none';}const allSelected=complete&&rows.length>0&&selected.size===rows.length;allBtn.textContent=allSelected?'전체 선택 해제':'전체 상품 선택';allBtn.disabled=locked||(complete&&!rows.length);allBtn.setAttribute('aria-pressed',String(allSelected));
   tabs.hidden=B.hq895===true;refresh.disabled=locked;holdBtn.hidden=pool==='held';restoreBtn.hidden=pool!=='held';holdBtn.disabled=locked||!chosen.length||chosen.some(hold);restoreBtn.disabled=locked||!chosen.length||chosen.some(p=>!hold(p));delBtn.disabled=locked||!chosen.length||chosen.some(p=>!['draft','withdrawn'].includes(p.status)||p.details?.front_board178==='shown');
   desc.textContent='전체 '+rows.length+(complete?'개':'개 조회 중/추가 있음')+' · 선택 '+selected.size+'개';heading.textContent=labels[pool]+' · 상품 목록';
   for(const b of tabs.children)b.disabled=locked;prev.disabled=locked||page===0;next.disabled=locked||(page+1)*PAGE>=rows.length;more.hidden=complete;more.disabled=locked;
@@ -88,7 +88,9 @@
   status.textContent='확인 완료 '+done+'개 · 실패/미확인 '+(jobs.length-done)+'개'+(first?' · '+first:'')+' · 공개 프론트 반영은 기존 배포 절차에서 확인하세요.';
   B.changed(changedIds,place);
  }
+ document.addEventListener('dcenter:session-renewed914',()=>{if(!scope||changing)return;const next=B.context();if(!next||next.country!==scope.country||next.epoch!==scope.epoch)return;scope=next;regId=null;render();});
  document.addEventListener('dcenter:scope',()=>{if(scope&&!scopeOk()){reset();place='';}});
  document.addEventListener('dcenter:revoked',()=>{reset();place='';});
  window.DCenterDirect891={show,hide:()=>{if(!changing){reset();place='';}},busy:()=>changing};
 })();
+
