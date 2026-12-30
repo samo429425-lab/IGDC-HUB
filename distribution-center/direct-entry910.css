@@ -9,3 +9,6 @@
 #dc910-photo-cards button{margin:3px;padding:7px}
 #dc910-photo-advanced,#dc910-extra-advanced,#dc910-legacy-drop{margin:12px 0;min-width:0}
 #dc910-photo-advanced summary,#dc910-extra-advanced summary,#dc910-legacy-drop summary{cursor:pointer;font-weight:600;padding:8px}
+
+#form > .product-media{grid-column:1/-1;min-width:0}
+#form > label:has(textarea[name="description"]){grid-column:1/-1}
