@@ -5853,16 +5853,29 @@
     var status=$('directProduct885Status'),button=$('directProduct885Open');
     if(!hqLedgerAccess245()||!hqLedgerCountry245()||selectedSubdivision!=='NATIONWIDE'){status.textContent='승인된 관리 국가의 전국 범위를 선택하세요.';return;}
     var existing=$('hq-center-ledger-frame236');
-    try{if(existing?.contentWindow?.DCenterCollectionBusy795?.()||existing?.contentWindow?.DCenterMediaBusy?.()){status.textContent='진행 중인 상품 조사 또는 업로드를 완료하거나 중단하세요.';return;}}catch(_e){}
+    try{if(existing?.contentWindow?.DCenterCollectionBusy795?.()||existing?.contentWindow?.DCenterMediaBusy?.()||existing?.contentWindow?.DCenterMedia909?.busy()){status.textContent='진행 중인 상품 조사 또는 업로드를 완료하거나 중단하세요.';return;}}catch(_e){}
     if(window.DCenterDirect891?.busy()||button.disabled)return;
     if(!confirm('선택 국가 '+selectedCountry+'의 기존 직접 상품 편집기를 엽니다. 저장하지 않은 편집 내용은 닫힐 수 있습니다. 계속할까요?'))return;
     var key=hqLedgerScope245(),token=acceptedToken;button.disabled=true;status.textContent='상품 편집기 연결 중…';
     try{shared725=null;rememberHqView726('center');hqLedgerView236(true,false);var mount=$('hq-ledger-frame236');if(mount.hidden)$('hq-ledger-collapse805')?.click();
       var f=$('hq-center-ledger-frame236');for(var i=0;i<60;i++){
         if(!hqLedgerAccess245()||token!==acceptedToken||key!==hqLedgerScope245()||f!==$('hq-center-ledger-frame236'))throw Error('관리 범위 변경');
-        var w=f?.contentWindow;try{if(w?.DCenterScopeTokenMatches?.(token)&&!w.document.getElementById('workspace')?.hidden&&typeof w.DCenterStartDirect==='function'){
-          if(item){if(item.country!==selectedCountry||!w.DCenterDirect891Bridge?.context()||w.DCenterDirect891Bridge.context().country!==selectedCountry||(mode==='edit'?w.DCenterDirect891Bridge.edit(item):w.DCenterDirect891Bridge.detail(item))!==true)throw Error('기존 편집 작업 완료 필요');}else if((pool==='external'?w.DCenterOpenExternal905?.():pool?w.DCenterOpenDirectPool888?.(pool):w.DCenterStartDirect())!==true)throw Error('기존 편집 작업 완료 필요');mount.scrollIntoView({block:'start',behavior:'smooth'});status.textContent=pool?'직접 등록 상품 원장 연결 완료':'직접 상품 편집기 연결 완료 · 임시 저장 후 기존 원장 관리';return;
-        }}catch(e){if(e.message==='기존 편집 작업 완료 필요')throw e;}
+        var w=f?.contentWindow,ready=false,isNew=!pool&&!item;
+        try{ready=!!(w?.DCenterScopeTokenMatches?.(token)&&w.document.getElementById('workspace')?.hidden===false&&typeof w.DCenterStartDirect==='function'&&(!isNew||(typeof w.DCenterOpenDirectView912==='function'&&w.DCenterFrontAccess?.country===selectedCountry&&w.DCenterMedia909&&w.document.getElementById('dc910-picker'))));}catch(_e){}
+        if(ready){
+          var directEpoch=isNew?w.DCenterScopeEpoch?.():null;
+          if(item){if(item.country!==selectedCountry||!w.DCenterDirect891Bridge?.context()||w.DCenterDirect891Bridge.context().country!==selectedCountry||(mode==='edit'?w.DCenterDirect891Bridge.edit(item):w.DCenterDirect891Bridge.detail(item))!==true)throw Error('기존 편집 작업 완료 필요');}else if((pool==='external'?w.DCenterOpenExternal905?.():pool?w.DCenterOpenDirectPool888?.(pool):w.DCenterStartDirect())!==true)throw Error('기존 편집 작업 완료 필요');
+          if(isNew){
+            // The child panel and photo picker reflow before the iframe height is measured.
+            // Never scroll back to the iframe mount (which begins at product import).
+            await new Promise(r=>{var timer=setTimeout(r,150);window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>{clearTimeout(timer);r();}));});
+            if(!hqLedgerAccess245()||token!==acceptedToken||key!==hqLedgerScope245()||f!==$('hq-center-ledger-frame236')||!w.DCenterScopeTokenMatches?.(token)||w.DCenterFrontAccess?.country!==selectedCountry||directEpoch!==w.DCenterScopeEpoch?.())throw Error('관리 범위 변경');
+            var editor=w.document.getElementById('editor'),photos=w.document.getElementById('dc910-picker'),flag=w.document.getElementById('dc30-direct-status');
+            if(mount.hidden||!editor||!photos||flag?.hidden!==false||editor.closest('[hidden]')||photos.closest('[hidden]')||!editor.contains(photos)||!photos.getClientRects().length)throw Error('직접 상품 사진 등록 화면을 열지 못했습니다. 다시 연결하세요.');
+            editor.scrollIntoView({block:'start',behavior:'instant'});
+          }else mount.scrollIntoView({block:'start',behavior:'smooth'});
+          status.textContent=pool?'직접 등록 상품 원장 연결 완료':'직접 상품 편집기 연결 완료 · 임시 저장 후 기존 원장 관리';return;
+        }
         await new Promise(r=>setTimeout(r,500));
       }throw Error('연결 지연 · 상단 국가센터 상품 원장에서 다시 연결하세요.');
     }catch(e){status.textContent=e.message;}finally{button.disabled=false;}
